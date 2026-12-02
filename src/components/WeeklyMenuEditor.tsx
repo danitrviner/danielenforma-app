@@ -1,5 +1,6 @@
 import { useReglasDeReceta, useListaDeMenu, useSeleccionDeRecetas, useIngestasAMedida, useTopeDeFrutas, reglasDeRecetaKey } from '../hooks/useReglasDeReceta';
-import { conIngestasAMedida, idsCerrados, ingestasDeSlots, type GustosParaMarcar } from '../utils/ingestaPersonalizada';
+import { comidasFueraDeAMedida, conIngestasAMedida, idsCerrados, ingestasDeSlots, textoDeFueraDeAMedida, type GustosParaMarcar } from '../utils/ingestaPersonalizada';
+import AvisoAMedida from './AvisoAMedida';
 import { useToast } from '../hooks/useToast';
 import { recetasFijasDelMenu, tambienEnLaMuestra } from '../utils/seleccionDeRecetas';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -368,10 +369,10 @@ export default function WeeklyMenuEditor({ athleteEmail, athleteUid, coachId, on
     setStep('review');
   };
 
+  // Con el estado anterior y no con el de este render: al cambiar varias comidas
+  // seguidas («Cambiarlas» del aviso A medida) cada una pisaba la anterior.
   const updateDay = (day: WeekDay, next: MenuDay) => {
-    if (!menu) return;
-    const updated = { ...menu, days: menu.days.map(d => (d.day === day ? next : d)) };
-    setMenu(updated);
+    setMenu(prev => (prev ? { ...prev, days: prev.days.map(d => (d.day === day ? next : d)) } : prev));
   };
 
   const handleRegenerateDay = async (day: WeekDay) => {
@@ -386,20 +387,28 @@ export default function WeeklyMenuEditor({ athleteEmail, athleteUid, coachId, on
   };
 
   const handleRegenerateMeal = async (day: WeekDay, mealIdx: number) => {
-    if (!menu) return;
-    const menuDay = menu.days.find(d => d.day === day);
+    const menuDay = menu?.days.find(d => d.day === day);
     if (!menuDay) return;
+    const next = await diaConOtraReceta(menuDay, mealIdx);
+    if (next) updateDay(day, next);
+  };
+
+  /* El día con otra receta en esa comida (y el resto recuadrado), o null si no
+     hay ninguna. `veces`: cuántas veces lleva ya cada receta cerrada en la
+     semana, para que al cambiar varias de golpe roten en vez de repetirse. */
+  const diaConOtraReceta = async (menuDay: MenuDay, mealIdx: number, veces?: ReadonlyMap<string, number>): Promise<MenuDay | null> => {
+    const day = menuDay.day;
     const slot = slots[mealIdx];
-    if (!slot || menuDay.meals[mealIdx]?.soloFruta) return; // la de solo fruta no tiene receta que cambiar
+    if (!slot || menuDay.meals[mealIdx]?.soloFruta) return null; // la de solo fruta no tiene receta que cambiar
     const pool = await ensurePool(slot.slot);
     const targets = slotTargets(objetivoDelDiaDeMenu(menuDay), slots);
     const usedIds = new Set<string>(menuDay.meals.filter((_, i) => i !== mealIdx).map(m => m.recipeId));
     usedIds.add(menuDay.meals[mealIdx]?.recipeId ?? ''); // force a different pick than the current one
     // La fruta obligatoria de esa comida se queda y el plato nuevo se elige para lo que deja.
     const fruta = (menuDay.meals[mealIdx]?.complements ?? []).filter(c => c.obligatoria);
-    const ranked = rankCandidates(pool, sinLaFruta(targets[mealIdx], fruta), prefs, usedIds, { needsTupper: slot.needsTupper, dias: [day], dietId: menuDay.dietId, soloEstas: cerradasDe(slot, prefs) });
+    const ranked = rankCandidates(pool, sinLaFruta(targets[mealIdx], fruta), prefs, usedIds, { needsTupper: slot.needsTupper, dias: [day], dietId: menuDay.dietId, soloEstas: cerradasDe(slot, prefs), veces });
     const pick = ranked[0];
-    if (!pick) return;
+    if (!pick) return null;
     const nextMeals = [...menuDay.meals];
     nextMeals[mealIdx] = {
       ...nextMeals[mealIdx],
@@ -420,21 +429,25 @@ export default function WeeklyMenuEditor({ athleteEmail, athleteUid, coachId, on
     // se iba a 1.850 o a 2.400 y nadie lo decía — el coach lo publicaba
     // pensando que seguía cuadrado. Las recetas NO se vuelven a elegir: solo se
     // rehace lo derivado.
-    await reajustarYGuardar(day, menuDay, nextMeals, pick.recipe);
+    return diaReajustado(menuDay, nextMeals, pick.recipe);
   };
 
   /* Vuelve a cuadrar el día tras cambiar un plato. Con la dieta DE LA SEMANA
      (con sus ajustes), que es con la que se generó: con la dieta pelada, un día
      de una semana con «−20 g de hidratos» se reajustaba a su objetivo de antes. */
   const reajustarYGuardar = async (day: WeekDay, menuDay: MenuDay, nextMeals: MenuMeal[], receta: Recipe) => {
+    updateDay(day, await diaReajustado(menuDay, nextMeals, receta));
+  };
+
+  const diaReajustado = async (menuDay: MenuDay, nextMeals: MenuMeal[], receta: Recipe): Promise<MenuDay> => {
     const dietDelDia = menuDay.dietId
       ? (dietasDeLaSemana.find(d => d.id === menuDay.dietId) ?? diets.find(d => d.id === menuDay.dietId))
       : null;
-    if (!dietDelDia) { updateDay(day, { ...menuDay, meals: nextMeals }); return; }
+    if (!dietDelDia) return { ...menuDay, meals: nextMeals };
     const foodList = await ensureFoods();
     const recetas = new Map<string, Recipe>(recipesById);
     recetas.set(receta.id, receta);
-    updateDay(day, reajustarDia({
+    return reajustarDia({
       dia: { ...menuDay, meals: nextMeals },
       diet: dietDelDia,
       slots,
@@ -444,7 +457,50 @@ export default function WeeklyMenuEditor({ athleteEmail, athleteUid, coachId, on
       conditions: prefs.conditions,
       catalogo,
       prefs,
-    }));
+    });
+  };
+
+  /* ── Menú hecho antes de cerrar una comida «A medida» (02-12) ──────────────
+     Lo cerrado solo entra al generar o regenerar: un menú ya publicado sigue con
+     las recetas de antes. Al abrirlo se pregunta si se cambian. */
+  // Solo lo que el menú ya traía al abrirlo: una receta de fuera que el coach
+  // pone a mano después es decisión suya y no se le vuelve a preguntar. Un menú
+  // recién generado ya sale con lo «A medida».
+  const fueraDeAMedida = useMemo(() => {
+    if (!menu || !initialMenu) return [];
+    return comidasFueraDeAMedida(menu.days, slots, prefs.paquetes).filter(f =>
+      initialMenu.days.find(d => d.day === f.day)?.meals[f.mealIdx]?.recipeId
+        === menu.days.find(d => d.day === f.day)?.meals[f.mealIdx]?.recipeId);
+  }, [menu, initialMenu, slots, prefs.paquetes]);
+  const [avisoAMedida, setAvisoAMedida] = useState<'abierto' | 'cambiando' | 'cerrado'>('abierto');
+  const cambiarFueraDeAMedida = async () => {
+    if (!menu || fueraDeAMedida.length === 0) return;
+    setAvisoAMedida('cambiando');
+    try {
+      // Lo que ya sale de la lista cuenta para la rotación.
+      const veces = new Map<string, number>();
+      for (const d of menu.days) d.meals.forEach((m, i) => {
+        const slot = slots[i];
+        if (slot && cerradasDe(slot, prefs)?.has(m.recipeId)) veces.set(m.recipeId, (veces.get(m.recipeId) ?? 0) + 1);
+      });
+      const nuevos = new Map<WeekDay, MenuDay>();
+      let cambiadas = 0;
+      for (const f of fueraDeAMedida) {
+        const base = nuevos.get(f.day) ?? menu.days.find(d => d.day === f.day);
+        if (!base) continue;
+        const next = await diaConOtraReceta(base, f.mealIdx, veces);
+        if (!next) continue;
+        nuevos.set(f.day, next);
+        const id = next.meals[f.mealIdx].recipeId;
+        veces.set(id, (veces.get(id) ?? 0) + 1);
+        cambiadas++;
+      }
+      setMenu(prev => (prev ? { ...prev, days: prev.days.map(d => nuevos.get(d.day) ?? d) } : prev));
+      if (cambiadas === 0) showToast('Ninguna receta de la lista encaja en esas comidas: cámbialas a mano.');
+      else showToast(`${cambiadas === 1 ? 'Cambiada 1 comida' : `Cambiadas ${cambiadas} comidas`}. Guarda para que le llegue${cambiadas === 1 ? '' : 'n'}.`, 'success');
+    } finally {
+      setAvisoAMedida('cerrado');
+    }
   };
 
   const openPicker = async (day: WeekDay, mealId: string, mealIdx: number) => {
@@ -825,6 +881,16 @@ export default function WeeklyMenuEditor({ athleteEmail, athleteUid, coachId, on
           </div>
         )}
       </div>
+
+      {avisoAMedida !== 'cerrado' && fueraDeAMedida.length > 0 && (
+        <AvisoAMedida
+          texto={textoDeFueraDeAMedida(fueraDeAMedida)}
+          cuantas={fueraDeAMedida.length}
+          cambiando={avisoAMedida === 'cambiando'}
+          onCambiar={() => void cambiarFueraDeAMedida()}
+          onDejar={() => setAvisoAMedida('cerrado')}
+        />
+      )}
 
       <div className="space-y-3">
         {menu.days.map(day => {
