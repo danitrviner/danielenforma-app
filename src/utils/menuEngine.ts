@@ -261,6 +261,9 @@ export interface GeneratorPrefs {
   mes?: number;
   /** Lo que contestó en el arranque de gustos (`RecipeFavorites.arranque`). */
   arranque?: { si: readonly string[]; no: readonly string[] };
+  /** Franjas en las que el ATLETA quiere solo sus favoritas
+   *  (`RecipeFavorites.soloFavoritasEn`). Lo que cierre el coach manda. */
+  soloFavoritasEn?: readonly number[];
 }
 
 // ─── Meal slots from anamnesis ──────────────────────────────────────────────
@@ -645,10 +648,22 @@ function encajeForzado(recipe: Recipe, target: Macros, mode: DietMode): { scale:
   return { scale, macros, score: CASTIGO_CERRADA_SIN_ENCAJE + errorPonderado(target, macros) };
 }
 
-/** Recetas entre las que elige esa ingesta si el coach la cerró. */
-export function cerradasDe(slot: Pick<MealSlotSpec, 'recetas'>, prefs: Pick<GeneratorPrefs, 'paquetes'>): ReadonlySet<string> | undefined {
+/** Recetas entre las que elige esa ingesta: las que cerró el coach y, si él
+ *  no cerró nada, las favoritas del atleta cuando pidió «solo las que yo
+ *  elija» en esa franja (12-2026). De las suyas se quitan las que marcó «no»
+ *  y las que el coach le esconde; si no le queda ninguna, la comida sale como
+ *  siempre. Van todas sus favoritas: `rankCerradas` solo coge las de la franja. */
+export function cerradasDe(
+  slot: Pick<MealSlotSpec, 'recetas'> & { slot?: number },
+  prefs: Pick<GeneratorPrefs, 'paquetes'> & Partial<Pick<GeneratorPrefs, 'soloFavoritasEn' | 'favoriteRecipeIds' | 'dislikedRecipeIds' | 'recetasOcultas'>>,
+): ReadonlySet<string> | undefined {
   const ids = idsCerrados(slot.recetas, prefs.paquetes);
-  return ids ? new Set(ids) : undefined;
+  if (ids) return new Set(ids);
+  if (slot.slot == null || !prefs.soloFavoritasEn?.includes(slot.slot)) return undefined;
+  const no = new Set(prefs.dislikedRecipeIds ?? []);
+  const ocultas = recetasOcultas(prefs.recetasOcultas, 'menu');
+  const suyas = (prefs.favoriteRecipeIds ?? []).filter(id => !no.has(id) && !ocultas.has(id));
+  return suyas.length > 0 ? new Set(suyas) : undefined;
 }
 
 // Ingesta con recetas cerradas (ingestaPersonalizada.ts): solo esas, y solo se

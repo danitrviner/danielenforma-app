@@ -114,6 +114,12 @@ const SNACKS = [
   ['Almendras con plátano', 'Almendras', 'Plátano'], ['Huevo duro con tostada', 'Huevo', 'Pan'],
 ].map(plato(2));
 
+// Meriendas: la franja que el coach cierra «A medida» en el banco (candado).
+const MERIENDAS = [
+  ['Sándwich de pavo y queso', 'Pan de molde', 'Pavo', 'Queso'], ['Yogur con nueces y miel', 'Yogur', 'Nueces', 'Miel'],
+  ['Batido de plátano y avena', 'Plátano', 'Avena', 'Leche'], ['Tostada de aguacate', 'Pan', 'Aguacate'],
+].map(plato(4));
+
 const PLATANO: MenuComplement = { foodLabel: 'Plátano', category: 'HC', quantity: 0, alimentoId: 'platano', gramos: 120, piezas: 1, unidad: 'unidad', macros: { kcal: 107, p: 1.3, hc: 24, g: 0.4 } };
 
 function comida(dia: WeekDay, n: number, slot: number, name: string, r: Recipe, complements: MenuComplement[] = []): MenuMeal {
@@ -162,7 +168,8 @@ function sembrar(qc: QueryClient) {
   const fijo = (key: readonly unknown[], data: unknown) => qc.setQueryData(key, data);
   fijo(['publishedMenu', EMAIL], MENU);
   fijo(['onboarding', EMAIL], {
-    allergies: [], dislikedFoods: ['champiñones'], likedFoods: ['plátano', 'huevo', 'pollo'], meals: [],
+    allergies: [], dislikedFoods: ['champiñones'], likedFoods: ['plátano', 'huevo', 'pollo'], mealCount: 4,
+    meals: [[1, 'Desayuno'], [3, 'Comida'], [4, 'Merienda'], [5, 'Cena']].map(([intakeType, name]) => ({ intakeType, name, needsTupper: false })),
     caprichos: [CAPRICHOS_SUGERIDOS.find(c => c.grupo === 'helado') ?? CAPRICHOS_SUGERIDOS[0]].map((a, i) => ({
       id: `c${i}`, nombre: a.nombre, nota: 'el viernes con la peli', alimento: alimentoDeCapricho(a), creadoEn: HOY,
     })),
@@ -173,10 +180,18 @@ function sembrar(qc: QueryClient) {
   fijo(['recipeFavorites', EMAIL], { athleteId: EMAIL, recipeIds: [] });
   fijo(['catalogoAlimentos'], CATALOGO);
   fijo(['foodItems'], []);
-  fijo(reglasDeRecetaKey(EMAIL), { athleteId: EMAIL, reglas: [] });
+  // La merienda (3.ª comida, franja 4) cerrada por el coach: en «Personalizar mi menú» sale con candado.
+  fijo(reglasDeRecetaKey(EMAIL), {
+    athleteId: EMAIL, reglas: [],
+    ingestas: { '2_4': { recetas: { recetas: MERIENDAS.slice(0, 3).map(r => ({ id: r.id, nombre: r.name })) } } },
+  });
   fijo(accesoGlobalKey, null);
   for (const r of [...RECETAS, ...ALTERNATIVAS]) fijo(['receta', r.id], r);
-  const porFranja: Record<number, Recipe[]> = { 1: DESAYUNOS, 2: SNACKS, 3: [...ALTERNATIVAS, ...COMIDAS], 4: [], 5: CENAS };
+  // Las recetas del menú también están en su franja, como en el recetario real.
+  const delMenu = (i: number, slot: number) => ({ ...RECETAS[i], intakeTypes: [slot] } as Recipe);
+  const porFranja: Record<number, Recipe[]> = {
+    1: [delMenu(0, 1), ...DESAYUNOS], 2: SNACKS, 3: [delMenu(1, 3), ...ALTERNATIVAS, ...COMIDAS], 4: [delMenu(2, 4), ...MERIENDAS], 5: [delMenu(3, 5), ...CENAS],
+  };
   for (const slot of [1, 2, 3, 4, 5]) fijo(['recetasDeFranja', slot], porFranja[slot]);
   fijo(['recipes', PERFIL.userId], []);
   // Dos productos «escaneables» para el capricho por código de barras (escribe
@@ -197,7 +212,7 @@ export default function MiMenuDevHarness() {
     <QueryClientProvider client={qc}>
       <div className="mx-auto min-h-screen max-w-xl space-y-4 bg-bg px-4 py-4 text-ink">
         <p className="font-mono text-caption text-ink-3 uppercase tracking-widest">/dev/mi-menu — datos de mentira · guardar no escribe</p>
-        <MyMenuScreen profile={PERFIL} guardarArranque={async () => {}} guardarMenu={FALLA ? async () => { throw new Error('sin permiso'); } : async () => {}} />
+        <MyMenuScreen profile={PERFIL} guardarArranque={async () => {}} guardarPersonalizacion={async () => {}} guardarMenu={FALLA ? async () => { throw new Error('sin permiso'); } : async () => {}} />
         <p className="font-mono text-caption text-ink-3 uppercase tracking-widest pt-6">Perfil › Preferencias · arranque de gustos</p>
         <TarjetaDeArranque email={EMAIL} guardar={async () => {}} />
         <p className="font-mono text-caption text-ink-3 uppercase tracking-widest pt-6">Coach · Cliente › Dietas › Información</p>

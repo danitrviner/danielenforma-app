@@ -2260,6 +2260,9 @@ export interface RecipeFavorites {
   /** Lo que contestó en el arranque de gustos (40 recetas «sí / no», 11-2026):
    *  pista suave para el generador, no fuerza ni excluye. Ver arranqueDeGustos.ts. */
   arranque?: ArranqueGuardado;
+  /** Franjas (1–5) en las que el atleta quiere SOLO sus corazones
+   *  («Personalizar mi menú», 12-2026). Ver utils/personalizarMenu.ts. */
+  soloFavoritasEn?: number[];
 }
 
 // ─── WEEKLY MENUS ─────────────────────────────────────────────────────────────
@@ -2429,6 +2432,9 @@ export interface MenuSwapEntry {
   toRecipeId: string;
   toRecipeName: string;
   toScale: number;
+  /** Lo cambió la app al guardar «Personalizar mi menú» («rehacer lo que me
+   *  queda»), no el atleta plato a plato: no cuenta como gusto suyo. */
+  automatico?: boolean;
 }
 
 export interface WeeklyMenu {
