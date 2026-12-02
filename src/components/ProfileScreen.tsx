@@ -1,6 +1,6 @@
 import { useDireccionDePestana } from './ui/internal/useDireccionDePestana';
 import React, { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { UserProfile, OnboardingData, WeightCheckIn, NotificationType } from '../types';
 import { updateUserProfile, getOnboarding } from '../dbService';
@@ -104,6 +104,7 @@ export default function ProfileScreen({ profile, isCoach, checkins, onRefreshPro
   const [showNovedades, setShowNovedades] = useState(false);
   const [legalLocal, setLegalLocal] = useState<AceptacionesLegales | undefined>(profile.legal);
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const requestedTab = searchParams.get('tab');
   /* La pestaña visible la manda LA URL, no un `useState` en paralelo. Antes
      era estado local sincronizado a mano con un efecto, y eso tenía un
@@ -279,6 +280,27 @@ export default function ProfileScreen({ profile, isCoach, checkins, onRefreshPro
         {!isCoach && <AjusteAvisosDispositivo uid={profile.userId} />}
 
         <p className="font-mono text-caption text-ink-3 uppercase tracking-widest">Soporte</p>
+
+        {/* Ayuda del atleta (02-12): el paseo por la app y las preguntas
+            frecuentes. Son rutas propias que sustituyen a la aplicación
+            mientras duran (features/paseo/GuiaDelAtleta.tsx). */}
+        {!isCoach && (
+          <div className="bg-surface border border-hairline rounded-surface divide-y divide-hairline">
+            <ListRow
+              onClick={() => navigate('/paseo')}
+              leading={<Icon name="route" size="m" className="text-accent-ink" />}
+              title="Paseo por la app"
+              subtitle="Te la enseño pantalla a pantalla"
+              chevron
+            />
+            <ListRow
+              onClick={() => navigate('/preguntas')}
+              leading={<Icon name="help" size="m" className="text-accent-ink" />}
+              title="Preguntas frecuentes"
+              chevron
+            />
+          </div>
+        )}
 
         {isCoach && (
           showCoaches ? (

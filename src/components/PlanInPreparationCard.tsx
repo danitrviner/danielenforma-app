@@ -51,6 +51,8 @@ interface Props {
   onNavigate: (tab: 'checkin' | 'profile') => void;
   /** Sala de espera (02-12): abre las preguntas frecuentes. Sin ella, no sale. */
   onAbrirPreguntas?: () => void;
+  /** Sala de espera (02-12): abre el paseo por la app. Sin ella, no sale. */
+  onAbrirPaseo?: () => void;
 }
 
 /** Días hasta la fecha comprometida (negativo = ya pasó). */
@@ -64,7 +66,7 @@ export function diasHastaPlan(planPrometidoPara: string, hoy = hoyIsoLocal()): n
 // solo se monta cuando el atleta todavía no tiene NINGÚN entrenamiento
 // asignado (HomeScreen ya filtra por eso) — así el coste de las dos lecturas
 // nuevas (fotos, peso) solo lo paga quien de verdad está en ese hueco.
-export default function PlanInPreparationCard({ profile, onNavigate, onAbrirPreguntas }: Props) {
+export default function PlanInPreparationCard({ profile, onNavigate, onAbrirPreguntas, onAbrirPaseo }: Props) {
 
   const { data: photos = [], isPending: loadingPhotos } = useQuery({
     queryKey: ['progressPhotos', profile.email],
@@ -144,6 +146,16 @@ export default function PlanInPreparationCard({ profile, onNavigate, onAbrirPreg
           leading={<Icon name="help" size="l" className="text-accent-ink" />}
           title="Leer preguntas frecuentes"
           subtitle="Lo que más se pregunta"
+          chevron
+        />
+      )}
+      {onAbrirPaseo && (
+        <ListRow
+          onClick={onAbrirPaseo}
+          className="rounded-control border border-hairline bg-surface"
+          leading={<Icon name="route" size="l" className="text-accent-ink" />}
+          title="Paseo por la app"
+          subtitle="Te la enseño pantalla a pantalla"
           chevron
         />
       )}

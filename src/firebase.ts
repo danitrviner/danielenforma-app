@@ -7,12 +7,12 @@ import {
   collection,
   doc,
   getDoc,
-  setDoc,
+  setDoc as _setDoc,
   getDocs as _getDocs,
   getDocsFromCache,
-  addDoc,
-  updateDoc,
-  deleteDoc,
+  addDoc as _addDoc,
+  updateDoc as _updateDoc,
+  deleteDoc as _deleteDoc,
   deleteField,
   query,
   where,
@@ -20,8 +20,8 @@ import {
   limit,
   startAfter,
   documentId,
-  writeBatch,
-  runTransaction,
+  writeBatch as _writeBatch,
+  runTransaction as _runTransaction,
   waitForPendingWrites,
   onSnapshot,
   arrayUnion,
@@ -31,7 +31,7 @@ import {
   terminate,
   clearIndexedDbPersistence
 } from 'firebase/firestore';
-import type { Query, QuerySnapshot, DocumentData } from 'firebase/firestore';
+import type { Query, QuerySnapshot, DocumentData, WriteBatch } from 'firebase/firestore';
 // Un solo camino de acceso: correo y contraseña. Se han retirado
 // GoogleAuthProvider / signInWithPopup / signInWithRedirect / getRedirectResult
 // (B-3 guideline 4.8 y B-4 popup imposible en WKWebView) y el trío del enlace
@@ -228,6 +228,84 @@ async function getDocs<T = DocumentData>(q: Query<T>): Promise<QuerySnapshot<T>>
   registrarLectura(snap.docs[0]?.ref.parent.path ?? 'desconocida', snap.size);
   return snap;
 }
+
+// ── Paseo por la app: mientras dura, no se escribe nada ─────────────────────
+// El paseo (features/paseo) monta las pantallas reales con un atleta de
+// ejemplo. Esas pantallas no saben que están de demostración, y algunas
+// escriben al montarse o al tocarlas. Mientras el paseo está abierto, todas
+// las escrituras de Firestore se resuelven sin salir del móvil: ni ensucian la
+// cuenta del atleta de verdad ni fallan contra las reglas.
+//
+// Es un contador y no un booleano por lo mismo que `useScrollLock`: dos
+// entradas solapadas no deben apagarse la una a la otra. La única escritura de
+// verdad del paseo, su progreso, la hace quien lo abre DESPUÉS de cerrarlo.
+let paseosAbiertos = 0;
+const escriturasDelPaseo: string[] = [];
+
+export function entrarEnModoPaseo(): () => void {
+  paseosAbiertos++;
+  let dentro = true;
+  return () => {
+    if (!dentro) return;
+    dentro = false;
+    paseosAbiertos--;
+  };
+}
+
+export function enModoPaseo(): boolean {
+  return paseosAbiertos > 0;
+}
+
+/** Lo que se habría escrito durante el paseo (banco de pruebas y tests). */
+export function escriturasFrenadasPorElPaseo(): string[] {
+  return escriturasDelPaseo;
+}
+
+function frenar(que: string, ruta: string): void {
+  escriturasDelPaseo.push(`${que} ${ruta}`);
+  if (escriturasDelPaseo.length > 200) escriturasDelPaseo.shift();
+  if (import.meta.env?.DEV) console.debug(`[paseo] escritura frenada: ${que} ${ruta}`);
+}
+
+const rutaDe = (ref: unknown): string => (ref as { path?: string } | null)?.path ?? '?';
+
+const setDoc = ((...args: Parameters<typeof _setDoc>) => {
+  if (paseosAbiertos > 0) { frenar('setDoc', rutaDe(args[0])); return Promise.resolve(); }
+  return _setDoc(...args);
+}) as typeof _setDoc;
+
+const updateDoc = ((...args: Parameters<typeof _updateDoc>) => {
+  if (paseosAbiertos > 0) { frenar('updateDoc', rutaDe(args[0])); return Promise.resolve(); }
+  return _updateDoc(...args);
+}) as typeof _updateDoc;
+
+const deleteDoc = ((...args: Parameters<typeof _deleteDoc>) => {
+  if (paseosAbiertos > 0) { frenar('deleteDoc', rutaDe(args[0])); return Promise.resolve(); }
+  return _deleteDoc(...args);
+}) as typeof _deleteDoc;
+
+const addDoc = ((...args: Parameters<typeof _addDoc>) => {
+  // Devuelve una referencia con id nuevo, como la de verdad, pero sin crear nada.
+  if (paseosAbiertos > 0) { frenar('addDoc', rutaDe(args[0])); return Promise.resolve(doc(args[0])); }
+  return _addDoc(...args);
+}) as typeof _addDoc;
+
+const writeBatch = ((...args: Parameters<typeof _writeBatch>) => {
+  if (paseosAbiertos === 0) return _writeBatch(...args);
+  const lote = {
+    set: (ref: unknown) => { frenar('lote.set', rutaDe(ref)); return lote; },
+    update: (ref: unknown) => { frenar('lote.update', rutaDe(ref)); return lote; },
+    delete: (ref: unknown) => { frenar('lote.delete', rutaDe(ref)); return lote; },
+    commit: () => Promise.resolve(),
+  };
+  return lote as unknown as WriteBatch;
+}) as typeof _writeBatch;
+
+const runTransaction = ((...args: Parameters<typeof _runTransaction>) => {
+  // No se ejecuta: una transacción lee y escribe contra el servidor.
+  if (paseosAbiertos > 0) { frenar('transacción', '-'); return Promise.resolve(undefined); }
+  return _runTransaction(...args);
+}) as typeof _runTransaction;
 
 export {
   app,
