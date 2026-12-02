@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { UserProfile, WeightCheckIn } from '../types';
 import PlanInPreparationCard from './PlanInPreparationCard';
 import CheckInScreen from './CheckInScreen';
 import MiFichaCard from './MiFichaCard';
-import PreguntasFrecuentes from './PreguntasFrecuentes';
+import { PaginaDePreguntas } from './PreguntasFrecuentes';
+import { usePaseoDelAtleta } from '../features/paseo/usePaseoDelAtleta';
+import { apuntarVisto, vecesVisto } from '../utils/avisosVistos';
 import { signOut, auth } from '../firebase';
 import { Icon, AtlasLogo, Wordmark } from './ui';
 
@@ -37,12 +39,27 @@ interface Props {
   profile: UserProfile;
   checkins: WeightCheckIn[];
   onLogOut: () => void;
+  /** Para reflejar en el perfil en memoria lo que guarda el paseo. */
+  onProfileChanged?: (cambios: Partial<UserProfile>) => void;
 }
 
 type Vista = 'espera' | 'checkin' | 'perfil' | 'preguntas';
 
-export default function PlanEnEsperaScreen({ profile, checkins, onLogOut }: Props) {
-  const [vista, setVista] = useState<Vista>('espera');
+/** Aviso de «solo una vez»: las preguntas frecuentes al terminar el onboarding. */
+const AVISO_BIENVENIDA = 'bienvenida_preguntas';
+
+export default function PlanEnEsperaScreen({ profile, checkins, onLogOut, onProfileChanged }: Props) {
+  /* Recién terminado el onboarding, lo primero que ve no es la sala de espera
+     sino las preguntas frecuentes, con el paseo por la app abajo (Dani, 02-12).
+     Solo esa primera vez: después manda la sala de espera, que es donde ve
+     cuándo tendrá el plan, y las preguntas quedan a un toque. */
+  const [vista, setVista] = useState<Vista>(() => (vecesVisto(profile, AVISO_BIENVENIDA) === 0 ? 'preguntas' : 'espera'));
+  useEffect(() => {
+    if (vecesVisto(profile, AVISO_BIENVENIDA) === 0) apuntarVisto(profile, AVISO_BIENVENIDA, 1);
+    // Una vez, al entrar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const { paseo, abrir: abrirPaseo, estado: estadoDelPaseo } = usePaseoDelAtleta(profile, onProfileChanged);
 
   const cerrarSesion = async () => {
     try {
@@ -53,6 +70,13 @@ export default function PlanEnEsperaScreen({ profile, checkins, onLogOut }: Prop
       onLogOut();
     }
   };
+
+  // El paseo ocupa la pantalla entera y sustituye a todo lo demás.
+  if (paseo) return paseo;
+
+  if (vista === 'preguntas') {
+    return <PaginaDePreguntas onVolver={() => setVista('espera')} onPaseo={abrirPaseo} estadoDelPaseo={estadoDelPaseo} />;
+  }
 
   if (vista !== 'espera') {
     return (
@@ -71,7 +95,6 @@ export default function PlanEnEsperaScreen({ profile, checkins, onLogOut }: Prop
         </div>
         <div className="max-w-lg mx-auto p-4">
           {vista === 'checkin' && <CheckInScreen profile={profile} checkins={checkins} />}
-          {vista === 'preguntas' && <PreguntasFrecuentes />}
           {vista === 'perfil' && (
             <div className="space-y-4">
               <MiFichaCard profile={profile} />
@@ -103,6 +126,7 @@ export default function PlanEnEsperaScreen({ profile, checkins, onLogOut }: Prop
           profile={profile}
           onNavigate={tab => setVista(tab === 'checkin' ? 'checkin' : 'perfil')}
           onAbrirPreguntas={() => setVista('preguntas')}
+          onAbrirPaseo={abrirPaseo}
         />
       </div>
     </div>

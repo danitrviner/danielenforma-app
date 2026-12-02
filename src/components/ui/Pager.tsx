@@ -118,6 +118,15 @@ export default function Pager({ children, value, onChange, label, dots = 'outsid
 
   // Reancla por índice cuando cambia el número de páginas (trampa 1) — p.ej.
   // al cambiar de layout de métricas a mitad de sesión en vivo.
+  // Montado ya en una página que no es la primera (el paseo por la app abre la
+  // sesión en un ejercicio concreto): se coloca ahí antes del primer pintado.
+  // Sin esto el índice decía «3» y el scroll seguía en la página 0.
+  useLayoutEffect(() => {
+    if (value > 0) scrollToIndex(value, false);
+    // Solo al montar: de ahí en adelante lo lleva el efecto de `value`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const prevCountRef = useRef(pageCount);
   useLayoutEffect(() => {
     if (prevCountRef.current !== pageCount) {

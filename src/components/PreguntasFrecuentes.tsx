@@ -1,6 +1,6 @@
 import React from 'react';
 import { PREGUNTAS_FRECUENTES, type BloqueRespuesta, type PreguntaFrecuente } from '../data/preguntasFrecuentes';
-import { Collapsible, Icon } from './ui';
+import { Button, Collapsible, Icon } from './ui';
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Preguntas frecuentes del atleta (02-12-2026)
@@ -83,4 +83,57 @@ function PorTemas() {
 
 export default function PreguntasFrecuentes() {
   return <PorTemas />;
+}
+
+/* ── La página entera: «Volver», las preguntas y, abajo, el paseo ────────────
+
+   Lo que ve el atleta al terminar el onboarding (sala de espera) y lo que abre
+   Perfil › Ajustes › Preguntas frecuentes. El botón del paseo va pegado abajo y
+   no al final de la lista: son más de cuarenta preguntas y nadie llega al
+   final (Dani, 02-12: «primero las preguntas y abajo el botón de llévame de
+   paseo»). */
+interface PaginaProps {
+  onVolver: () => void;
+  /** Abre el paseo por la app. Sin ella, no sale el botón. */
+  onPaseo?: () => void;
+  /** Por dónde va con el paseo: cambia el texto del botón. */
+  estadoDelPaseo?: 'sin-empezar' | 'a-medias' | 'terminado';
+}
+
+const TEXTO_DEL_PASEO = {
+  'sin-empezar': 'Llévame de paseo por la app',
+  'a-medias': 'Seguir el paseo por la app',
+  terminado: 'Repetir el paseo por la app',
+};
+
+export function PaginaDePreguntas({ onVolver, onPaseo, estadoDelPaseo = 'sin-empezar' }: PaginaProps) {
+  return (
+    <div className="min-h-screen bg-bg">
+      {/* pt: mismo motivo que el resto de cabeceras fijas de la app — sin
+          reservar la safe area, «Volver» queda bajo la isla dinámica. */}
+      <div className="sticky top-0 z-10 border-b border-hairline bg-bg/95 px-4 pb-3 pt-[calc(0.75rem+var(--safe-top))] backdrop-blur-sm">
+        <button
+          type="button"
+          onClick={onVolver}
+          className="flex items-center gap-2 font-sans text-label font-bold uppercase tracking-wider text-ink-2 transition-colors hover:text-accent-ink"
+        >
+          <Icon name="arrow_back" size="s" />
+          Volver
+        </button>
+      </div>
+      <div className={`mx-auto max-w-lg p-4 ${onPaseo ? 'pb-36' : ''}`}>
+        <PreguntasFrecuentes />
+      </div>
+      {onPaseo && (
+        <div className="fixed inset-x-0 bottom-0 z-10 border-t border-hairline bg-bg/95 px-4 pb-[max(env(safe-area-inset-bottom),0.75rem)] pt-3 backdrop-blur-sm">
+          <div className="mx-auto max-w-lg space-y-1.5">
+            <Button variant="primary" size="l" fullWidth icon="route" onClick={onPaseo}>
+              {TEXTO_DEL_PASEO[estadoDelPaseo]}
+            </Button>
+            <p className="text-center font-sans text-caption text-ink-3">Te la enseño pantalla a pantalla, con un atleta de ejemplo.</p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }

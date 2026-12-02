@@ -108,6 +108,9 @@ interface Props {
   /** Sesión fuera de su gimnasio (utils/sesionFuera.ts). Se decide antes, en
    *  el panel de la semana de Rutinas: dentro de la sesión no se pregunta. */
   fuera?: boolean;
+  /** Página en la que se abre (0 = el primer ejercicio). Solo la usa el paseo
+   *  por la app, que enseña un ejercicio concreto sin pasar por los anteriores. */
+  paginaInicial?: number;
 }
 
 const CANSANCIO = Array.from({ length: 11 }, (_, i) => i);
@@ -132,6 +135,7 @@ export default function WorkoutSessionPlayer({
   avisoSesion, onAvisoSesion, tipoSemana,
   cansancioAlSalir, onCansancioAlSalir,
   fuera = false, varianteComoLlega = VARIANTE_COMO_LLEGA_POR_DEFECTO,
+  paginaInicial = 0,
 }: Props) {
   const orderedExercises = activeWorkout.exercises.slice().sort((a, b) => a.order - b.order);
   const doneSetsTotal = playerSets.flat().filter(s => s.done).length;
@@ -150,7 +154,7 @@ export default function WorkoutSessionPlayer({
   );
   const parejaDe = (exIdx: number) => paginas.find(pg => pg.length === 2 && pg.includes(exIdx));
   const hechasDe = (exIdx: number) => (playerSets[exIdx] || []).map(x => x.done);
-  const [pageIdx, setPageIdx] = useState(0);
+  const [pageIdx, setPageIdx] = useState(paginaInicial);
   const paginaActual = paginas[Math.min(pageIdx, paginas.length - 1)] ?? [0];
 
   // Al pasar de ejercicio, el nombre del nuevo arriba del todo (Dani, 18-11):

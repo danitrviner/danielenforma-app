@@ -56,6 +56,8 @@ const AthleteOnboardingWizard = pantallaDiferida('AthleteOnboardingWizard', () =
 const AceptacionLegalGate = pantallaDiferida('AceptacionLegalGate', () => import('./components/AceptacionLegalGate'));
 const MuroLegalUnificado = pantallaDiferida('MuroLegalUnificado', () => import('./components/MuroLegalUnificado'));
 const PlanEnEsperaScreen     = pantallaDiferida('PlanEnEsperaScreen', () => import('./components/PlanEnEsperaScreen'));
+// Preguntas frecuentes y paseo por la app del atleta con plan (/preguntas, /paseo).
+const GuiaDelAtleta          = pantallaDiferida('GuiaDelAtleta', () => import('./features/paseo/GuiaDelAtleta'));
 const ReviewsScreen        = pantallaDiferida('ReviewsScreen', () => import('./components/ReviewsScreen'));
 const TrainingCoachScreen  = pantallaDiferida('TrainingCoachScreen', () => import('./components/TrainingCoachScreen'));
 const NutritionCoachScreen = pantallaDiferida('NutritionCoachScreen', () => import('./components/NutritionCoachScreen'));
@@ -140,6 +142,10 @@ const PrimeraSemanaHarness = import.meta.env.DEV
 // Banco de pruebas de las preguntas frecuentes (ruta /dev/preguntas).
 const PreguntasHarness = import.meta.env.DEV
   ? pantallaDiferida('PreguntasDevHarness', () => import('./components/PreguntasDevHarness'))
+  : null;
+// Banco de pruebas del paseo por la app (ruta /dev/paseo).
+const PaseoHarness = import.meta.env.DEV
+  ? pantallaDiferida('PaseoDevHarness', () => import('./features/paseo/PaseoDevHarness'))
   : null;
 // Banco de pruebas del Road map del atleta (ruta /dev/roadmap).
 const RoadmapHarness = import.meta.env.DEV
@@ -936,6 +942,14 @@ function AppContent() {
     );
   }
 
+  if (PaseoHarness && location.pathname === '/dev/paseo') {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-bg" />}>
+        <PaseoHarness />
+      </Suspense>
+    );
+  }
+
   if (PreguntasHarness && location.pathname === '/dev/preguntas') {
     return (
       <Suspense fallback={<div className="min-h-screen bg-bg" />}>
@@ -1254,6 +1268,22 @@ function AppContent() {
             setCurrentUser(null);
             void limpiarDatosDeSesion(queryClient);
           }}
+          onProfileChanged={updates => setProfile(p => p ? { ...p, ...updates } as UserProfile : p)}
+        />
+      </Suspense>
+    );
+  }
+
+  // Las preguntas frecuentes y el paseo por la app (Perfil › Ajustes › Soporte)
+  // se pintan EN VEZ de la aplicación, no dentro: el paseo monta las pantallas
+  // reales con un atleta de ejemplo y no puede convivir con las de verdad.
+  if (!isCoach && (location.pathname === '/paseo' || location.pathname === '/preguntas')) {
+    return (
+      <Suspense fallback={<Splash texto="Cargando..." />}>
+        <GuiaDelAtleta
+          profile={profile}
+          pantalla={location.pathname === '/paseo' ? 'paseo' : 'preguntas'}
+          onProfileChanged={updates => setProfile(p => p ? { ...p, ...updates } as UserProfile : p)}
         />
       </Suspense>
     );

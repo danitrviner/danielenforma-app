@@ -263,6 +263,24 @@ export function cargarIndiceRecetas(): Promise<Recipe[]> {
   return indiceVigentePromesa;
 }
 
+/**
+ * Paseo por la app (features/paseo): mientras dura, el recetario son estas
+ * recetas de ejemplo y no se descarga el índice de verdad ni se consulta su
+ * limpieza. Devuelve cómo dejarlo todo como estaba (lo ya descargado no se
+ * pierde: se guardan las dos promesas y se reponen).
+ */
+export function usarRecetarioDeEjemplo(recetas: Recipe[]): () => void {
+  const previo = { indice: indicePromesa, vigente: indiceVigentePromesa };
+  indicePromesa = Promise.resolve(recetas);
+  indiceVigentePromesa = Promise.resolve(recetas);
+  recetasGeneratorCache.clear();
+  return () => {
+    indicePromesa = previo.indice;
+    indiceVigentePromesa = previo.vigente;
+    recetasGeneratorCache.clear();
+  };
+}
+
 /** Tras retirar o recuperar: que la próxima lectura del recetario lo tenga en cuenta. */
 export function olvidarIndiceVigente(): void {
   indiceVigentePromesa = null;
