@@ -3,6 +3,7 @@ import { UserProfile, WeightCheckIn } from '../types';
 import PlanInPreparationCard from './PlanInPreparationCard';
 import CheckInScreen from './CheckInScreen';
 import MiFichaCard from './MiFichaCard';
+import PreguntasFrecuentes from './PreguntasFrecuentes';
 import { signOut, auth } from '../firebase';
 import { Icon, AtlasLogo, Wordmark } from './ui';
 
@@ -38,7 +39,7 @@ interface Props {
   onLogOut: () => void;
 }
 
-type Vista = 'espera' | 'checkin' | 'perfil';
+type Vista = 'espera' | 'checkin' | 'perfil' | 'preguntas';
 
 export default function PlanEnEsperaScreen({ profile, checkins, onLogOut }: Props) {
   const [vista, setVista] = useState<Vista>('espera');
@@ -70,6 +71,7 @@ export default function PlanEnEsperaScreen({ profile, checkins, onLogOut }: Prop
         </div>
         <div className="max-w-lg mx-auto p-4">
           {vista === 'checkin' && <CheckInScreen profile={profile} checkins={checkins} />}
+          {vista === 'preguntas' && <PreguntasFrecuentes />}
           {vista === 'perfil' && (
             <div className="space-y-4">
               <MiFichaCard profile={profile} />
@@ -100,6 +102,7 @@ export default function PlanEnEsperaScreen({ profile, checkins, onLogOut }: Prop
         <PlanInPreparationCard
           profile={profile}
           onNavigate={tab => setVista(tab === 'checkin' ? 'checkin' : 'perfil')}
+          onAbrirPreguntas={() => setVista('preguntas')}
         />
       </div>
     </div>

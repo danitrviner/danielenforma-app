@@ -49,6 +49,8 @@ export function fraseDesde(createdAt: string | undefined, planPrometidoPara?: st
 interface Props {
   profile: UserProfile;
   onNavigate: (tab: 'checkin' | 'profile') => void;
+  /** Sala de espera (02-12): abre las preguntas frecuentes. Sin ella, no sale. */
+  onAbrirPreguntas?: () => void;
 }
 
 /** Días hasta la fecha comprometida (negativo = ya pasó). */
@@ -62,7 +64,7 @@ export function diasHastaPlan(planPrometidoPara: string, hoy = hoyIsoLocal()): n
 // solo se monta cuando el atleta todavía no tiene NINGÚN entrenamiento
 // asignado (HomeScreen ya filtra por eso) — así el coste de las dos lecturas
 // nuevas (fotos, peso) solo lo paga quien de verdad está en ese hueco.
-export default function PlanInPreparationCard({ profile, onNavigate }: Props) {
+export default function PlanInPreparationCard({ profile, onNavigate, onAbrirPreguntas }: Props) {
 
   const { data: photos = [], isPending: loadingPhotos } = useQuery({
     queryKey: ['progressPhotos', profile.email],
@@ -132,6 +134,19 @@ export default function PlanInPreparationCard({ profile, onNavigate }: Props) {
           </div>
         </div>
       </div>
+
+      {/* Preguntas frecuentes (02-12, Dani): justo debajo del «te avisamos»,
+          que es cuando el atleta tiene tiempo y todas las dudas por delante. */}
+      {onAbrirPreguntas && (
+        <ListRow
+          onClick={onAbrirPreguntas}
+          className="rounded-control border border-accent-line bg-accent-bg/50"
+          leading={<Icon name="help" size="l" className="text-accent-ink" />}
+          title="Leer preguntas frecuentes"
+          subtitle="Lo que más se pregunta"
+          chevron
+        />
+      )}
 
       {/* Lo que Dani le ha dicho ya (29-10): «he leído tu alta…». Mensajes
           de tipo implantación firmados; si no hay ninguno, nada. */}
