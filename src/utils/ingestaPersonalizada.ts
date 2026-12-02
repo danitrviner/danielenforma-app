@@ -1,4 +1,4 @@
-import type { DietType, FoodCategory, Macros, MenuComplement, Recipe, WeekDay } from '../types.js';
+import type { DietType, FoodCategory, Macros, MenuComplement, MenuDay, Recipe, WeekDay } from '../types.js';
 import { nombreDeAlimento, type AlimentoCatalogo } from './catalogoAlimentos.js';
 import { violatesHealthConditions } from './dietaryRestrictions.js';
 import { ingredientMatch, violatesDietType } from './foodPrefs.js';
@@ -307,4 +307,56 @@ export function resumenDeExtras(sl: Pick<MealSlotSpec, 'extra' | 'extras'>, dias
   if (lista.length === 0) return 'Sin extra fijo';
   if (lista.length === 1) return `${textoDeExtraFijo(lista[0])} · ${textoDeDias(lista[0].dias, diasConDieta).toLowerCase()}`;
   return `${lista.length} caprichos que rotan · ${textoDeDias(lista[0].dias, diasConDieta).toLowerCase()}`;
+}
+
+/* ── Menú ya hecho que no sigue lo «A medida» (02-12) ───────────────────────── */
+
+/** Una comida de un menú ya hecho cuya receta no es de las que el coach cerró
+ *  para esa ingesta. */
+export interface ComidaFueraDeAMedida {
+  day: WeekDay;
+  mealIdx: number;
+  slot: number;
+}
+
+/** Comidas del menú que se quedaron con una receta de fuera de su lista «A
+ *  medida». Pasa cuando el coach cierra una ingesta DESPUÉS de hacer el menú:
+ *  lo nuevo solo entra al generar o regenerar, y el menú publicado sigue con lo
+ *  de antes (Dani, 02-12, caso David Macal). Solo cuentan las ingestas cerradas
+ *  (receta elegida o paquete), no las de «solo fruta», y la comida tiene que
+ *  ser de la misma franja que el hueco: si el reparto cambió, no se toca. */
+export function comidasFueraDeAMedida(
+  days: readonly Pick<MenuDay, 'day' | 'meals'>[],
+  slots: readonly Pick<MealSlotSpec, 'slot' | 'recetas'>[],
+  paquetes: readonly PaqueteDeRecetas[] = [],
+): ComidaFueraDeAMedida[] {
+  const cerradas = slots.map(sl => {
+    const ids = idsCerrados(sl.recetas, paquetes);
+    return ids ? new Set(ids) : null;
+  });
+  const out: ComidaFueraDeAMedida[] = [];
+  for (const d of days) {
+    d.meals.forEach((m, i) => {
+      const ids = cerradas[i];
+      if (!ids || m.soloFruta || !m.recipeId || m.slot !== slots[i].slot) return;
+      if (!ids.has(m.recipeId)) out.push({ day: d.day, mealIdx: i, slot: m.slot });
+    });
+  }
+  return out;
+}
+
+const NOMBRE_DE_FRANJA: Record<number, [string, string]> = {
+  1: ['desayuno', 'desayunos'], 2: ['media mañana', 'medias mañanas'], 3: ['comida', 'comidas'],
+  4: ['merienda', 'meriendas'], 5: ['cena', 'cenas'],
+};
+
+/** «3 desayunos y 1 cena»: lo que se cambiaría, en palabras. */
+export function textoDeFueraDeAMedida(fuera: readonly ComidaFueraDeAMedida[]): string {
+  const porFranja = new Map<number, number>();
+  for (const f of fuera) porFranja.set(f.slot, (porFranja.get(f.slot) ?? 0) + 1);
+  const partes = [...porFranja.entries()].sort((a, b) => a[0] - b[0]).map(([slot, n]) => {
+    const [uno, varios] = NOMBRE_DE_FRANJA[slot] ?? ['comida', 'comidas'];
+    return `${n} ${n === 1 ? uno : varios}`;
+  });
+  return partes.length <= 1 ? (partes[0] ?? '') : `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}`;
 }

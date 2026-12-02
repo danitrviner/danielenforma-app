@@ -3,6 +3,7 @@ import type { Recipe, WeekDay } from '../types';
 import {
   avisoDeRecetas, conCantidad, conDiaAlternado, extraDeAlimento, kcalDeExtra, modoDeRecetas,
   pegaDeReceta, resumenDeRecetas, textoDeDias, textoDeExtraFijo, tocaElDia, type ExtraFijo,
+  comidasFueraDeAMedida, textoDeFueraDeAMedida,
 } from './ingestaPersonalizada';
 
 const TODOS: WeekDay[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -117,5 +118,36 @@ describe('pegaDeReceta (25-11)', () => {
   });
   it('salud: sin el dato de restricciones no es apta', () => {
     expect(pegaDeReceta(receta('r', ['Pan']), { ...gustos, condiciones: [55] })?.grave).toBe(true);
+  });
+});
+
+describe('comidas de un menú ya hecho fuera de «A medida»', () => {
+  const comida = (slot: number, recipeId: string, extra: object = {}) => ({ id: `${slot}-${recipeId}`, slot, recipeId, ...extra }) as never;
+  const slots = [
+    { slot: 1, recetas: { recetas: [{ id: 'tostada', nombre: 'Tostada' }, { id: 'porridge', nombre: 'Porridge' }] } },
+    { slot: 3 },
+    { slot: 5, recetas: { paqueteId: 'cenas' } },
+  ];
+  const paquetes = [{ id: 'cenas', nombre: 'Cenas', recipeIds: ['tortilla'] }] as never[];
+
+  it('marca solo las de ingestas cerradas que no son de la lista', () => {
+    const days = [
+      { day: 'mon' as WeekDay, meals: [comida(1, 'atun'), comida(3, 'lentejas'), comida(5, 'tortilla')] },
+      { day: 'tue' as WeekDay, meals: [comida(1, 'tostada'), comida(3, 'pasta'), comida(5, 'pizza')] },
+    ];
+    expect(comidasFueraDeAMedida(days, slots, paquetes)).toEqual([
+      { day: 'mon', mealIdx: 0, slot: 1 },
+      { day: 'tue', mealIdx: 2, slot: 5 },
+    ]);
+  });
+
+  it('no toca las de solo fruta ni si el reparto ya no casa', () => {
+    const days = [{ day: 'mon' as WeekDay, meals: [comida(1, '', { soloFruta: true }), comida(2, 'atun'), comida(5, 'pizza')] }];
+    expect(comidasFueraDeAMedida(days, [slots[0], { slot: 3 }, slots[2]], [])).toEqual([]);
+  });
+
+  it('lo cuenta en palabras', () => {
+    expect(textoDeFueraDeAMedida([{ day: 'mon', mealIdx: 0, slot: 1 }, { day: 'tue', mealIdx: 0, slot: 1 }, { day: 'tue', mealIdx: 2, slot: 5 }])).toBe('2 desayunos y 1 cena');
+    expect(textoDeFueraDeAMedida([{ day: 'mon', mealIdx: 0, slot: 4 }])).toBe('1 merienda');
   });
 });

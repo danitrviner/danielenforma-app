@@ -1,13 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { AthleteDietConfig, Diet, OnboardingData } from '../types';
+import type { AthleteDietConfig, Diet, OnboardingData, WeeklyMenu } from '../types';
 import { objetivoYCupo } from '../utils/macrosLegado';
 import { ToastProvider } from '../hooks/useToast';
 import WeeklyMenuEditor from './WeeklyMenuEditor';
 import RecipeBuilderScreen from './RecipeBuilderScreen';
 import MisCaprichosPanel from './MisCaprichosPanel';
 import type { CaprichoDelAtleta } from '../utils/caprichos';
-import { SegmentedControl } from './ui';
+import { SegmentedControl, Button } from './ui';
 import { setLocalBypassMode } from '../db/core';
 
 /* Banco de pruebas del creador de menús y de Biblioteca › Recetas (11-2026) —
@@ -67,6 +67,10 @@ const CATALOGO = [
 export default function MenusYRecetasDevHarness() {
   const [vista, setVista] = useState<'menu' | 'recetas' | 'caprichos'>('menu');
   const [caprichos, setCaprichos] = useState<CaprichoDelAtleta[]>(ALTA.caprichos ?? []);
+  // Menú guardado para volver a abrirlo como «Revisar» (así se ve el aviso de
+  // comidas fuera de «A medida» si se cierra una comida después).
+  const [guardado, setGuardado] = useState<WeeklyMenu | null>(null);
+  const [abierto, setAbierto] = useState<{ menu?: WeeklyMenu; n: number }>({ n: 0 });
   const client = useMemo(() => {
     const c = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false }, mutations: { retry: false } } });
     c.setQueryData(['catalogoAlimentos'], CATALOGO);
@@ -82,7 +86,17 @@ export default function MenusYRecetasDevHarness() {
             <SegmentedControl label="Qué pantalla ver" value={vista} onChange={v => setVista(v as 'menu' | 'recetas' | 'caprichos')}
               options={[{ value: 'menu', label: 'Creador de menús' }, { value: 'recetas', label: 'Biblioteca › Recetas' }, { value: 'caprichos', label: 'Mis caprichos (atleta)' }]} />
             {vista === 'menu'
-              ? <WeeklyMenuEditor athleteEmail={EMAIL} athleteUid="dev-atleta-uid" coachId="dev-coach" onboarding={{ ...ALTA, caprichos }} diets={[DIETA]} dietConfig={PROGRAMACION} nutritionConfig={null} onSaved={() => {}} onCancel={() => {}} />
+              ? (
+                <div className="space-y-3">
+                  {guardado && (
+                    <div className="flex gap-2">
+                      <Button size="s" variant="secondary" onClick={() => setAbierto(a => ({ menu: guardado, n: a.n + 1 }))}>Abrir el menú guardado</Button>
+                      <Button size="s" variant="ghost" onClick={() => setAbierto(a => ({ n: a.n + 1 }))}>Menú nuevo</Button>
+                    </div>
+                  )}
+                  <div key={abierto.n}><WeeklyMenuEditor initialMenu={abierto.menu} athleteEmail={EMAIL} athleteUid="dev-atleta-uid" coachId="dev-coach" onboarding={{ ...ALTA, caprichos }} diets={[DIETA]} dietConfig={PROGRAMACION} nutritionConfig={null} onSaved={setGuardado} onCancel={() => setAbierto(a => ({ n: a.n + 1 }))} /></div>
+                </div>
+              )
               : vista === 'caprichos'
                 ? <div className="max-w-md rounded-surface border border-hairline bg-surface p-5"><MisCaprichosPanel athleteEmail={EMAIL} caprichos={caprichos} onSaved={setCaprichos} /></div>
                 : <RecipeBuilderScreen coachId="dev-coach" />}
@@ -92,3 +106,4 @@ export default function MenusYRecetasDevHarness() {
     </QueryClientProvider>
   );
 }
+
