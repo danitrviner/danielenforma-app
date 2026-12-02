@@ -18,7 +18,7 @@ import {
   getRecipeFavorites, saveRecipeFavorites, getFoodItems, seedFoodItemsIfEmpty, getCatalogoAlimentos,
   getDietCompletionLog, saveDietCompletionLog,
 } from '../dbService';
-import { findSwapAlternatives, recipeMatchesSlot, buildBatchPlan, totalConExtras, topeDeExtra, huecoParaExtra, GeneratorPrefs, SwapCandidate } from '../utils/menuEngine';
+import { findSwapAlternatives, cerradasDe, recipeMatchesSlot, buildBatchPlan, totalConExtras, topeDeExtra, huecoParaExtra, GeneratorPrefs, SwapCandidate } from '../utils/menuEngine';
 import { normalizeStr } from '../utils/foodPrefs';
 import { athleteConditions } from '../utils/dietaryRestrictions';
 import { dietTypeVigente } from '../utils/foodPrefs';
@@ -48,6 +48,8 @@ import ScannerSheet from './nutrition/ScannerSheet';
 import ProductoEscaneadoSheet from './nutrition/ProductoEscaneadoSheet';
 import { extraDeProducto } from '../utils/caprichoEscaneado';
 import { TarjetaDeArranque } from './nutrition/TusGustos';
+import PersonalizarMiMenu, { FilaDePersonalizar, type ResultadoDeRehacer } from './nutrition/PersonalizarMiMenu';
+import type { ComidaQueNoEncaja, Personalizacion } from '../utils/personalizarMenu';
 import type { ResultadoDeArranque } from '../utils/arranqueDeGustos';
 import {
   anadirExtraDelAtleta, cambiarPlato, cambiosDeIngredientes, comidasFijas, conComidaElegida, conIngrediente,
@@ -97,9 +99,11 @@ interface Props {
   guardarArranque?: (r: ResultadoDeArranque) => Promise<void>;
   /** Solo para el banco de pruebas (sin sesión): sustituye la escritura del reajuste. */
   guardarMenu?: typeof updateWeeklyMenu;
+  /** Solo para el banco de pruebas: guardar «Personalizar mi menú» sin Firestore. */
+  guardarPersonalizacion?: (p: Personalizacion) => Promise<void>;
 }
 
-export default function MyMenuScreen({ profile, onAddToPlan, guardarArranque, guardarMenu = updateWeeklyMenu }: Props) {
+export default function MyMenuScreen({ profile, onAddToPlan, guardarArranque, guardarMenu = updateWeeklyMenu, guardarPersonalizacion }: Props) {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -179,6 +183,7 @@ export default function MyMenuScreen({ profile, onAddToPlan, guardarArranque, gu
    *  un ingrediente), antes de guardar. */
   const [platoDePrueba, setPlatoDePrueba] = useState<MenuMeal | null>(null);
   const [shoppingOpen, setShoppingOpen] = useState(false);
+  const [personalizando, setPersonalizando] = useState(false);
   const [anadiendoId, setAnadiendoId] = useState<string | null>(null);
   const [shoppingLoading, setShoppingLoading] = useState(false);
   const [shoppingItems, setShoppingItems] = useState<ShoppingListItem[] | null>(null);
@@ -205,6 +210,7 @@ export default function MyMenuScreen({ profile, onAddToPlan, guardarArranque, gu
     variety: nutritionConfig?.menuVariety ?? onboarding?.menuVariety ?? 3,
     favoriteRecipeIds: favorites.recipeIds,
     arranque: favorites.arranque,
+    soloFavoritasEn: favorites.soloFavoritasEn,
     dislikedRecipeIds: favorites.dislikedIds ?? [],
     preferredDishTypes: (nutritionConfig?.preferredDishTypes ?? onboarding?.preferredDishTypes ?? []) as DishType[],
     excludedDishTypes: (nutritionConfig?.excludedDishTypes ?? onboarding?.excludedDishTypes ?? []) as DishType[],
@@ -560,7 +566,10 @@ export default function MyMenuScreen({ profile, onAddToPlan, guardarArranque, gu
       // `foodList` y el modo van hasta el final: con ellos, cada alternativa se
       // evalúa con las raciones extra que le tocarían a ELLA, no con el plato
       // pelado (ver `findSwapAlternatives`).
-      setSwapCandidates(findSwapAlternatives(day, meal.id, pool, prefs, Infinity, dietMode, foodList, cerradas ? new Set(cerradas) : undefined));
+      // Sin cerrar por el coach, pero con «solo las que yo elija» en esa
+      // comida: sus favoritas de la franja (no entran por id las de otras).
+      const soloEstas = cerradas ? new Set(cerradas) : cerradasDe({ slot: meal.slot }, prefs);
+      setSwapCandidates(findSwapAlternatives(day, meal.id, pool, prefs, Infinity, dietMode, foodList, soloEstas));
     }
     setSwapLoading(false);
   }
@@ -686,6 +695,55 @@ export default function MyMenuScreen({ profile, onAddToPlan, guardarArranque, gu
     await updateWeeklyMenu(menu.id, { days: nextDays, swapHistory: nextMenu.swapHistory }).catch(() => {});
   }
 
+  /** «Rehacer lo que me queda» de «Personalizar mi menú»: en cada comida que ya
+   *  no encaja con lo que acaba de guardar se pone el mejor plato EQUIVALENTE
+   *  (el resto del día no se mueve). Si no hay ninguno, esa comida se queda. */
+  async function rehacerLoQueQueda(p: Personalizacion, comidas: ComidaQueNoEncaja[]): Promise<ResultadoDeRehacer> {
+    if (!menu) return { cambiadas: 0, sinAlternativa: comidas.length };
+    const prefsNuevas: GeneratorPrefs = { ...prefs, disliked: p.noGustan, favoriteRecipeIds: p.siempre, dislikedRecipeIds: p.no, soloFavoritasEn: p.soloEn };
+    const propias = await queryClient.fetchQuery({ queryKey: ['recipes', profile.userId], queryFn: () => getRecipes({ ownerId: profile.userId }), staleTime: 5 * 60_000 }).catch(() => [] as Recipe[]);
+    let days = menu.days;
+    const swapHistory = [...menu.swapHistory];
+    let cambiadas = 0;
+    for (const c of comidas) {
+      const dia = days.find(d => d.day === c.day);
+      const meal = dia?.meals.find(m => m.id === c.mealId);
+      if (!dia || !meal) continue;
+      const franja = await queryClient.fetchQuery({ queryKey: ['recetasDeFranja', meal.slot], queryFn: () => queryRecetasForGenerator(meal.slot, Infinity), staleTime: 5 * 60_000 }).catch(() => [] as Recipe[]);
+      const pool = [...franja, ...propias.filter(r => recipeMatchesSlot(r, meal.slot))];
+      const elegida = findSwapAlternatives(dia, meal.id, pool, prefsNuevas, Infinity, dietMode, foodList, cerradasDe({ slot: meal.slot }, prefsNuevas))
+        .find(x => x.fit === 'exacto');
+      if (!elegida) continue;
+      const nueva = comidaConAlternativa(meal, elegida);
+      days = days.map(d => (d.day !== c.day ? d : { ...d, meals: d.meals.map(m => (m.id === meal.id ? nueva : m)) }));
+      swapHistory.push({
+        at: new Date().toISOString(), day: c.day, mealId: meal.id,
+        fromRecipeId: meal.recipeId, fromRecipeName: meal.recipeName,
+        toRecipeId: elegida.recipe.id, toRecipeName: elegida.recipe.name, toScale: elegida.scale, automatico: true,
+      });
+      cambiadas++;
+    }
+    if (cambiadas > 0) {
+      await guardarMenu(menu.id, { days, swapHistory });
+      queryClient.setQueryData<WeeklyMenu | null>(menuKey, prev => (prev ? { ...prev, days, swapHistory } : prev));
+      setShoppingItems(null);
+    }
+    return { cambiadas, sinAlternativa: comidas.length - cambiadas };
+  }
+
+  const personalizar = personalizando && (
+    <PersonalizarMiMenu
+      email={profile.email}
+      onCerrar={() => setPersonalizando(false)}
+      menu={menu}
+      hoy={hoyWD}
+      hechas={doneKeys}
+      cambios={prefs.cambios}
+      onRehacer={rehacerLoQueQueda}
+      guardar={guardarPersonalizacion}
+    />
+  );
+
   if (loading) {
     return <ScreenSkeleton />;
   }
@@ -695,6 +753,8 @@ export default function MyMenuScreen({ profile, onAddToPlan, guardarArranque, gu
       <div className="space-y-4">
         {/* Antes del primer menú es cuando más sirve saber qué le gusta. */}
         <TarjetaDeArranque email={profile.email} enMiMenu guardar={guardarArranque} />
+        <FilaDePersonalizar email={profile.email} onAbrir={() => setPersonalizando(true)} />
+        {personalizar}
         <div className="bg-surface border border-hairline rounded-surface">
           <EmptyState
             icon="restaurant_menu"
@@ -709,6 +769,9 @@ export default function MyMenuScreen({ profile, onAddToPlan, guardarArranque, gu
   return (
     <div className="pantalla space-y-6">
       <TarjetaDeArranque email={profile.email} enMiMenu guardar={guardarArranque} />
+      {/* Qué recetas quiere en cada comida (12-2026): las ve todas y elige. */}
+      <FilaDePersonalizar email={profile.email} onAbrir={() => setPersonalizando(true)} />
+      {personalizar}
       {/* Week strip */}
       <div className="grid grid-cols-7 gap-2">
         {WEEK_DAYS.map(d => {

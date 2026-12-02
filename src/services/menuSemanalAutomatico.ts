@@ -71,6 +71,7 @@ export async function generarMenuSiToca(athleteEmail: string, coachId: string, c
     variety: publicado.varietyLevel,
     favoriteRecipeIds: favoritasConLasSuyas(favoritos.recipeIds, suyas),
     arranque: favoritos.arranque,
+    soloFavoritasEn: favoritos.soloFavoritasEn,
     dislikedRecipeIds: favoritos.dislikedIds ?? [],
     preferredDishTypes: (nutritionConfig?.preferredDishTypes ?? onboarding?.preferredDishTypes ?? []) as DishType[],
     excludedDishTypes: (nutritionConfig?.excludedDishTypes ?? onboarding?.excludedDishTypes ?? []) as DishType[],

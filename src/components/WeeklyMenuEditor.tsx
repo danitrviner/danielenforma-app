@@ -225,6 +225,7 @@ export default function WeeklyMenuEditor({ athleteEmail, athleteUid, coachId, on
     // Las que se ha creado él cuentan como favoritas y siempre en su plan.
     favoriteRecipeIds: favoritasConLasSuyas(favorites.recipeIds, recetasDelAtleta),
     arranque: favorites.arranque,
+    soloFavoritasEn: favorites.soloFavoritasEn,
     dislikedRecipeIds: favorites.dislikedIds ?? [],
     preferredDishTypes: preferredDish as DishType[],
     excludedDishTypes: excludedDish as DishType[],

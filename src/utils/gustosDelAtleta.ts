@@ -48,6 +48,8 @@ export function senalesDeCambios(menus: readonly WeeklyMenu[]): SenalesDeCambios
   for (const menu of menus) {
     for (const s of menu.swapHistory ?? []) {
       if (!s.fromRecipeId || !s.toRecipeId || s.fromRecipeId === s.toRecipeId) continue;
+      // Lo que cambió la app al rehacer el menú no lo eligió él.
+      if (s.automatico) continue;
       suma(evitadas, s.fromRecipeId);
       suma(elegidas, s.toRecipeId);
     }
