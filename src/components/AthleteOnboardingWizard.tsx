@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   UserProfile, OnboardingData, ExperienceLevel,
   ActivityLevel, DietType, OnboardingMeal, SupplementEntry, SleepRoutineOrScreen,
-  MUSCLE_LABELS, MUSCLE_ORDER, type MuscleGroup,
+  MUSCLE_LABELS, MUSCLE_ORDER, type MuscleGroup, type GoalMain,
 } from '../types';
 import { CONTEOS_COMIDAS, ConteoComidas } from '../utils/menuEngine';
 import { DISH_TYPES } from '../utils/dishTypes';
@@ -87,6 +87,16 @@ const NIVEL_VARIEDAD = [
    verdura y rutinas de sueño sin que le hayan dado pie se convierte en el pesado
    al que se deja de contestar; y al revés, alguien que SÍ quería cambiar de vida
    y solo recibe una tabla de macros se queda a medias. */
+// «¿Qué quieres conseguir?» del paso «Tu objetivo» (03-12-2026). Las
+// etiquetas que ve el coach están en GOAL_MAIN_LABELS (etiquetasDelAlta).
+const OBJETIVOS: { id: GoalMain; label: string }[] = [
+  { id: 'perder_grasa', label: 'Perder grasa' },
+  { id: 'ganar_musculo', label: 'Ganar músculo' },
+  { id: 'recomposicion', label: 'Las dos cosas' },
+  { id: 'fuerza', label: 'Ganar fuerza o rendimiento' },
+  { id: 'salud', label: 'Salud y sentirme mejor' },
+];
+
 const ALCANCE: { id: string; label: string; desc: string }[] = [
   { id: 'solo_fisico', label: 'Solo el resultado',
     desc: 'Dime qué comer y qué entrenar y lo hago, pero no me cambies la vida. Es una respuesta perfectamente válida.' },
@@ -231,6 +241,9 @@ interface BorradorCampos {
   heightCm: string;
   occupation: string;
   referralSource: string;
+  goalMain?: GoalMain | '';
+  goalShortTerm?: string;
+  goalLongTerm?: string;
   goalFreeText: string;
   goalTimelineMotivation: string;
   coachExpectations: string;
@@ -335,6 +348,9 @@ export default function AthleteOnboardingWizard({ profile, onComplete, onNombre 
   const [heightCm, setHeightCm] = useState(borrador?.heightCm ?? '');
   const [occupation, setOccupation] = useState(borrador?.occupation ?? '');
   const [referralSource, setReferralSource] = useState(borrador?.referralSource ?? '');
+  const [goalMain, setGoalMain] = useState<GoalMain | ''>(borrador?.goalMain ?? '');
+  const [goalShortTerm, setGoalShortTerm] = useState(borrador?.goalShortTerm ?? '');
+  const [goalLongTerm, setGoalLongTerm] = useState(borrador?.goalLongTerm ?? '');
   const [goalFreeText, setGoalFreeText] = useState(borrador?.goalFreeText ?? '');
   const [goalTimelineMotivation, setGoalTimelineMotivation] = useState(borrador?.goalTimelineMotivation ?? '');
   const [coachExpectations, setCoachExpectations] = useState(borrador?.coachExpectations ?? '');
@@ -420,6 +436,7 @@ export default function AthleteOnboardingWizard({ profile, onComplete, onNombre 
     if (saving || enviado) return;
     guardarBorradorAlta<BorradorCampos>(profile.email, {
       step, nombre, sex, birthDate, weightKg, heightCm, occupation, referralSource,
+      goalMain, goalShortTerm, goalLongTerm,
       goalFreeText, goalTimelineMotivation, coachExpectations,
       experienceLevel, equipment, injuries, noInjuries,
       hadPastInjuries, pastInjuriesDetail, takesMedication, medicationDetail,
@@ -438,6 +455,7 @@ export default function AthleteOnboardingWizard({ profile, onComplete, onNombre 
       activityLevel,
     });
   }, [saving, enviado, profile.email, step, nombre, sex, birthDate, weightKg, heightCm, occupation, referralSource,
+      goalMain, goalShortTerm, goalLongTerm,
       goalFreeText, goalTimelineMotivation, coachExpectations, experienceLevel, equipment, injuries, noInjuries,
       hadPastInjuries, pastInjuriesDetail, takesMedication, medicationDetail, recentSurgery, recentSurgeryDetail,
       dietType, mealCount, menuVariety, batchCookingPreferred, allergies, healthConditions,
@@ -491,7 +509,10 @@ export default function AthleteOnboardingWizard({ profile, onComplete, onNombre 
       // 3 Vida fuera del gimnasio
       case 3: return textoRelleno(occupation) && textoRelleno(referralSource);
       // 4 Objetivo
-      case 4: return textoRelleno(goalTimelineMotivation) && textoRelleno(goalFreeText);
+      // (03-12-2026: + qué quiere conseguir y con qué se daría por satisfecho
+      // a 3 meses y a un año — Dani quiere que lo aterrice antes de empezar.)
+      case 4: return !!goalMain && textoRelleno(goalShortTerm) && textoRelleno(goalLongTerm)
+        && textoRelleno(goalTimelineMotivation) && textoRelleno(goalFreeText);
       // 5 Salud — las cuatro preguntas, ahora en una sola pantalla
       // 5 Hasta dónde quiere llegar. Las áreas concretas no se exigen: quien
       // elige «solo el resultado» está contestando con eso.
@@ -607,6 +628,9 @@ export default function AthleteOnboardingWizard({ profile, onComplete, onNombre 
         occupation: occupation.trim() || undefined,
         referralSource: referralSource.trim() || undefined,
         activityLevel: activityLevel || undefined,
+        goalMain: goalMain || undefined,
+        goalShortTerm: goalShortTerm.trim() || undefined,
+        goalLongTerm: goalLongTerm.trim() || undefined,
         goalFreeText: goalFreeText.trim() || undefined,
         goalTimelineMotivation: goalTimelineMotivation.trim() || undefined,
         coachExpectations: coachExpectations.trim() || undefined,
@@ -908,6 +932,40 @@ export default function AthleteOnboardingWizard({ profile, onComplete, onNombre 
 
         {step === 4 && (
           <StepShell title="Tu objetivo" subtitle="La pregunta más importante de todo el cuestionario. Escribe de más, no de menos.">
+            {/* 03-12-2026. Antes este paso no preguntaba QUÉ quiere: solo para
+                cuándo y cómo se ve. La ficha del coach enseñaba «Objetivo: —» en
+                casi todos. Ahora: una opción cerrada y dos plazos, para que el
+                atleta aterrice con qué estaría contento. */}
+            <div>
+              <p className="font-sans text-caption text-ink-2 uppercase tracking-wider mb-2">¿Qué quieres conseguir?</p>
+              <div className="flex flex-wrap gap-2">
+                {OBJETIVOS.map(o => (
+                  <Chip key={o.id} selected={goalMain === o.id} onClick={() => setGoalMain(o.id)}>{o.label}</Chip>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label htmlFor="athleteonboardingwizard-en-3-meses" className="block font-sans text-caption text-ink-2 uppercase tracking-wider mb-2">
+                En 3 meses, ¿con qué te darías por satisfecho?
+              </label>
+              <p className="text-body-s text-ink-2 mb-2">
+                Algo concreto que puedas comprobar: unos kilos, una talla, levantar un peso, no saltarte entrenos.
+              </p>
+              <textarea id="athleteonboardingwizard-en-3-meses" value={goalShortTerm} onChange={e => setGoalShortTerm(e.target.value)} rows={3}
+                placeholder="Ej: bajar 5 kg y que me quede bien el traje; o entrenar 3 días a la semana sin fallar"
+                className={`${inputCls} resize-none`} />
+            </div>
+            <div>
+              <label htmlFor="athleteonboardingwizard-en-un-ano" className="block font-sans text-caption text-ink-2 uppercase tracking-wider mb-2">
+                Y en un año, ¿dónde te gustaría estar?
+              </label>
+              <p className="text-body-s text-ink-2 mb-2">
+                Piensa en grande, pero en algo que de verdad te haría feliz.
+              </p>
+              <textarea id="athleteonboardingwizard-en-un-ano" value={goalLongTerm} onChange={e => setGoalLongTerm(e.target.value)} rows={3}
+                placeholder="Ej: mantenerme sin estar a dieta todo el año; o hacer mi primera dominada"
+                className={`${inputCls} resize-none`} />
+            </div>
             <div>
               <label htmlFor="athleteonboardingwizard-para-cuando-lo-quieres-hay-algo-de" className="block font-sans text-caption text-ink-2 uppercase tracking-wider mb-2">
                 ¿Para cuándo lo quieres? ¿Hay algo detrás?
