@@ -2054,6 +2054,27 @@ export default function MesocycleManager({
     () => editing?.id ? allWorkouts.filter(w => w.mesocycleId === editing.id) : [],
     [allWorkouts, editing?.id]
   );
+  // Red de seguridad: `getWorkouts` sale de la copia local del dispositivo
+  // mientras el sello `catalogos/workouts` no cambie (db/catalogoVersionado).
+  // Si esa copia se quedó sin las rutinas de este bloque —las creó otro
+  // dispositivo o el puente del asistente con el Admin SDK—, la pestaña
+  // Ejercicios salía vacía aunque el atleta sí las tuviera (08-12-2026). Un
+  // bloque real sin sesiones en la copia se pregunta a Firestore por su
+  // `mesocycleId` (una consulta pequeña) y lo que llegue se añade a la caché
+  // compartida ['workouts'], de la que tiran también las ediciones optimistas.
+  const faltanSesiones = !modoPlantilla && !!editing?.id && !loadingMesoWorkouts && mesoWorkouts.length === 0;
+  const { data: sesionesDelServidor } = useQuery({
+    queryKey: ['workoutsDelMeso', editing?.id],
+    queryFn: () => getWorkoutsByMesocycleIdStrict(editing!.id),
+    enabled: faltanSesiones,
+  });
+  useEffect(() => {
+    if (!sesionesDelServidor?.length) return;
+    const ids = new Set(allWorkouts.map(w => w.id));
+    const nuevas = sesionesDelServidor.filter(w => !ids.has(w.id));
+    if (nuevas.length === 0) return;
+    queryClient.setQueryData<Workout[]>(['workouts'], prev => [...(prev ?? []), ...nuevas]);
+  }, [sesionesDelServidor, allWorkouts, queryClient]);
   // Antes se llamaba en línea dentro del JSX («groups={groupMesoWorkouts(...)}»,
   // más abajo) — un array de objetos NUEVOS en cada render de esta pantalla,
   // aunque nada de `mesoWorkouts` hubiera cambiado. `MesoExercisesTabs` tiene
