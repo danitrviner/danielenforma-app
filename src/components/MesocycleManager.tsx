@@ -1326,6 +1326,8 @@ function MesoExercisesTabs({
                           onChange={patch => onUpdateExercise(g, exIdx, patch)}
                           mesoWeeks={semana === 0 ? weeks : undefined}
                           marcas={marcas}
+                          ejercicios={semana === 0 ? allExercises : undefined}
+                          athleteEmail={meso.athleteId || undefined}
                           alcanceTecnica={alcanceTecnica}
                           inicio={<>{flechas}{numero}{nombre}</>}
                           acciones={botones}
@@ -1347,7 +1349,7 @@ function MesoExercisesTabs({
                           {nombre}
                           <div className="flex items-center gap-1 flex-shrink-0">{botones}</div>
                         </div>
-                        <ExerciseConfigEditor we={we} onChange={patch => onUpdateExercise(g, exIdx, patch)} mesoWeeks={semana === 0 ? weeks : undefined} alcanceTecnica={alcanceTecnica} />
+                        <ExerciseConfigEditor we={we} onChange={patch => onUpdateExercise(g, exIdx, patch)} mesoWeeks={semana === 0 ? weeks : undefined} alcanceTecnica={alcanceTecnica} ejercicios={semana === 0 ? allExercises : undefined} athleteEmail={meso.athleteId || undefined} />
                       </div>
                     </div>
                   );
@@ -3225,7 +3227,9 @@ export default function MesocycleManager({
       const rampa = datosDeRampa(registros, editing);
       const updated = group.exercises.map((e, i) => {
         if (i !== exIdx) return e;
-        const cambiado = { ...e, exerciseId: ex.id, muscleGroup: ex.muscleGroup ?? e.muscleGroup };
+        // El sustituto era del ejercicio que sale.
+        const { sustituto: _sinSustituto, ...resto } = e;
+        const cambiado = { ...resto, exerciseId: ex.id, muscleGroup: ex.muscleGroup ?? e.muscleGroup };
         return registros ? conRampaSiEsNuevo(quitarRampaDeEntrada(cambiado), rampa) : cambiado;
       });
       void writeMesoWorkoutExercises(group, updated);

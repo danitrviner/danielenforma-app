@@ -43,7 +43,14 @@ export function ejerciciosDeSesionHecha(
   rutina: readonly WorkoutExercise[],
   log: Pick<WorkoutLog, 'entries'>,
 ): WorkoutExercise[] {
-  const ordenada = rutina.slice().sort((a, b) => a.order - b.order);
+  // Un ejercicio que se cambió por su sustituto ese día se pinta como el que
+  // se hizo, en su sitio y con su pauta (utils/cambioDeEjercicio.ts).
+  const ordenada = rutina.slice().sort((a, b) => a.order - b.order).map(we => {
+    const cambiado = log.entries.find(e => e.cambioDe === we.exerciseId && e.exerciseId !== we.exerciseId);
+    if (!cambiado) return we;
+    const { sustituto: _, ...pauta } = we;
+    return { ...pauta, exerciseId: cambiado.exerciseId };
+  });
   const enRutina = new Set(ordenada.map(we => we.exerciseId));
   if (log.entries.every(e => enRutina.has(e.exerciseId))) return ordenada;
 

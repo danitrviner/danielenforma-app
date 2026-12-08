@@ -64,6 +64,9 @@ export interface SesionEnCurso {
    *  borradores de antes: ahí se decide como al abrir (semana fuera o no). */
   fuera?: boolean;
   workoutNoteInput: string;
+  /** Por ejercicio, si se cambió por su sustituto (`null` = no). Ver
+   *  utils/cambioDeEjercicio.ts. Ausente en borradores de antes. */
+  cambios?: ({ de: string; a: string } | null)[];
   /** ISO. Sirve para caducar el borrador, no para mostrarlo. */
   guardadoEn: string;
   /** La forma PRESCRITA (series por ejercicio según la rutina, sin las

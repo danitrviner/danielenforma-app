@@ -66,6 +66,7 @@ const COACH_NOTIF_TYPES: { type: NotificationType; label: string; sub: string }[
   { type: 'questionnaire_submitted', label: 'Cuestionario enviado', sub: 'Un atleta envía una revisión' },
   { type: 'revision_alerta', label: 'Revisión con alerta', sub: 'Molestia, agujetas de 5 o ganas de seguir bajas' },
   { type: 'hrtest_pending', label: 'Test de FC pendiente', sub: 'Un atleta espera tu aprobación de zonas' },
+  { type: 'cambio_ejercicio_repetido', label: 'Cambio de ejercicio repetido', sub: 'Un atleta cambia el mismo ejercicio por su sustituto 3 veces en 4 semanas' },
 ];
 
 function Switch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
