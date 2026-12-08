@@ -6,15 +6,15 @@ import { TOOL_DEFINITIONS as desdeLaPuerta, executeTool, toolStatusLabel as etiq
 /* Las definiciones forman parte del prefijo cacheado del prompt y son el
    contrato con el modelo: un cambio accidental no da error de compilación y se
    nota semanas después como «el asistente ya no llama a X». El fixture es la
-   foto de las 62 tools (43 al partir tools.ts el 28-10-2026; + propose_respuesta_revision y propose_mensaje_atleta el 29-10; + get_cdg_semana, propose_progresion_iem, get_alternativas_ejercicio, get_resultado_esperado y cerrar_esperado en la tanda 5; + get_cierre_bloque en la 7; + get_recetas_atleta y buscar_en_diario el 08-12; + resumen_diario, get_recetario, propose_receta_update, get_alimentos_atleta, propose_alimento_atleta, get_cobros, propose_registrar_cobro, propose_renovacion y propose_baja ese mismo día);
+   foto de las 64 tools (43 al partir tools.ts el 28-10-2026; + propose_respuesta_revision y propose_mensaje_atleta el 29-10; + get_cdg_semana, propose_progresion_iem, get_alternativas_ejercicio, get_resultado_esperado y cerrar_esperado en la tanda 5; + get_cierre_bloque en la 7; + get_recetas_atleta y buscar_en_diario el 08-12; + resumen_diario, get_recetario, propose_receta_update, get_alimentos_atleta, propose_alimento_atleta, get_cobros, propose_registrar_cobro, propose_renovacion y propose_baja ese mismo día; + get_menu_a_medida y propose_menu_opciones);
    quien cambie una definición a propósito regenera el fixture y el diff enseña
    exactamente qué cambió. */
 
 const fixture = JSON.parse(readFileSync(new URL('./__fixtures__/definiciones.json', import.meta.url), 'utf8'));
 
 describe('TOOL_DEFINITIONS', () => {
-  it('son las 62 tools, iguales al fixture byte a byte', () => {
-    expect(TOOL_DEFINITIONS.length).toBe(62);
+  it('son las 64 tools, iguales al fixture byte a byte', () => {
+    expect(TOOL_DEFINITIONS.length).toBe(64);
     expect(JSON.parse(JSON.stringify(TOOL_DEFINITIONS))).toEqual(fixture);
   });
 

@@ -39,7 +39,8 @@ export function ingredientesDe(r: Recipe): string[] {
 export interface FichaDeReceta {
   id: string;
   nombre: string;
-  origen: 'recetario' | 'tuya';
+  origen: string;
+  fuente?: string;
   grupo: string;
   kcal: number; p: number; hc: number; g: number;
   ingredientes: string[];
@@ -58,13 +59,14 @@ export function fichaDeReceta(r: Recipe, favoritas: ReadonlySet<string>, editada
     ...(r.intakeTypes ?? []).map(n => COMIDAS[n]).filter(Boolean),
   ].filter(Boolean);
   return {
-    id: r.id, nombre: r.name, origen: esDelRecetario(r) ? 'recetario' : 'tuya', grupo: grupoDeReceta(r),
+    id: r.id, nombre: r.name, origen: esDelRecetario(r) ? 'recetario' : r.puestaPorCoach ? 'privada (se la dejó Dani)' : r.ownerId === coachActual().uid ? 'tuya' : 'del atleta',
+    ...(r.fuente ? { fuente: r.fuente } : {}), grupo: grupoDeReceta(r),
     kcal: Math.round(m.kcal), p: Math.round(m.p), hc: Math.round(m.hc), g: Math.round(m.g),
     ingredientes: ingredientesDe(r), etiquetas,
   };
 }
 
-export interface FiltroDeRecetario { texto?: string; grupo?: string; comida?: unknown; solo_favoritas?: unknown; id?: string; pagina?: unknown }
+export interface FiltroDeRecetario { texto?: string; grupo?: string; comida?: unknown; solo_favoritas?: unknown; id?: string; pagina?: unknown; athlete_email?: string }
 
 /** El recetario común (lo que ve la app) más las recetas que Dani ha creado él. */
 async function recetarioEntero(): Promise<Recipe[]> {
@@ -73,7 +75,10 @@ async function recetarioEntero(): Promise<Recipe[]> {
 }
 
 export async function getRecetarioInfo(f: FiltroDeRecetario): Promise<string> {
-  const [todas, favoritasLista, limpieza] = await Promise.all([recetarioEntero(), getFavoritasDelCoach(), getLimpiezaRecetario()]);
+  // Con atleta: solo SUS platos (los que se creó él y los que le dejó Dani).
+  const atleta = f.athlete_email ? await findProfile(f.athlete_email) : null;
+  if (f.athlete_email && !atleta) return toResult({ error: `No existe ningún cliente con email ${f.athlete_email}` });
+  const [todas, favoritasLista, limpieza] = await Promise.all([atleta ? getRecetasDeAtleta(atleta.userId) : recetarioEntero(), getFavoritasDelCoach(), getLimpiezaRecetario()]);
   const favoritas = new Set(favoritasLista);
   const editadas = new Set(Object.entries(limpieza.ediciones ?? {}).filter(([, e]) => !!e).map(([id]) => id));
 
@@ -111,15 +116,30 @@ export async function getRecetarioInfo(f: FiltroDeRecetario): Promise<string> {
     total: todas.length, coinciden: lista.length, pagina, paginas,
     recetas: trozo.map(r => fichaDeReceta(r, favoritas, editadas)),
     ...(paginas > pagina ? { siguiente: `Hay más: repite con pagina=${pagina + 1}.` } : {}),
-    note: 'El recetario común que ven los atletas (sin las retiradas) más las recetas que Dani ha creado («tuya»). kcal y gramos de proteína (p), hidratos (hc) y grasa (g) de UNA ración. Con «id» sale la ficha entera, con pasos.',
+    note: (atleta ? 'Solo los platos de este atleta: los que se creó él («del atleta») y los que le dejó Dani («privada»). Nadie más los ve.' : 'El recetario común que ven los atletas (sin las retiradas) más las recetas que Dani ha creado («tuya»).') + ' kcal y gramos de proteína (p), hidratos (hc) y grasa (g) de UNA ración. Con «id» sale la ficha entera, con pasos.',
   });
 }
 
 // ── Proponer una receta ──────────────────────────────────────────────────────
 
-export interface IngredientePropuesto { alimento: string; gramos: number }
+type Por100g = { kcal?: unknown; p?: unknown; hc?: unknown; g?: unknown };
+/** Del catálogo (`alimento`) o libre (`nombre` + `por100g`, p. ej. de una etiqueta). */
+export interface IngredientePropuesto { alimento?: string; nombre?: string; por100g?: Por100g; gramos: number }
 export interface RecetaPropuesta {
   id?: string; nombre?: string; ingredientes?: IngredientePropuesto[]; comidas?: unknown; pasos?: unknown; favorita?: unknown;
+  /** Plato preparado, sin desglosar: lo que pone su etiqueta para UNA ración. */
+  macros_por_racion?: Por100g; gramos_racion?: unknown;
+  /** De dónde sale («Wetaca»). */
+  origen?: unknown;
+}
+
+/** Valores por 100 g escritos a mano: los tres macros entre 0 y 100 y que no sumen más de 100. */
+function leerPor100g(v: Por100g | undefined): { kcal: number; p: number; hc: number; g: number } | null {
+  if (!v || ![v.p, v.hc, v.g].every(x => esNumero(x) && x >= 0 && x <= 100)) return null;
+  const [p, hc, g] = [v.p as number, v.hc as number, v.g as number];
+  if (p + hc + g > 100.5) return null;
+  const kcal = esNumero(v.kcal) && v.kcal > 0 ? v.kcal : p * 4 + hc * 4 + g * 9;
+  return { kcal: Math.round(kcal * 10) / 10, p, hc, g };
 }
 
 const esNumero = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -133,12 +153,20 @@ export function vincularIngredientes(ingredientes: IngredientePropuesto[], catal
   const porId = new Map(catalogo.map(a => [a.id, a]));
   const porNombre = new Map(catalogo.map(a => [normalizar(nombreDeAlimento(a)), a]));
   ingredientes.forEach((ing, n) => {
-    const nombre = (ing?.alimento ?? '').trim();
+    const nombre = (ing?.alimento ?? ing?.nombre ?? '').trim();
     if (!nombre || !esNumero(ing.gramos) || ing.gramos <= 0 || ing.gramos > 2000) {
-      issues.push(`ingredientes[${n}]: hace falta { alimento, gramos } con gramos entre 1 y 2000 (recibido: ${JSON.stringify(ing)})`);
+      issues.push(`ingredientes[${n}]: hace falta { alimento, gramos } o { nombre, por100g, gramos }, con gramos entre 1 y 2000 (recibido: ${JSON.stringify(ing)})`);
       return;
     }
     const gramos = Math.round(ing.gramos);
+    if (ing.por100g !== undefined) {
+      // Ingrediente libre: no está en el catálogo, vale lo que diga su etiqueta.
+      const porCien = leerPor100g(ing.por100g);
+      if (!porCien) { issues.push(`ingredientes[${n}] («${nombre}»): por100g necesita p, hc y g en gramos por 100 g, que no sumen más de 100.`); return; }
+      vinculo.push({ n, alimentoId: `libre_${n}`, gramos, min: gramos, max: gramos, fijo: true, porCien });
+      nombres.push(nombre);
+      return;
+    }
     if (esIngredienteQueNoCuenta(nombre)) {
       vinculo.push({ n, alimentoId: null, gramos, min: gramos, max: gramos, fijo: true });
       nombres.push(nombre);
@@ -163,9 +191,13 @@ export function vincularIngredientes(ingredientes: IngredientePropuesto[], catal
 const lineaDeMacros = (m: { kcal: number; p: number; hc: number; g: number }): string =>
   `${Math.round(m.kcal)} kcal · P ${Math.round(m.p)} · HC ${Math.round(m.hc)} · G ${Math.round(m.g)}`;
 
-export async function proposeRecetaUpdate(input: RecetaPropuesta, rationale: string, chatId: string): Promise<string> {
+export async function proposeRecetaUpdate(input: RecetaPropuesta, rationale: string, chatId: string, soloPara?: string): Promise<string> {
   const issues: string[] = [];
   const coach = coachActual();
+  // Con atleta, el plato es SUYO (`ownerId` = su UID): solo lo ve él y no entra
+  // en el menú de nadie más. Es como la app ya separa las recetas de cada uno.
+  const atleta = soloPara ? await findProfile(soloPara) : null;
+  if (soloPara && !atleta) return toResult({ valid: false, issues: [`No existe ningún cliente con email ${soloPara}`] });
   let previa: Recipe | null = null;
   let origen: RecetaProposalPayload['origen'] = 'nueva';
   if (input.id) {
@@ -173,13 +205,34 @@ export async function proposeRecetaUpdate(input: RecetaPropuesta, rationale: str
     previa = delIndice ?? (await getRecetaPorId(input.id));
     if (!previa) return toResult({ valid: false, issues: [`No hay ninguna receta con id ${input.id}: búscala con get_recetario.`] });
     if (esDelRecetario(previa)) origen = 'recetario';
-    else if (previa.ownerId === coach.uid) origen = 'coach';
-    else return toResult({ valid: false, issues: ['Esa receta es de un atleta, no del recetario: la edita él en su app.'] });
+    else if (previa.ownerId === coach.uid || (atleta && previa.ownerId === atleta.userId)) origen = 'coach';
+    else return toResult({ valid: false, issues: ['Esa receta es de un atleta, no del recetario: para cambiarla pasa su athlete_email.'] });
+    if (atleta && previa.ownerId !== atleta.userId) return toResult({ valid: false, issues: [`Esa receta no es de ${atleta.displayName ?? soloPara}. Para dejarle una copia solo a él, crea una nueva (sin id) con athlete_email.`] });
   }
-  const nombre = (input.nombre ?? previa?.name ?? '').trim();
-  if (!nombre) issues.push('Falta «nombre».');
+  const fuente = typeof input.origen === 'string' ? input.origen.trim() : '';
+  const escrito = (input.nombre ?? previa?.name ?? '').trim();
+  if (!escrito) issues.push('Falta «nombre».');
+  // El origen va delante del nombre: así se ve en todas las pantallas sin tocar ninguna.
+  const nombre = fuente && escrito && !normalizar(escrito).includes(normalizar(fuente)) ? `${fuente} · ${escrito}` : escrito;
+  const plato = input.macros_por_racion;
+  if (plato !== undefined) {
+    const gramos = Number(input.gramos_racion);
+    const [p, hc, g] = [plato.p, plato.hc, plato.g];
+    if (origen === 'recetario') issues.push('macros_por_racion es para platos tuyos o de un atleta, no para una receta del recetario común.');
+    else if (Array.isArray(input.ingredientes) && input.ingredientes.length > 0) issues.push('Usa «ingredientes» o «macros_por_racion», no los dos.');
+    else if (!(gramos > 0 && gramos <= 3000) || ![p, hc, g].every(x => esNumero(x) && x >= 0) || (p as number) + (hc as number) + (g as number) > gramos) {
+      issues.push('macros_por_racion necesita p, hc y g en gramos de UNA ración y «gramos_racion» (lo que pesa el plato), sin que los macros sumen más que el peso.');
+    } else {
+      // Un plato entero es un único ingrediente libre que pesa la ración: así el
+      // diario lo apunta con sus gramos y sus macros de etiqueta, sin estimar.
+      const kcal = esNumero(plato.kcal) && plato.kcal > 0 ? plato.kcal : (p as number) * 4 + (hc as number) * 4 + (g as number) * 9;
+      const por = (x: number) => Math.round((x / gramos) * 1000) / 10;
+      input = { ...input, ingredientes: [{ nombre: escrito, gramos, por100g: { kcal: por(kcal), p: por(p as number), hc: por(hc as number), g: por(g as number) } }] };
+    }
+  }
   const hayIngredientes = Array.isArray(input.ingredientes) && input.ingredientes.length > 0;
-  if (!input.id && !hayIngredientes) issues.push('Una receta nueva necesita «ingredientes»: [{ alimento, gramos }].');
+  if (!input.id && !hayIngredientes && plato === undefined) issues.push('Una receta nueva necesita «ingredientes» ([{ alimento, gramos }] del catálogo o [{ nombre, por100g, gramos }] libres) o «macros_por_racion» con «gramos_racion».');
+  if (atleta && input.favorita !== undefined) issues.push('«favorita» es para tus recetas y las del recetario, no para el plato de un atleta.');
   const comidas = Array.isArray(input.comidas) ? [...new Set(input.comidas.map(Number))].sort() : undefined;
   if (comidas && !comidas.every(n => Number.isInteger(n) && n >= 1 && n <= 5)) issues.push('«comidas» son números del 1 al 5 (1 desayuno, 2 media mañana, 3 comida, 4 merienda, 5 cena).');
   const pasos = Array.isArray(input.pasos) ? input.pasos.filter((x): x is string => typeof x === 'string' && !!x.trim()) : undefined;
@@ -217,7 +270,12 @@ export async function proposeRecetaUpdate(input: RecetaPropuesta, rationale: str
     if (origen === 'recetario') avisos.push('Los pasos de una receta del recetario no se cambian desde aquí.');
     else campos.stepsText = pasos.map((description, i) => ({ position: i + 1, description }));
   }
-  const cambiaAlgo = hayIngredientes || !previa || nombre !== previa.name || campos.intakeTypes || campos.stepsText;
+  if (fuente && fuente !== previa?.fuente) {
+    if (origen === 'recetario') avisos.push('El origen no se cambia en una receta del recetario común.');
+    else campos.fuente = fuente;
+  }
+  if (atleta && !previa) campos.puestaPorCoach = true;
+  const cambiaAlgo = hayIngredientes || !previa || nombre !== previa.name || campos.intakeTypes || campos.stepsText || campos.fuente;
   if (!cambiaAlgo && favorita === undefined) return toResult({ valid: false, issues: ['La propuesta no cambia nada de la receta.'] });
 
   const cambios: string[] = [];
@@ -228,17 +286,23 @@ export async function proposeRecetaUpdate(input: RecetaPropuesta, rationale: str
     cambios.push(`${previa ? 'Después' : 'Ingredientes'}: ${ingredientesNuevos.join(', ')}`);
   }
   if (favorita !== undefined) cambios.push(favorita ? 'Pasa a ser favorita tuya: el generador de menús la adelanta' : 'Deja de ser favorita tuya');
-  if (origen !== 'recetario') avisos.push('Las recetas tuyas entran en el generador de menús y en el editor de menú semanal; los atletas no las ven en su pestaña Recetario.');
+  if (atleta) {
+    const quien = atleta.displayName ?? soloPara;
+    if (!previa) cambios.unshift(`Plato solo para ${quien}${fuente ? ` · origen: ${fuente}` : ''}`);
+    avisos.push(`Solo lo ve ${quien}: le sale en «Mis recetas», en el buscador de su diario y puede entrar en su menú. No entra en el menú ni en el recetario de nadie más. Queda como receta suya: él puede editarla o borrarla.`);
+    if (plato !== undefined) avisos.push('Va como plato entero con los macros de su etiqueta. El menú semanal puede servirlo a otra ración (×0,75, ×1,25…) para cuadrar la comida.');
+  } else if (origen !== 'recetario') avisos.push('Las recetas tuyas entran en el generador de menús y en el editor de menú semanal; los atletas no las ven en su pestaña Recetario.');
   else if (cambiaAlgo) avisos.push('La edición se ve en las apps que tengan la versión publicada con este cambio; las instalaciones viejas siguen viendo la receta original.');
 
   const payload: RecetaProposalPayload = {
     origen, ...(input.id ? { recetaId: input.id } : {}),
     campos: cambiaAlgo ? campos : { name: nombre },
     ...(favorita !== undefined ? { favorita } : {}),
+    ...(atleta && !previa ? { ownerUid: atleta.userId } : {}),
   };
   const summary = `Receta «${nombre}»${previa ? ' (edición)' : ' (nueva)'}${despues ? ` · ${lineaDeMacros(despues)}` : ''}${favorita ? ' · favorita' : ''}`;
   const proposal = await createAiProposal({
-    athleteId: coach.email, kind: 'receta', status: 'proposed', chatId, summary, rationale: rationale || '',
+    athleteId: atleta ? atleta.email : coach.email, kind: 'receta', status: 'proposed', chatId, summary: atleta ? `${summary} · solo para ${atleta.displayName ?? soloPara}` : summary, rationale: rationale || '',
     payload, cambios, ...(input.id ? { baseEntityId: input.id } : {}), createdAt: new Date().toISOString(),
   });
   return toResult({

@@ -170,6 +170,7 @@ export function tipoDeDecision(p: Pick<AiProposal, 'kind' | 'payload' | 'baseEnt
     case 'publishBlock': return 'publicar_bloque';
     case 'setupConfig':
     case 'receta':
+    case 'menuAMedida':
     case 'alimentoAtleta': return 'setup';
     // Dinero y bajas: siempre lo decide Dani, nunca con aviso ni solo.
     case 'crm': return 'renovacion';

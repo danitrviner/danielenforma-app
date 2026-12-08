@@ -2,7 +2,7 @@
    sesión del coach. Es lo único de src/ai/tools que toca el SDK de cliente. */
 import { createAiProposal, createCoachClientTask, getAiProposalsForAthlete, getAlimentosPersonales, getAllUserProfiles, getApprovedAiProposals, getAssignmentsForAthlete, getAthleteDietConfig, getAthleteNutritionConfig, getBodyMeasurementsForAthlete, getBodyweightForAthlete, getCardioAssignmentsForAthlete, getCardioSessionsForAthlete, getCheckIns, getCoachClientTasks, getDietCompletionLogsForAthlete, getDietsForAthlete, getExercises, getFoodItems, getKnowledgeNotes, getMesocycles, getNutritionProgram, getOnboarding, getOnboardingTemplate, getPhotoAssignmentsForAthlete, getProgressPhotos, getQuestionnairesByCoach, getRecipes, getResponsesForAthlete, getRoadmap, getStepsForAthlete, getTasksForAthlete, getUserProfileByEmail, getWeeklyChallenge, getWeeklyChallengesForAthlete, getWorkoutAssignments, getWorkoutAssignmentsByMesocycleIds, getWorkoutLogs, getWorkouts, isLocalBypassActive, saveCoachReport, updateAiProposal } from '../../dbService.js';
 import { getCdgCatalogoJson } from '../../db/cdg.js';
-import { cargarIndiceRecetas, getAccesoGlobalARecetas, getLimpiezaRecetario, getRecipeById } from '../../db/recipes.js';
+import { cargarIndiceRecetas, getAccesoGlobalARecetas, getLimpiezaRecetario, getRecipeById, getReglasDeReceta } from '../../db/recipes.js';
 import { getCatalogoAlimentos } from '../../db/nutrition.js';
 import { getCrmContactos, getCrmPagos, getCrmServicios } from '../../db/crm.js';
 import { appendDossierFacts, getDossier } from '../../db/dossier.js';
@@ -16,7 +16,7 @@ export const fuenteCliente: FuenteDeDatos = {
   getRecetasDeAtleta: ownerUid => getRecipes({ ownerId: ownerUid }),
   getRecetario: () => cargarIndiceRecetas(),
   getRecetaPorId: id => getRecipeById(id),
-  getCatalogoAlimentos, getLimpiezaRecetario, getCrmContactos, getCrmPagos, getCrmServicios,
+  getCatalogoAlimentos, getLimpiezaRecetario, getReglasDeReceta, getCrmContactos, getCrmPagos, getCrmServicios,
   getFavoritasDelCoach: async () => (await getAccesoGlobalARecetas()).favoritas ?? [],
   coachActual: () => ({ uid: auth.currentUser?.uid ?? '', email: auth.currentUser?.email ?? '' }),
 };

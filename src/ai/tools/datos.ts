@@ -24,6 +24,7 @@ import type { AlimentoCatalogo } from '../../utils/catalogoAlimentos.js';
 import type { LimpiezaRecetario } from '../../utils/recetarioVigente.js';
 import type { CrmContacto, CrmPago, CrmServicio } from '../../features/crm/types.js';
 
+import type { ReglasDeReceta } from '../../utils/reglasDeReceta.js';
 export interface FuenteDeDatos {
   appendDossierFacts: typeof Dossier.appendDossierFacts;
   createAiProposal: typeof DB.createAiProposal;
@@ -84,6 +85,8 @@ export interface FuenteDeDatos {
   getFavoritasDelCoach(): Promise<string[]>;
   /** Lo que el coach ha puesto encima del recetario (`recipeAccess/limpieza`). */
   getLimpiezaRecetario(): Promise<LimpiezaRecetario>;
+  /** Las reglas de recetas del atleta (`athleteRecipeRules/{email}`), con sus ingestas a medida. */
+  getReglasDeReceta(email: string): Promise<ReglasDeReceta>;
   // CRM: cobros y servicios. Son registros del coach, sin pasarela de pago.
   getCrmContactos(): Promise<CrmContacto[]>;
   getCrmServicios(): Promise<CrmServicio[]>;
@@ -141,6 +144,7 @@ export const getRecetaPorId: FuenteDeDatos['getRecetaPorId'] = id => datos().get
 export const getCatalogoAlimentos: FuenteDeDatos['getCatalogoAlimentos'] = () => datos().getCatalogoAlimentos();
 export const getFavoritasDelCoach: FuenteDeDatos['getFavoritasDelCoach'] = () => datos().getFavoritasDelCoach();
 export const getLimpiezaRecetario: FuenteDeDatos['getLimpiezaRecetario'] = () => datos().getLimpiezaRecetario();
+export const getReglasDeReceta: FuenteDeDatos['getReglasDeReceta'] = email => datos().getReglasDeReceta(email);
 export const getCrmContactos: FuenteDeDatos['getCrmContactos'] = () => datos().getCrmContactos();
 export const getCrmServicios: FuenteDeDatos['getCrmServicios'] = () => datos().getCrmServicios();
 export const getCrmPagos: FuenteDeDatos['getCrmPagos'] = () => datos().getCrmPagos();

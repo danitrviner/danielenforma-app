@@ -112,6 +112,12 @@ export async function ejecutarEnServidor(db: Firestore, operaciones: Operacion[]
           await ref.set(sinIndefinidos({ ownerEmail: op.email, foods: [...actuales, { ...op.alimento, id }], actualizadoEn: new Date().toISOString() }));
           break;
         }
+        // `mergeFields`: con `merge` los mapas se mezclan y una comida quitada no se borraría.
+        case 'guardarIngestas':
+          await col('athleteRecipeRules').doc(op.email).set(
+            sinIndefinidos({ athleteId: op.email, ingestas: op.ingestas, updatedAt: new Date().toISOString() }) as object,
+            { mergeFields: ['athleteId', 'ingestas', 'updatedAt'] });
+          break;
         case 'crearPagoCrm': await crear(op, 'crmPagos', op.pago); break;
         case 'actualizarPagoCrm': await actualizar('crmPagos', op.id, op.cambios); break;
         case 'crearServicioCrm': await crear(op, 'crmServicios', op.servicio, op.ref); break;
@@ -149,6 +155,7 @@ export function lectorDeServidor(fuente: FuenteDeDatos): LectorAplicacion {
     limpiezaRecetario: () => fuente.getLimpiezaRecetario(),
     favoritasDelCoach: () => fuente.getFavoritasDelCoach(),
     alimentosPersonales: async email => (await fuente.getAlimentosPersonales(email)).map(({ personal: _p, ...f }) => f),
+    ingestasAMedida: async email => ({ ...((await fuente.getReglasDeReceta(email)).ingestas ?? {}) }),
     documentoCrm: async (coleccion, id) => {
       const lista: { id: string }[] = coleccion === 'crmPagos' ? await fuente.getCrmPagos() : coleccion === 'crmServicios' ? await fuente.getCrmServicios() : await fuente.getCrmContactos();
       const d = lista.find(x => x.id === id);

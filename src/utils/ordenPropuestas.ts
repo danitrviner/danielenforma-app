@@ -28,6 +28,7 @@ const ORDEN: Record<AiProposalKind, number> = {
   dossier: 12,            // la ficha se cierra al final, con todo ya decidido
   workoutTemplate: 13,    // plantillas: no son del atleta, van al final
   mesocycleTemplate: 13,
+  menuAMedida: 12,        // después de las recetas y la dieta entre las que elige
   alimentoAtleta: 4,      // el alimento tiene que existir antes que la dieta que lo coloca
   receta: 13,
   crm: 14,

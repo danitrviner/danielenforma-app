@@ -194,6 +194,10 @@ export function fuenteAdmin(db: Firestore, coachUid: string): FuenteDeDatos {
       const s = await uno('recipes', id);
       return s.exists ? ({ id: s.id, ...(s.data() as object) } as Recipe) : null;
     },
+    getReglasDeReceta: async email => {
+      const s = await uno('athleteRecipeRules', email);
+      return { athleteId: email, reglas: [], ...(s.exists ? (s.data() as object) : {}) };
+    },
     getLimpiezaRecetario: async () => {
       const s = await uno('recipeAccess', 'limpieza');
       return s.exists ? (s.data() as LimpiezaRecetario) : {};

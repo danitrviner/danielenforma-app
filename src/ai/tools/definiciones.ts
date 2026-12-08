@@ -1136,6 +1136,7 @@ export const TOOL_DEFINITIONS = [
         solo_favoritas: { type: 'boolean', description: 'Solo las favoritas de Dani (las que el generador de menús pone delante)' },
         id: { type: 'string', description: 'Id de una receta: devuelve su ficha entera' },
         pagina: { type: 'number', description: 'Página, desde 1' },
+        athlete_email: { type: 'string', description: 'Con él, en vez del recetario salen SOLO los platos de ese atleta: los que se creó él y los privados que le dejó Dani' },
       },
       required: [],
     },
@@ -1143,11 +1144,20 @@ export const TOOL_DEFINITIONS = [
   {
     name: 'propose_receta_update',
     description:
-      'Crea una PROPUESTA sobre una receta: nueva de Dani (sin «id»), o cambio de una existente (con «id» de get_recetario): nombre, ingredientes con sus gramos y si es favorita de Dani. Los macros NO se pasan: se calculan de los ingredientes contra el catálogo por 100 g; si un ingrediente no se reconoce lo recibes de vuelta para corregirlo. En una receta del recetario común el cambio se guarda como corrección de Dani por encima de la original (la ven todos los atletas al aprobarla) y no se pueden cambiar «comidas» ni «pasos». «favorita» la adelanta en el generador de menús. Nada cambia hasta que Dani la apruebe.',
+      'Crea una PROPUESTA sobre una receta: nueva de Dani (sin «id»), o cambio de una existente (con «id» de get_recetario): nombre, ingredientes con sus gramos y si es favorita de Dani. Los macros NO se pasan: se calculan de los ingredientes contra el catálogo por 100 g; si un ingrediente no se reconoce lo recibes de vuelta para corregirlo. En una receta del recetario común el cambio se guarda como corrección de Dani por encima de la original (la ven todos los atletas al aprobarla) y no se pueden cambiar «comidas» ni «pasos». «favorita» la adelanta en el generador de menús.  PLATO PRIVADO: con «athlete_email» el plato es solo de ese atleta (le sale en Mis recetas, en su diario y en su menú; nadie más lo ve ni entra en el menú de otros). Un ingrediente que no está en el catálogo va libre con { nombre, por100g, gramos }; un plato preparado entero (p. ej. de un servicio externo) va con «macros_por_racion» + «gramos_racion», sin reconstruirlo. «origen» («Wetaca») se pone delante del nombre. Nada cambia hasta que Dani la apruebe.',
     input_schema: {
       type: 'object',
       properties: {
         id: { type: 'string', description: 'Id de la receta a cambiar (omítelo para crear una nueva)' },
+        athlete_email: { type: 'string', description: 'Solo para un plato PRIVADO de ese atleta. Sin él, la receta es de Dani o del recetario' },
+        origen: { type: 'string', description: 'De dónde sale el plato («Wetaca»). Opcional' },
+        macros_por_racion: {
+          type: 'object',
+          description: 'Plato entero sin desglosar: kcal y gramos de proteína (p), hidratos (hc) y grasa (g) de UNA ración. Con gramos_racion. No se combina con ingredientes',
+          properties: { kcal: { type: 'number' }, p: { type: 'number' }, hc: { type: 'number' }, g: { type: 'number' } },
+          required: ['p', 'hc', 'g'],
+        },
+        gramos_racion: { type: 'number', description: 'Lo que pesa una ración del plato (con macros_por_racion)' },
         nombre: { type: 'string' },
         ingredientes: {
           type: 'array',
@@ -1155,10 +1165,17 @@ export const TOOL_DEFINITIONS = [
           items: {
             type: 'object',
             properties: {
-              alimento: { type: 'string', description: 'Nombre del alimento tal como está en el catálogo (p. ej. «pechuga de pollo»)' },
+              alimento: { type: 'string', description: 'Nombre del alimento tal como está en el catálogo (p. ej. «pechuga de pollo»). O bien nombre + por100g' },
+              nombre: { type: 'string', description: 'Ingrediente LIBRE que no está en el catálogo (con por100g)' },
+              por100g: {
+                type: 'object',
+                description: 'Valores por 100 g, de su etiqueta',
+                properties: { kcal: { type: 'number', description: 'Opcional: si falta se calcula' }, p: { type: 'number' }, hc: { type: 'number' }, g: { type: 'number' } },
+                required: ['p', 'hc', 'g'],
+              },
               gramos: { type: 'number' },
             },
-            required: ['alimento', 'gramos'],
+            required: ['gramos'],
           },
         },
         comidas: { type: 'array', items: { type: 'number' }, description: 'Solo recetas de Dani: 1 desayuno, 2 media mañana, 3 comida, 4 merienda, 5 cena' },
@@ -1167,6 +1184,40 @@ export const TOOL_DEFINITIONS = [
         rationale: { type: 'string', description: 'Por qué, en una frase' },
       },
       required: ['rationale'],
+    },
+  },
+  {
+    name: 'get_menu_a_medida',
+    description:
+      'Las comidas del menú del atleta (posición, nombre, lo que le toca de kcal y macros en cada una) y las OPCIONES que tiene cerradas en cada comida: las recetas entre las que rota su menú semanal y las únicas que le salen al pulsar «cambiar» en Mi menú. Es lo mismo que «A medida» en Dietas › Menú. Mírala antes de propose_menu_opciones.',
+    input_schema: {
+      type: 'object',
+      properties: { athlete_email: { type: 'string' } },
+      required: ['athlete_email'],
+    },
+  },
+  {
+    name: 'propose_menu_opciones',
+    description:
+      'Crea una PROPUESTA con las opciones de una o varias comidas del menú del atleta: la lista cerrada de recetas entre las que elige («cambiar» en Mi menú solo le ofrece esas, y su menú semanal rota entre ellas). Cada receta va por id: del recetario (get_recetario) o del propio atleta, incluidos los platos privados que le dejó Dani (get_recetario con athlete_email). Se comprueba cada opción contra lo que le toca en esa comida: cuánto se desvía del día con la ración que usaría el menú (se rechaza por encima del ±10 %), alergias y salud, y avisa de la que más se desvía y de las cortas de proteína. Solo cambia las comidas que mandes; «recetas: []» quita la lista de esa comida. No es propose_diet_update (ahí los alimentos de una comida se SUMAN). Nada cambia hasta que Dani la apruebe.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        athlete_email: { type: 'string' },
+        comidas: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              comida: { type: 'string', description: 'Nombre de la comida tal como sale en get_menu_a_medida («Comida», «Cena»), o su posición (1, 2, 3…)' },
+              recetas: { type: 'array', items: { type: 'string' }, description: 'Ids de las recetas entre las que elige. Vacío = quitar la lista' },
+            },
+            required: ['comida', 'recetas'],
+          },
+        },
+        rationale: { type: 'string' },
+      },
+      required: ['athlete_email', 'comidas', 'rationale'],
     },
   },
   {
@@ -1333,6 +1384,8 @@ export function toolStatusLabel(name: string, input: Record<string, unknown>): s
     case 'resumen_diario': return `Sumando su diario día a día${who}…`;
     case 'get_recetario': return 'Consultando el recetario…';
     case 'propose_receta_update': return 'Preparando propuesta de receta…';
+    case 'get_menu_a_medida': return `Leyendo las opciones de su menú${who}…`;
+    case 'propose_menu_opciones': return `Preparando las opciones de su menú${who}…`;
     case 'get_alimentos_atleta': return `Leyendo sus alimentos propios${who}…`;
     case 'propose_alimento_atleta': return `Preparando alimento propio${who}…`;
     case 'get_cobros': return `Consultando los cobros${who}…`;

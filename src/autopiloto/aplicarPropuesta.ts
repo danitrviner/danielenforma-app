@@ -35,7 +35,7 @@ import type {
   SnapshotDocumento, SpecialDayProposalPayload, TaskItem, TemplateStage, UserProfile, WeekDay, WeekPlanProposalPayload,
   WeeklyChallenge, WeeklyChallengeProposalPayload, WeightCheckIn, Workout, WorkoutAssignment, WorkoutDaysProposalPayload, QuestionnaireResponse, RespuestaRevisionProposalPayload, MensajeCoach, MensajeAtletaProposalPayload,
   WorkoutExercise, WorkoutLog, WorkoutTemplateProposalPayload,
-  AlimentoAtletaProposalPayload, CrmProposalPayload, MealItem, Recipe, RecetaProposalPayload,
+  AlimentoAtletaProposalPayload, CrmProposalPayload, MealItem, Recipe, RecetaProposalPayload, MenuAMedidaProposalPayload,
 } from '../types.js';
 import type { EdicionDeReceta, LimpiezaRecetario } from '../utils/recetarioVigente.js';
 import { rirDescendente, subirSeries, programarEnSemanas } from '../utils/semanasDelBloque.js';
@@ -83,6 +83,8 @@ export interface LectorAplicacion {
   favoritasDelCoach?(): Promise<string[]>;
   /** El banco propio del atleta tal y como está guardado (sin la marca `personal`). */
   alimentosPersonales?(email: string): Promise<MealItem[]>;
+  /** Las ingestas a medida guardadas del atleta (`athleteRecipeRules.ingestas`), o {} si no hay. */
+  ingestasAMedida?(email: string): Promise<Record<string, unknown>>;
   /** Un documento del CRM (`crmPagos`, `crmServicios`, `crmContactos`) sin su id, o null. */
   documentoCrm?(coleccion: 'crmPagos' | 'crmServicios' | 'crmContactos', id: string): Promise<Record<string, unknown> | null>;
 }
@@ -126,6 +128,8 @@ export type Operacion =
   | { tipo: 'editarRecetario'; id: string; edicion: EdicionDeReceta }
   | { tipo: 'favoritasDelCoach'; favoritas: string[] }
   | { tipo: 'guardarAlimentoPersonal'; email: string; alimento: Omit<MealItem, 'id'> }
+  /** Sustituye ENTERO el mapa de ingestas a medida del atleta. */
+  | { tipo: 'guardarIngestas'; email: string; ingestas: Record<string, Record<string, unknown>> }
   | { tipo: 'crearPagoCrm'; pago: Record<string, unknown> }
   | { tipo: 'actualizarPagoCrm'; id: string; cambios: Record<string, unknown> }
   | { tipo: 'crearServicioCrm'; ref: string; servicio: Record<string, unknown> }
@@ -152,7 +156,7 @@ export const COLECCION_DE_OPERACION: Record<Operacion['tipo'], string> = {
   guardarReto: 'weeklyChallenges', crearPlantillaMesociclo: 'mesocycleTemplates', feedbackCheckin: 'checkins',
   responderRevision: 'questionnaireResponses', enviarMensaje: 'mensajesCoach',
   crearReceta: 'recipes', actualizarReceta: 'recipes', editarRecetario: 'recipeAccess', favoritasDelCoach: 'recipeAccess',
-  guardarAlimentoPersonal: 'alimentosPersonales',
+  guardarAlimentoPersonal: 'alimentosPersonales', guardarIngestas: 'athleteRecipeRules',
   crearPagoCrm: 'crmPagos', actualizarPagoCrm: 'crmPagos', crearServicioCrm: 'crmServicios',
   actualizarServicioCrm: 'crmServicios', actualizarContactoCrm: 'crmContactos',
 };
@@ -699,12 +703,12 @@ export async function aplicarPropuesta(
     }
 
     case 'receta': {
-      const { origen, recetaId, campos, favorita } = p.payload as RecetaProposalPayload;
+      const { origen, recetaId, campos, favorita, ownerUid } = p.payload as RecetaProposalPayload;
       if (!lector.receta || !lector.limpiezaRecetario || !lector.favoritasDelCoach) return { ok: false, motivo: SIN_LECTOR };
       let resultado: { resultEntityId?: string; resultEntityRef?: string };
       if (origen === 'nueva') {
         ops.push({ tipo: 'crearReceta', ref: 'receta', receta: {
-          ownerId: opciones.coachUid, categories: [], ingredients: [], extras: [], steps: [], ...campos,
+          ownerId: ownerUid ?? opciones.coachUid, categories: [], ingredients: [], extras: [], steps: [], ...campos,
         } });
         resultado = { resultEntityRef: 'receta' };
       } else {
@@ -736,6 +740,14 @@ export async function aplicarPropuesta(
         ops.push({ tipo: 'favoritasDelCoach', favoritas: nuevas });
       }
       return { ok: true, operaciones: ops, snapshotAntes: antes, ...resultado };
+    }
+
+    case 'menuAMedida': {
+      const { ingestas } = p.payload as MenuAMedidaProposalPayload;
+      if (!lector.ingestasAMedida) return { ok: false, motivo: SIN_LECTOR };
+      antes.push(foto('athleteRecipeRules', p.athleteId, { ingestas: await lector.ingestasAMedida(p.athleteId) }, true));
+      ops.push({ tipo: 'guardarIngestas', email: p.athleteId, ingestas });
+      return { ok: true, operaciones: ops, snapshotAntes: antes, resultEntityId: p.athleteId };
     }
 
     case 'alimentoAtleta': {

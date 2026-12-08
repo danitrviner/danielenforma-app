@@ -18,7 +18,7 @@ import {
 import { saveDossierJudgement } from '../db/dossier.js';
 import { guardarRespuestaCoach } from '../db/questionnaires.js';
 import { crearMensajeCoach } from '../db/mensajesCoach.js';
-import { createRecipe, updateRecipe, guardarEdicionDeReceta, getAccesoGlobalARecetas, saveAccesoGlobalARecetas } from '../db/recipes.js';
+import { createRecipe, updateRecipe, guardarEdicionDeReceta, getAccesoGlobalARecetas, saveAccesoGlobalARecetas, saveReglasDeReceta } from '../db/recipes.js';
 import { crearAlimentoPersonal } from '../db/nutrition.js';
 import { createCrmPago, updateCrmPago, createCrmServicioConPago, updateCrmServicio, updateCrmContacto } from '../db/crm.js';
 import type { SnapshotDocumento } from '../types.js';
@@ -55,7 +55,7 @@ const QUE: Record<Operacion['tipo'], string> = {
   guardarReto: 'guardar el reto', crearPlantillaMesociclo: 'guardar la plantilla', feedbackCheckin: 'enviar el feedback',
   responderRevision: 'enviar la respuesta a la revisión', enviarMensaje: 'enviar el mensaje al atleta',
   crearReceta: 'crear la receta', actualizarReceta: 'guardar la receta', editarRecetario: 'guardar la edición del recetario',
-  favoritasDelCoach: 'guardar tus favoritas', guardarAlimentoPersonal: 'guardar el alimento',
+  favoritasDelCoach: 'guardar tus favoritas', guardarAlimentoPersonal: 'guardar el alimento', guardarIngestas: 'guardar las opciones de sus comidas',
   crearPagoCrm: 'registrar el pago', actualizarPagoCrm: 'actualizar el pago', crearServicioCrm: 'crear el servicio',
   actualizarServicioCrm: 'actualizar el servicio', actualizarContactoCrm: 'actualizar el contacto',
 };
@@ -104,6 +104,7 @@ export async function ejecutarEnCliente(operaciones: Operacion[]): Promise<Resul
         case 'editarRecetario': await guardarEdicionDeReceta(op.id, op.edicion); break;
         case 'favoritasDelCoach': await saveAccesoGlobalARecetas({ ...(await getAccesoGlobalARecetas()), favoritas: op.favoritas }); break;
         case 'guardarAlimentoPersonal': await crearAlimentoPersonal(op.email, op.alimento); break;
+        case 'guardarIngestas': await saveReglasDeReceta({ athleteId: op.email, ingestas: op.ingestas as never }); break;
         case 'crearPagoCrm': { const pago = await createCrmPago(op.pago as never); creados.push(fotoDeCreacion(op, pago.id)); break; }
         case 'actualizarPagoCrm': await updateCrmPago(op.id, op.cambios); break;
         case 'crearServicioCrm': { const { servicio } = await createCrmServicioConPago(op.servicio as never, { generarPago: false }); refs[op.ref] = servicio.id; creados.push(fotoDeCreacion(op, servicio.id)); break; }

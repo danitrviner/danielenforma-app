@@ -333,3 +333,20 @@ describe('recetario, alimentos propios y CRM (12-2026)', () => {
     expect(r.snapshotAntes[0]).toMatchObject({ coleccion: 'user_profiles', id: 'u_ana', parcial: true, datos: { estadoCrm: null } });
   });
 });
+
+describe('opciones de menú y platos privados (12-2026)', () => {
+  it('las opciones por comida sustituyen el mapa de ingestas y la foto guarda el de antes', async () => {
+    const antes = { '0_1': { fruta: 'mas' } };
+    const ingestas = { ...antes, '1_3': { recetas: { recetas: [{ id: 'r1', nombre: 'Bol' }] } } };
+    const r = ok(await aplicarPropuesta(propuesta('menuAMedida', { ingestas }), lector({ ingestasAMedida: async () => antes }), OPC));
+    expect(r.operaciones).toEqual([{ tipo: 'guardarIngestas', email: EMAIL, ingestas }]);
+    expect(r.snapshotAntes).toEqual([{ coleccion: 'athleteRecipeRules', id: EMAIL, datos: { ingestas: antes }, parcial: true }]);
+  });
+
+  it('un plato privado nace con el atleta como dueño, no con el coach', async () => {
+    const r = ok(await aplicarPropuesta(
+      propuesta('receta', { origen: 'nueva', campos: { name: 'Wetaca · Arroz', puestaPorCoach: true, fuente: 'Wetaca' }, ownerUid: 'u_ana' }),
+      lector({ receta: async () => null, limpiezaRecetario: async () => ({}), favoritasDelCoach: async () => [] }), OPC));
+    expect((r.operaciones[0] as unknown as { receta: { ownerId: string; puestaPorCoach: boolean } }).receta).toMatchObject({ ownerId: 'u_ana', puestaPorCoach: true });
+  });
+});

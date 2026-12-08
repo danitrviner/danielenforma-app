@@ -2255,6 +2255,11 @@ export interface Recipe {
   /** Ingredientes vinculados al catálogo por 100 g (N-05, solo recetas base):
    *  de aquí salen sus macros. Ver utils/recetaVinculada.ts. */
   vinculo?: VinculoDeReceta;
+  /** De dónde sale un plato que no es del recetario («Wetaca»). Solo informa. */
+  fuente?: string;
+  /** Plato que el coach le dejó a ESTE atleta (12-2026): vive entre sus recetas
+   *  (`ownerId` = su UID), así que solo lo ve él y no entra en el menú de nadie más. */
+  puestaPorCoach?: boolean;
 }
 
 export interface RecipeFavorites {
@@ -3399,7 +3404,7 @@ export type AiProposalKind = 'diet' | 'mesocycle' | 'checkinFeedback' | 'periodi
   // Puente ampliado (12-2026): una receta del recetario (nueva o editada), un
   // alimento propio para un atleta, y un movimiento del CRM (cobro, renovación,
   // baja). Los tres se aprueban siempre a mano.
-  | 'receta' | 'alimentoAtleta' | 'crm';
+  | 'receta' | 'alimentoAtleta' | 'crm' | 'menuAMedida';
 
 /** Crear o editar una receta del recetario del coach. */
 export interface RecetaProposalPayload {
@@ -3407,9 +3412,18 @@ export interface RecetaProposalPayload {
    *  `recetario`: una de las importadas; la edición se superpone al índice. */
   origen: 'nueva' | 'coach' | 'recetario';
   recetaId?: string;
-  campos: Pick<Recipe, 'name'> & Partial<Pick<Recipe, 'vinculo' | 'ingredientsText' | 'macros' | 'kcal' | 'weight' | 'intakeTypes' | 'stepsText'>>;
+  campos: Pick<Recipe, 'name'> & Partial<Pick<Recipe, 'vinculo' | 'ingredientsText' | 'macros' | 'kcal' | 'weight' | 'intakeTypes' | 'stepsText' | 'fuente' | 'puestaPorCoach'>>;
   /** Marcarla (o desmarcarla) como favorita del coach: el generador la adelanta. */
   favorita?: boolean;
+  /** Plato privado: UID del atleta que será su dueño (sin él, la receta es del coach). */
+  ownerUid?: string;
+}
+
+/** Las recetas entre las que el atleta elige en cada comida de su menú
+ *  (`athleteRecipeRules/{email}.ingestas`, lo mismo que «A medida» en Dietas).
+ *  Lleva el mapa ENTERO de ingestas tal y como debe quedar. */
+export interface MenuAMedidaProposalPayload {
+  ingestas: Record<string, Record<string, unknown>>;
 }
 
 /** Un alimento nuevo en el banco propio de un atleta. */
@@ -3582,6 +3596,7 @@ export interface MensajeAtletaProposalPayload {
 
 export type AiProposalPayload =
   | RecetaProposalPayload
+  | MenuAMedidaProposalPayload
   | AlimentoAtletaProposalPayload
   | CrmProposalPayload
   | MensajeAtletaProposalPayload
