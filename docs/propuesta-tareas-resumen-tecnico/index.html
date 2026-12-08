@@ -63,6 +63,11 @@ section { display: flex; flex-direction: column; gap: 20px; }
 .movil { width: 375px; height: 700px; border: 1px solid var(--linea-fuerte); border-radius: 34px; overflow: hidden; background: var(--papel); }
 .movil.es-elegida { border-color: var(--oro); box-shadow: 0 0 0 3px var(--oro-fondo); }
 .movil iframe { display: block; width: 100%; height: 100%; border: 0; }
+.variante.ancha { width: 900px; }
+.variante.ancha figcaption { max-width: 70ch; }
+.escritorio { width: 900px; height: 640px; border: 1px solid var(--linea-fuerte); border-radius: 18px; overflow: hidden; background: var(--papel); }
+.escritorio.es-elegida { border-color: var(--oro); box-shadow: 0 0 0 3px var(--oro-fondo); }
+.escritorio iframe { display: block; width: 100%; height: 100%; border: 0; }
 .variante figcaption { display: flex; flex-direction: column; gap: 8px; font-size: 14.5px; line-height: 1.5; color: var(--tinta-2); }
 ul.pc { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
 ul.pc li { padding-left: 22px; position: relative; }
@@ -103,8 +108,8 @@ td { color: var(--tinta-2); }
 <main>
   <header class="portada">
     <p class="ceja">Propuesta · 8 dic 2026 · nada construido</p>
-    <h1>Tareas y resumen técnico</h1>
-    <p class="entrada">Dos cosas que salen de tus revisiones y hoy se pierden: lo que le pides al atleta y lo que le corriges de un ejercicio. Las maquetas están montadas sobre las pantallas reales de la app y se pueden tocar. Elige una de cada fila.</p>
+    <h1>Tareas, resumen técnico y notas de revisión</h1>
+    <p class="entrada">Tres cosas que salen de tus revisiones y hoy se pierden: lo que le pides al atleta, lo que le corriges de un ejercicio y lo que tú te apuntas para el siguiente clip. Las maquetas están montadas sobre las pantallas reales de la app y se pueden tocar. Elige una de cada fila.</p>
   </header>
 
   <section aria-labelledby="t-a">
@@ -273,6 +278,82 @@ td { color: var(--tinta-2); }
     </div>
   </section>
 
+  <section aria-labelledby="t-n">
+    <div class="cabeza">
+      <p class="ceja">N · Tu lado · Cliente › Revisión</p>
+      <h2 id="t-n">Notas de revisión</h2>
+      <p>Lo que le pediste, lo que prometiste cambiar y lo pendiente para el próximo clip, cada nota con su fecha y de dónde salió. Se apuntan solas al grabar; tú solo apruebas lo que va a llegarle al atleta. Prueba «Aprobar» y las casillas.</p>
+    </div>
+    <div class="fila">
+      <figure class="variante ancha">
+        <div class="rotulo"><span class="letra">N1</span><h3>Tarjeta propia, tres columnas</h3><span class="elegida">Mi recomendación</span></div>
+        <div class="escritorio es-elegida"><iframe src="n1.html" title="Maqueta N1: tarjeta Notas de revisión bajo Lo que pide decisión" loading="lazy"></iframe></div>
+        <figcaption>
+          <ul class="pc">
+            <li class="mas">Las tres preguntas se leen de un vistazo antes de grabar.</li>
+            <li class="mas">Va justo debajo de «Lo que pide decisión»: tampoco sale al presentar.</li>
+            <li class="mas">Lo que hay que aprobar queda arriba y aparte.</li>
+            <li class="menos">Una tarjeta más en una pantalla ya larga.</li>
+          </ul>
+        </figcaption>
+      </figure>
+      <figure class="variante ancha">
+        <div class="rotulo"><span class="letra">N2</span><h3>Dentro de «Lo que pide decisión»</h3></div>
+        <div class="escritorio"><iframe src="n2.html" title="Maqueta N2: notas como un bloque más de Lo que pide decisión" loading="lazy"></iframe></div>
+        <figcaption>
+          <ul class="pc">
+            <li class="mas">Ninguna tarjeta nueva: todo lo que es solo para ti, junto.</li>
+            <li class="mas">La más barata de construir.</li>
+            <li class="menos">Una lista única: hay que leer la etiqueta de cada nota.</li>
+            <li class="menos">Esa tarjeta se alarga y las hipótesis del bloque pierden peso.</li>
+          </ul>
+        </figcaption>
+      </figure>
+      <figure class="variante ancha">
+        <div class="rotulo"><span class="letra">N3</span><h3>Panel al lado, como guion</h3></div>
+        <div class="escritorio"><iframe src="n3.html" title="Maqueta N3: panel lateral de notas abierto desde un botón junto a Presentar" loading="lazy"></iframe></div>
+        <figcaption>
+          <ul class="pc">
+            <li class="mas">Sigue a la vista mientras bajas por la revisión y grabas.</li>
+            <li class="mas">Ordenado por revisión: se ve el hilo de una a otra.</li>
+            <li class="menos">Un panel lateral es un patrón nuevo en la app.</li>
+            <li class="menos">En el móvil tapa la pantalla; cerrado, las notas no se ven.</li>
+          </ul>
+        </figcaption>
+      </figure>
+    </div>
+    <div class="veredicto">
+      <h3>Por qué N1</h3>
+      <p>Antes de grabar necesitas tres respuestas rápidas: qué le pedí, qué le debo y qué quería mirar. N1 las da sin abrir nada y sin mezclarlas con las hipótesis del bloque.</p>
+    </div>
+    <div class="rejilla">
+      <div class="ficha">
+        <h3>Cómo encaja con las tareas y el resumen técnico</h3>
+        <ul>
+          <li><b>«Le pedí»</b> no es una lista aparte: son las mismas tareas que ve el atleta en su Inicio (A). Aquí ves si las ha hecho; las marca él.</li>
+          <li><b>«Prometí cambiar»</b> y <b>«Para el próximo clip»</b> son solo tuyas. El atleta nunca las ve.</li>
+          <li>Una nota que habla de un ejercicio se puede pasar con un toque a su resumen técnico (B).</li>
+        </ul>
+      </div>
+      <div class="ficha">
+        <h3>Qué apruebas y qué no</h3>
+        <ul>
+          <li>Lo que llega al atleta (tareas y mensajes) entra como propuesta: «Aprobar» o «Descartar», aquí y en tu bandeja.</li>
+          <li>Lo que es solo para ti se apunta directo, sin pedirte nada.</li>
+          <li>Origen de cada nota: el clip con su minuto, Telegram o a mano.</li>
+        </ul>
+      </div>
+      <div class="ficha">
+        <h3>Cuándo se cierran</h3>
+        <ul>
+          <li>«Le pedí»: cuando el atleta la marca, o tú desde aquí.</li>
+          <li>«Prometí»: la marcas tú. Las de más de dos revisiones sin hacer suben arriba.</li>
+          <li>«Próximo clip»: se cierran solas al grabar el siguiente; las que no tocaste, siguen.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
   <section aria-labelledby="t-hoy">
     <div class="cabeza">
       <p class="ceja">1 · Punto de partida</p>
@@ -309,7 +390,7 @@ td { color: var(--tinta-2); }
     <div class="cabeza">
       <p class="ceja">3 · Datos</p>
       <h2 id="t-datos">Modelo y reglas</h2>
-      <p>Ninguna colección nueva y ningún índice nuevo. Solo campos opcionales sobre lo que hay, así las apps ya instaladas siguen funcionando.</p>
+      <p>Tareas y resumen técnico: solo campos opcionales sobre lo que hay, así las apps ya instaladas siguen funcionando. Las notas de revisión sí piden una colección nueva, privada tuya. Ningún índice nuevo.</p>
     </div>
     <div class="rejilla">
       <div class="ficha">
@@ -338,6 +419,20 @@ clip?: {
 }
 // observation se sigue escribiendo
 // (las claves unidas) para apps viejas</code></pre>
+      </div>
+      <div class="ficha">
+        <h3><code>notasRevision</code>: colección nueva</h3>
+<pre><code>athleteId: string             // email
+tipo: 'promesa' | 'proximo'
+texto: string
+fecha: string                 // AAAA-MM-DD
+origen: 'clips' | 'asistente' | 'coach'
+clip?: { videoId: string; t: number }
+exerciseId?: string
+estado: 'abierta' | 'hecha' | 'descartada'
+cerradaEn?: string
+// regla: leer y escribir, solo isCoach()</code></pre>
+        <p>«Le pedí» no se guarda aquí: se lee de <code>tasks</code>. Así no hay dos copias de lo mismo.</p>
       </div>
       <div class="ficha">
         <h3>Reglas de Firestore</h3>
@@ -372,6 +467,9 @@ clip?: {
           <tr><th><code>cerrar_tarea_atleta</code></th><td>Marca hecha, reabre o retira una tarea.</td></tr>
           <tr><th><code>get_resumen_tecnico</code></th><td>Lee las claves actuales de un ejercicio (o de todos) para no repetirlas.</td></tr>
           <tr><th><code>propose_resumen_tecnico</code></th><td>Propone claves para un ejercicio (añadir o reemplazar) y, si hay, el tramo del vídeo.</td></tr>
+          <tr><th><code>get_notas_revision</code></th><td>Lee de un atleta las tres listas (lo pedido con su estado, lo prometido, lo del próximo clip), abiertas por defecto. Es lo primero que mira el asistente al procesar un clip, para no repetir.</td></tr>
+          <tr><th><code>add_nota_revision</code></th><td>Apunta una nota tuya («prometí» o «próximo clip») con fecha, origen, minuto y ejercicio. No pide aprobación: el atleta no la ve. Lo que sí le llega va por <code>propose_tareas_atleta</code> o <code>propose_mensaje_atleta</code>.</td></tr>
+          <tr><th><code>cerrar_nota_revision</code></th><td>Marca hecha, reabre o descarta una nota.</td></tr>
           <tr><th>Lectura de Clips</th><td>Que <code>clips &lt;email&gt;</code> devuelva las tareas dichas con su segundo y los trozos de transcripción con tiempos, para rellenar el minuto y el tramo.</td></tr>
         </tbody>
       </table>
@@ -382,25 +480,27 @@ clip?: {
     <div class="cabeza">
       <p class="ceja">5 · Orden</p>
       <h2 id="t-fases">Plan por fases</h2>
-      <p>Las tres primeras no necesitan Clips. Cada fase que vea el atleta necesita publicar versión de la app.</p>
+      <p>Las cuatro primeras no necesitan Clips. Cada fase que vea el atleta necesita publicar versión de la app.</p>
     </div>
     <ol class="fases">
-      <li><h3>Tareas en la app</h3><p>Campos, regla, la tarjeta de Inicio elegida, la hoja con todo, marcar como hecha y tu vista en el cliente.</p><p class="depende">Depende de: tu elección en A.</p></li>
+      <li><h3>Tareas en la app</h3><p>Campos, regla, la tarjeta de Inicio elegida, la hoja con todo y marcar como hecha.</p><p class="depende">Depende de: tu elección en A.</p></li>
       <li><h3>Tareas desde Telegram</h3><p>Las tres herramientas de tareas, el aviso al crearlas y el recordatorio de la mañana.</p><p class="depende">Depende de: la sesión del puente.</p></li>
+      <li><h3>Notas de revisión</h3><p>La variante elegida en Cliente › Revisión, apuntar a mano y las tres herramientas de notas para dictarlas por Telegram.</p><p class="depende">Depende de: tu elección en N, la fase 1 y la sesión del puente.</p></li>
       <li><h3>Resumen técnico, solo notas</h3><p>La variante elegida en el ejercicio, un editor en la ficha del cliente y las dos herramientas de resumen.</p><p class="depende">Depende de: tu elección en B.</p></li>
-      <li><h3>El minuto del vídeo en cada tarea</h3><p>El botón del minuto abre tu vídeo en su sitio. Las tareas dichas en el vídeo entran solas como propuesta.</p><p class="depende">Depende de: <b>Clips asignados a atleta</b> (sin eso no se sabe de quién es el vídeo).</p></li>
-      <li><h3>El recorte en el ejercicio</h3><p>Final de tramo en el reproductor de Clips, la marca «técnica de…» y el vídeo incrustado en la sesión.</p><p class="depende">Depende de: <b>la fase 4</b> y de dos cambios pequeños en Clips.</p></li>
+      <li><h3>Del clip, solo</h3><p>Al grabar, las notas se apuntan solas y las tareas y mensajes entran como propuesta, cada una con su minuto.</p><p class="depende">Depende de: <b>Clips asignados a atleta</b> (sin eso no se sabe de quién es el vídeo).</p></li>
+      <li><h3>El recorte en el ejercicio</h3><p>Final de tramo en el reproductor de Clips, la marca «técnica de…» y el vídeo incrustado en la sesión.</p><p class="depende">Depende de: <b>la fase 5</b> y de dos cambios pequeños en Clips.</p></li>
     </ol>
   </section>
 
   <section aria-labelledby="t-decide">
     <div class="cabeza">
       <p class="ceja">Te toca</p>
-      <h2 id="t-decide">Cinco decisiones</h2>
+      <h2 id="t-decide">Seis decisiones</h2>
     </div>
     <ol class="decide">
       <li><b>Inicio:</b> A1, A2 o A3. Propongo A1.</li>
       <li><b>Ejercicio:</b> B1, B2 o B3. Propongo B2.</li>
+      <li><b>Notas de revisión:</b> N1, N2 o N3. Propongo N1.</li>
       <li><b>Recorte:</b> enlazar el tramo o exportar clips. Propongo enlazar.</li>
       <li><b>Marca hablada</b> «técnica de…» al grabar: sí o no. Propongo sí.</li>
       <li><b>Aviso la mañana del día</b> en tareas con fecha: sí o no. Propongo sí.</li>
