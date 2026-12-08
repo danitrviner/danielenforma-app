@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tareas y resumen técnico</title>
+<meta name="claude:search" content="Propuesta de diseño para la app En Forma: tareas que el entrenador pide en la revisión y un resumen técnico por ejercicio. Enseña siete maquetas de móvil que se pueden tocar, con pros, contras y una recomendación, y debajo el modelo de datos, las reglas, las herramientas del asistente y el plan por fases.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;900&family=IBM+Plex+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Idea: informe de decisión. Arriba lo que hay que elegir (filas de móviles que se deslizan),
+   debajo la letra pequeña. Paleta y tipografías: las de la propia app. */
+:root {
+  color-scheme: light;
+  --fondo: #F3F2F0; --papel: #FFFFFF; --hundido: #E6E5E2;
+  --tinta: #1B1916; --tinta-2: rgba(27,25,22,.78); --tinta-3: rgba(27,25,22,.62);
+  --linea: rgba(27,25,22,.14); --linea-fuerte: rgba(27,25,22,.30);
+  --oro: #C68F14; --oro-tinta: #875C05; --oro-fondo: rgba(198,143,20,.14); --sobre-oro: #1B1916;
+  --bien: #0B6B47; --ojo: #8F4208;
+  --titulo: "Archivo", ui-sans-serif, system-ui, sans-serif;
+  --texto: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --fondo: #121212; --papel: #1A1A1A; --hundido: #262626;
+    --tinta: #F5F5F4; --tinta-2: rgba(245,245,244,.78); --tinta-3: rgba(245,245,244,.62);
+    --linea: rgba(255,255,255,.09); --linea-fuerte: rgba(255,255,255,.18);
+    --oro: #E3B341; --oro-tinta: #E3B341; --oro-fondo: rgba(227,179,65,.14); --sobre-oro: #121212;
+    --bien: #3ECF8E; --ojo: #fdba74;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --fondo: #121212; --papel: #1A1A1A; --hundido: #262626;
+  --tinta: #F5F5F4; --tinta-2: rgba(245,245,244,.78); --tinta-3: rgba(245,245,244,.62);
+  --linea: rgba(255,255,255,.09); --linea-fuerte: rgba(255,255,255,.18);
+  --oro: #E3B341; --oro-tinta: #E3B341; --oro-fondo: rgba(227,179,65,.14); --sobre-oro: #121212;
+  --bien: #3ECF8E; --ojo: #fdba74;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--fondo); color: var(--tinta); font: 400 16px/1.55 var(--texto); }
+main { max-width: 1240px; margin: 0 auto; padding: 40px 16px 96px; display: flex; flex-direction: column; gap: 56px; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+h1 { font: 900 clamp(30px, 5vw, 46px)/1.02 var(--titulo); text-transform: uppercase; letter-spacing: -.02em; }
+h2 { font: 900 clamp(22px, 3.2vw, 30px)/1.08 var(--titulo); text-transform: uppercase; letter-spacing: -.015em; }
+h3 { font: 700 17px/1.3 var(--texto); }
+p { margin: 0; }
+.ceja { font: 600 12px/1.3 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--oro-tinta); }
+.entrada { max-width: 62ch; color: var(--tinta-2); font-size: 17px; }
+header.portada { display: flex; flex-direction: column; gap: 12px; }
+section { display: flex; flex-direction: column; gap: 20px; }
+.cabeza { display: flex; flex-direction: column; gap: 8px; max-width: 68ch; }
+.cabeza p { color: var(--tinta-2); }
+
+.fila { display: flex; gap: 20px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 4px 16px 16px; margin: 0 -16px; -webkit-overflow-scrolling: touch; }
+.variante { flex: none; width: 375px; scroll-snap-align: center; display: flex; flex-direction: column; gap: 12px; margin: 0; }
+.rotulo { display: flex; align-items: center; gap: 10px; min-height: 28px; }
+.letra { font: 600 12px/1 var(--mono); padding: 5px 7px; border-radius: 8px; background: var(--hundido); color: var(--tinta-2); }
+.rotulo h3 { flex: 1; }
+.elegida { font: 700 12px/1 var(--texto); padding: 6px 9px; border-radius: 999px; background: var(--oro); color: var(--sobre-oro); white-space: nowrap; }
+.movil { width: 375px; height: 700px; border: 1px solid var(--linea-fuerte); border-radius: 34px; overflow: hidden; background: var(--papel); }
+.movil.es-elegida { border-color: var(--oro); box-shadow: 0 0 0 3px var(--oro-fondo); }
+.movil iframe { display: block; width: 100%; height: 100%; border: 0; }
+.variante figcaption { display: flex; flex-direction: column; gap: 8px; font-size: 14.5px; line-height: 1.5; color: var(--tinta-2); }
+ul.pc { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+ul.pc li { padding-left: 22px; position: relative; }
+ul.pc li::before { position: absolute; left: 0; top: 0; font: 600 14px/1.55 var(--mono); }
+ul.pc li.mas::before { content: "+"; color: var(--bien); }
+ul.pc li.menos::before { content: "−"; color: var(--ojo); }
+.pista { font: 400 12.5px/1.4 var(--mono); color: var(--tinta-3); }
+
+.veredicto { border: 1px solid var(--oro); background: var(--oro-fondo); border-radius: 20px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; max-width: 78ch; }
+.veredicto p { color: var(--tinta); }
+.rejilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.ficha { background: var(--papel); border: 1px solid var(--linea); border-radius: 20px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ficha ul, .ficha ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; color: var(--tinta-2); font-size: 15px; }
+.ficha p { color: var(--tinta-2); font-size: 15px; }
+code { font: 400 .88em var(--mono); background: var(--hundido); padding: 1px 5px; border-radius: 6px; overflow-wrap: anywhere; }
+pre { margin: 0; overflow-x: auto; background: var(--hundido); border-radius: 14px; padding: 14px 16px; font: 400 13px/1.55 var(--mono); color: var(--tinta); }
+pre code { background: none; padding: 0; font-size: inherit; }
+.tabla { overflow-x: auto; background: var(--papel); border: 1px solid var(--linea); border-radius: 20px; }
+table { border-collapse: collapse; width: 100%; min-width: 560px; font-size: 14.5px; }
+th, td { text-align: left; vertical-align: top; padding: 12px 16px; border-bottom: 1px solid var(--linea); }
+tr:last-child td { border-bottom: 0; }
+thead th { font: 600 12px/1.3 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--tinta-3); }
+tbody th { font-weight: 600; white-space: nowrap; }
+td { color: var(--tinta-2); }
+.fases { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; counter-reset: fase; }
+.fases li { counter-increment: fase; background: var(--papel); border: 1px solid var(--linea); border-radius: 16px; padding: 14px 18px 14px 58px; position: relative; display: flex; flex-direction: column; gap: 4px; }
+.fases li::before { content: counter(fase); position: absolute; left: 18px; top: 14px; width: 26px; height: 26px; border-radius: 9px; display: grid; place-items: center; background: var(--hundido); font: 600 13px/1 var(--mono); }
+.fases p { color: var(--tinta-2); font-size: 15px; }
+.depende { font: 400 12.5px/1.4 var(--mono); color: var(--tinta-3); }
+.depende b { color: var(--ojo); font-weight: 600; }
+.decide { counter-reset: d; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.decide li { border: 1px dashed var(--linea-fuerte); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; font-size: 15px; color: var(--tinta-2); }
+.decide b { color: var(--tinta); }
+:focus-visible { outline: 2px solid var(--oro); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <header class="portada">
+    <p class="ceja">Propuesta · 8 dic 2026 · nada construido</p>
+    <h1>Tareas y resumen técnico</h1>
+    <p class="entrada">Dos cosas que salen de tus revisiones y hoy se pierden: lo que le pides al atleta y lo que le corriges de un ejercicio. Las maquetas están montadas sobre las pantallas reales de la app y se pueden tocar. Elige una de cada fila.</p>
+  </header>
+
+  <section aria-labelledby="t-a">
+    <div class="cabeza">
+      <p class="ceja">A · Inicio del atleta</p>
+      <h2 id="t-a">Lo que le pides en la revisión</h2>
+      <p>Tres sitios donde puede vivir. En las tres el atleta marca la tarea como hecha con un toque y el botón del minuto abre tu vídeo justo donde lo explicas.</p>
+    </div>
+    <div class="fila">
+      <figure class="variante">
+        <div class="rotulo"><span class="letra">A1</span><h3>Tarjeta propia, la primera</h3><span class="elegida">Mi recomendación</span></div>
+        <div class="movil es-elegida"><iframe src="a1.html" title="Maqueta A1: tarjeta propia arriba del Inicio"></iframe></div>
+        <figcaption>
+          <ul class="pc">
+            <li class="mas">Es lo primero que ve al abrir la app, con tu voz.</li>
+            <li class="mas">No se mezcla con los avisos automáticos (revisión, fotos), que caducan solos.</li>
+            <li class="mas">Desaparece cuando no hay nada pendiente: no ocupa sitio de más.</li>
+            <li class="menos">Una tarjeta más en un Inicio que ya tiene diez.</li>
+          </ul>
+        </figcaption>
+      </figure>
+      <figure class="variante">
+        <div class="rotulo"><span class="letra">A2</span><h3>Dentro de «Lo último de Dani»</h3></div>
+        <div class="movil"><iframe src="a2.html" title="Maqueta A2: tareas dentro de la tarjeta de mensajes"></iframe></div>
+        <figcaption>
+          <ul class="pc">
+            <li class="mas">Ninguna tarjeta nueva: mensaje y tareas, todo lo tuyo junto.</li>
+            <li class="menos">Si esa semana no hay mensaje, la tarjeta cambia de sentido.</li>
+            <li class="menos">Con tres tareas y un mensaje largo se hace alta y lo importante baja.</li>
+          </ul>
+        </figcaption>
+      </figure>
+      <figure class="variante">
+        <div class="rotulo"><span class="letra">A3</span><h3>«Tareas pendientes» sube arriba</h3></div>
+        <div class="movil"><iframe src="a3.html" title="Maqueta A3: la lista de tareas pendientes sube al principio"></iframe></div>
+        <figcaption>
+          <ul class="pc">
+            <li class="mas">La más barata: es el panel que ya existe, movido y con casillas.</li>
+            <li class="mas">Una sola lista de pendientes.</li>
+            <li class="menos">Tus encargos compiten con el aviso naranja del cuestionario.</li>
+            <li class="menos">Empuja hacia abajo tu mensaje y el entreno de hoy.</li>
+          </ul>
+        </figcaption>
+      </figure>
+      <figure class="variante">
+        <div class="rotulo"><span class="letra">+</span><h3>El sitio fijo (con cualquiera)</h3></div>
+        <div class="movil"><iframe src="a-fijo.html" title="Maqueta del sitio fijo: hoja con todo lo pedido" loading="lazy"></iframe></div>
+        <figcaption>
+          <p>«Ver todo lo que te he pedido» abre esta hoja: pendientes y hechas, por revisión, con el vídeo en su minuto. La misma lista queda en Perfil › Revisión.</p>
+        </figcaption>
+      </figure>
+    </div>
+    <div class="veredicto">
+      <h3>Por qué A1</h3>
+      <p>Lo que pediste es que no se pierda en un mensaje y que le salga nada más entrar. A1 es la única que cumple las dos cosas sin quitarle el sitio a nada. A3 vale como primer paso si quieres gastar lo mínimo.</p>
+    </div>
+    <div class="rejilla">
+      <div class="ficha">
+        <h3>Estados y fechas</h3>
+        <ul>
+          <li>Pendiente o hecha. La marca el atleta; tú puedes reabrirla o retirarla.</li>
+          <li>Con fecha («para el viernes») o sin ella. Las tuyas no caducan solas.</li>
+          <li>Con cuenta cuando toca: «pésate tres días» lleva 1 de 3.</li>
+        </ul>
+      </div>
+      <div class="ficha">
+        <h3>Recordatorio</h3>
+        <ul>
+          <li>Al crearla, un solo aviso al móvil: «Tienes 3 cosas de la revisión». El camino ya existe.</li>
+          <li>Al entrar, la tarjeta y el punto de la campana.</li>
+          <li>Con fecha, un aviso esa mañana. Necesita una tarea programada nueva a las 8:00, porque la que hay corre de madrugada.</li>
+        </ul>
+      </div>
+      <div class="ficha">
+        <h3>Cómo las ves y las cierras tú</h3>
+        <ul>
+          <li>Cliente › Revisiones › «Tareas del atleta», que ya existe: se le añade de dónde viene, cuándo la hizo y el minuto.</li>
+          <li>Al pasar la siguiente revisión, el asistente te dice cuáles se quedaron sin hacer.</li>
+          <li>Desde Telegram: «ciérrale lo de las fotos».</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="t-b">
+    <div class="cabeza">
+      <p class="ceja">B · Ejercicio dentro de la sesión</p>
+      <h2 id="t-b">Resumen técnico por ejercicio</h2>
+      <p>Tus correcciones, pegadas a ese ejercicio para ese atleta, con el trozo de tu vídeo donde lo analizas. Solo aparece en los ejercicios que tienen algo.</p>
+    </div>
+    <div class="fila">
+      <figure class="variante">
+        <div class="rotulo"><span class="letra">B1</span><h3>Tercer botón «Técnica»</h3></div>
+        <div class="movil"><iframe src="b1.html" title="Maqueta B1: botón Técnica junto a Vídeo e Historial" loading="lazy"></iframe></div>
+        <figcaption>
+          <ul class="pc">
+            <li class="mas">Encaja con lo que ya hay: Vídeo, Historial, Técnica.</li>
+            <li class="mas">Cerrado no ocupa nada.</li>
+            <li class="menos">Hay que tocarlo. Quien no lo toca no lee la corrección.</li>
+          </ul>
+          <p class="pista">Aquí se enseña abierto. Toca «Técnica» para cerrarlo.</p>
+        </figcaption>
+      </figure>
+      <figure class="variante">
+        <div class="rotulo"><span class="letra">B2</span><h3>Siempre a la vista</h3><span class="elegida">Mi recomendación</span></div>
+        <div class="movil es-elegida"><iframe src="b2.html" title="Maqueta B2: franja con las claves siempre visible" loading="lazy"></iframe></div>
+        <figcaption>
+          <ul class="pc">
+            <li class="mas">Lo lee sí o sí antes de la primera serie, que es cuando sirve.</li>
+            <li class="mas">El vídeo queda a un toque, sin estorbar.</li>
+            <li class="menos">Baja la tabla de series unos 110 px. Por eso el tope son 3 claves.</li>
+          </ul>
+          <p class="pista">Toca «Te lo explico en 48 s» para ver el recorte.</p>
+        </figcaption>
+      </figure>
+      <figure class="variante">
+        <div class="rotulo"><span class="letra">B3</span><h3>En el pie, donde ya va tu nota</h3></div>
+        <div class="movil"><iframe src="b3.html" title="Maqueta B3: en el pie del ejercicio" loading="lazy"></iframe></div>
+        <figcaption>
+          <ul class="pc">
+            <li class="mas">Casi no hay que construir: ese bloque ya existe.</li>
+            <li class="menos">Queda debajo de las series y de su nota. Se lee después de hacer el ejercicio, o nunca.</li>
+          </ul>
+          <p class="pista">La maqueta arranca ya bajada hasta el pie.</p>
+        </figcaption>
+      </figure>
+    </div>
+    <div class="veredicto">
+      <h3>Por qué B2</h3>
+      <p>Una corrección técnica solo vale si se lee justo antes de levantar. B1 es más limpia pero depende de que toque un botón. Si B2 te parece mucho, el punto medio es B1 que se abre sola la primera sesión después de cada revisión.</p>
+    </div>
+
+    <div class="cabeza">
+      <h3>El recorte del vídeo: enlazar el tramo, no exportar un clip</h3>
+      <p>Mirado en el código de Clips. Lo viable y barato es enseñar tu mismo vídeo empezando y parando donde toca.</p>
+    </div>
+    <div class="tabla">
+      <table>
+        <thead><tr><th></th><th>Enlace al tramo</th><th>Exportar un clip</th></tr></thead>
+        <tbody>
+          <tr><th>Qué es</th><td>El vídeo de la revisión, dentro de la app, del 9:30 al 10:18.</td><td>Un mp4 nuevo por cada ejercicio.</td></tr>
+          <tr><th>Qué falta en Clips</th><td>Que <code>/embed</code> acepte un final (<code>?t=570&amp;end=618</code>) y pare ahí. Hoy solo acepta el inicio.</td><td>Cola de clips, un fichero por clip y una forma de servirlo fuera. Hoy solo cabe un recorte por vídeo.</td></tr>
+          <tr><th>De qué depende</th><td>De nada más.</td><td>De tu Mac encendido con Clips abierto: el corte se hace ahí, con hasta 5 minutos de espera.</td></tr>
+          <tr><th>Coste</th><td>Bajo.</td><td>Medio-alto, más almacenamiento.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="rejilla">
+      <div class="ficha">
+        <h3>Cómo se sabe qué tramo es de qué ejercicio</h3>
+        <ol>
+          <li>Tú dices una marca al empezar: «técnica de press de hombros». Es el mismo detector sin coste que ya usa «apunta tarea».</li>
+          <li>El asistente empareja el nombre con los ejercicios de la rutina de ese atleta, y propone las claves y el tramo (hasta la siguiente marca).</li>
+          <li>Tú confirmas o corriges en Telegram. Nada llega al atleta sin tu OK.</li>
+        </ol>
+        <p>Sin marca también puede proponerlo leyendo la transcripción, pero acierta menos.</p>
+      </div>
+      <div class="ficha">
+        <h3>Tres cosas a saber</h3>
+        <ul>
+          <li>El minuto es aproximado: la transcripción en local va por trozos de unos 20 s. El tramo empieza 5 s antes y lo ajustas al confirmar.</li>
+          <li>El vídeo tiene que ser público y sin contraseña, como son por defecto.</li>
+          <li>Las notas no dependen del vídeo: se pueden dictar al asistente y salen igual, sin recorte.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="t-hoy">
+    <div class="cabeza">
+      <p class="ceja">1 · Punto de partida</p>
+      <h2 id="t-hoy">Lo que ya existe y se reutiliza</h2>
+    </div>
+    <div class="rejilla">
+      <div class="ficha">
+        <h3>Tareas</h3>
+        <ul>
+          <li>La colección <code>tasks</code> existe, por email, con <code>createTask</code>. Tú ya puedes crearlas en Cliente › Revisiones.</li>
+          <li>El atleta las ve en «Tareas pendientes», pero es la novena tarjeta del Inicio.</li>
+          <li><b>No puede marcarlas:</b> tocarlas solo lo lleva a Revisión. Y no avisan.</li>
+        </ul>
+      </div>
+      <div class="ficha">
+        <h3>Notas por ejercicio</h3>
+        <ul>
+          <li>La colección <code>exerciseNotes</code> existe (una por ejercicio y atleta) y la sesión ya la pinta al pie: «Nota de tu entrenador para ti».</li>
+          <li><b>Nadie la escribe:</b> no hay pantalla ni herramienta que la guarde. Hoy está vacía.</li>
+        </ul>
+      </div>
+      <div class="ficha">
+        <h3>Clips y avisos</h3>
+        <ul>
+          <li>Clips ya saca las tareas dichas con su minuto y tiene el reproductor para incrustar. No escribe en En Forma, a propósito.</li>
+          <li>El puente ya lee tus vídeos (<code>asistente.ts clips</code>).</li>
+          <li>Los avisos al móvil ya funcionan para cualquier aviso que crees.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="t-datos">
+    <div class="cabeza">
+      <p class="ceja">3 · Datos</p>
+      <h2 id="t-datos">Modelo y reglas</h2>
+      <p>Ninguna colección nueva y ningún índice nuevo. Solo campos opcionales sobre lo que hay, así las apps ya instaladas siguen funcionando.</p>
+    </div>
+    <div class="rejilla">
+      <div class="ficha">
+        <h3><code>tasks</code>: campos nuevos</h3>
+<pre><code>detalle?: string
+origen?: 'clips' | 'asistente' | 'coach'
+fechaRevision?: string        // AAAA-MM-DD
+clip?: { videoId: string; t: number }
+exerciseId?: string
+veces?: number                // «tres días»
+vecesHechas?: number
+doneAt?: string
+doneBy?: 'atleta' | 'coach'</code></pre>
+      </div>
+      <div class="ficha">
+        <h3><code>exerciseNotes</code>: campos nuevos</h3>
+<pre><code>claves?: {
+  id: string
+  texto: string               // ≤ 90 caracteres
+  fecha: string
+}[]                           // máximo 5
+clip?: {
+  videoId: string
+  start: number; end: number  // segundos
+  fecha: string
+}
+// observation se sigue escribiendo
+// (las claves unidas) para apps viejas</code></pre>
+      </div>
+      <div class="ficha">
+        <h3>Reglas de Firestore</h3>
+<pre><code>match /tasks/{id} {
+  // leer: igual que hoy
+  allow create, delete: if isCoach();
+  allow update: if isCoach() || (
+    esSuya() &amp;&amp; request.resource.data
+      .diff(resource.data).affectedKeys()
+      .hasOnly(['status','doneAt',
+                'doneBy','vecesHechas'])
+  );
+}
+// exerciseNotes: sin cambios</code></pre>
+        <p>Hoy el atleta puede editar y borrar cualquier campo de sus tareas. Esto lo cierra: solo marcar.</p>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="t-tools">
+    <div class="cabeza">
+      <p class="ceja">4 · Para la sesión del puente</p>
+      <h2 id="t-tools">Herramientas nuevas del asistente</h2>
+      <p>Todas las que escriben son propuestas: tú apruebas antes de que llegue nada al atleta.</p>
+    </div>
+    <div class="tabla">
+      <table>
+        <thead><tr><th>Herramienta</th><th>Qué hace</th></tr></thead>
+        <tbody>
+          <tr><th><code>get_tareas_atleta</code></th><td>Lee pendientes y hechas de un atleta, para decirte en la revisión qué se quedó sin hacer.</td></tr>
+          <tr><th><code>propose_tareas_atleta</code></th><td>Propone una tanda: título, detalle, fecha, veces, ejercicio y minuto del vídeo. Al aprobar crea las tareas y un único aviso.</td></tr>
+          <tr><th><code>cerrar_tarea_atleta</code></th><td>Marca hecha, reabre o retira una tarea.</td></tr>
+          <tr><th><code>get_resumen_tecnico</code></th><td>Lee las claves actuales de un ejercicio (o de todos) para no repetirlas.</td></tr>
+          <tr><th><code>propose_resumen_tecnico</code></th><td>Propone claves para un ejercicio (añadir o reemplazar) y, si hay, el tramo del vídeo.</td></tr>
+          <tr><th>Lectura de Clips</th><td>Que <code>clips &lt;email&gt;</code> devuelva las tareas dichas con su segundo y los trozos de transcripción con tiempos, para rellenar el minuto y el tramo.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="t-fases">
+    <div class="cabeza">
+      <p class="ceja">5 · Orden</p>
+      <h2 id="t-fases">Plan por fases</h2>
+      <p>Las tres primeras no necesitan Clips. Cada fase que vea el atleta necesita publicar versión de la app.</p>
+    </div>
+    <ol class="fases">
+      <li><h3>Tareas en la app</h3><p>Campos, regla, la tarjeta de Inicio elegida, la hoja con todo, marcar como hecha y tu vista en el cliente.</p><p class="depende">Depende de: tu elección en A.</p></li>
+      <li><h3>Tareas desde Telegram</h3><p>Las tres herramientas de tareas, el aviso al crearlas y el recordatorio de la mañana.</p><p class="depende">Depende de: la sesión del puente.</p></li>
+      <li><h3>Resumen técnico, solo notas</h3><p>La variante elegida en el ejercicio, un editor en la ficha del cliente y las dos herramientas de resumen.</p><p class="depende">Depende de: tu elección en B.</p></li>
+      <li><h3>El minuto del vídeo en cada tarea</h3><p>El botón del minuto abre tu vídeo en su sitio. Las tareas dichas en el vídeo entran solas como propuesta.</p><p class="depende">Depende de: <b>Clips asignados a atleta</b> (sin eso no se sabe de quién es el vídeo).</p></li>
+      <li><h3>El recorte en el ejercicio</h3><p>Final de tramo en el reproductor de Clips, la marca «técnica de…» y el vídeo incrustado en la sesión.</p><p class="depende">Depende de: <b>la fase 4</b> y de dos cambios pequeños en Clips.</p></li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="t-decide">
+    <div class="cabeza">
+      <p class="ceja">Te toca</p>
+      <h2 id="t-decide">Cinco decisiones</h2>
+    </div>
+    <ol class="decide">
+      <li><b>Inicio:</b> A1, A2 o A3. Propongo A1.</li>
+      <li><b>Ejercicio:</b> B1, B2 o B3. Propongo B2.</li>
+      <li><b>Recorte:</b> enlazar el tramo o exportar clips. Propongo enlazar.</li>
+      <li><b>Marca hablada</b> «técnica de…» al grabar: sí o no. Propongo sí.</li>
+      <li><b>Aviso la mañana del día</b> en tareas con fecha: sí o no. Propongo sí.</li>
+    </ol>
+  </section>
+</main>
+<script>
+(function () {
+  var medio = matchMedia('(prefers-color-scheme: dark)');
+  function tema() {
+    var t = document.documentElement.getAttribute('data-theme');
+    return t === 'dark' || (t !== 'light' && medio.matches) ? 'dark' : 'light';
+  }
+  function avisar() {
+    var t = tema();
+    document.querySelectorAll('iframe').forEach(function (f) {
+      try { f.contentWindow.postMessage({ tema: t }, '*'); } catch (e) {}
+    });
+  }
+  document.querySelectorAll('iframe').forEach(function (f) { f.addEventListener('load', avisar); });
+  medio.addEventListener('change', avisar);
+  new MutationObserver(avisar).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  avisar();
+})();
+</script>
+</body>
+</html>
