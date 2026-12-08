@@ -1066,6 +1066,33 @@ export const TOOL_DEFINITIONS = [
       required: ['athlete_email'],
     },
   },
+  {
+    name: 'get_recetas_atleta',
+    description:
+      'Las recetas que el ATLETA se ha creado él en la app («tostadas con frambuesa», «hamburguesa de pollo»), con sus ingredientes en gramos y las kcal y macros de una ración. No es el recetario común ni get_food_library. Úsala cuando Dani o el atleta nombren un plato suyo, o antes de opinar sobre lo que come. Con «buscar» filtra por nombre o ingrediente.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        athlete_email: { type: 'string' },
+        buscar: { type: 'string', description: 'Opcional: palabras del nombre o de un ingrediente' },
+      },
+      required: ['athlete_email'],
+    },
+  },
+  {
+    name: 'buscar_en_diario',
+    description:
+      'Busca en el DIARIO de comidas del atleta: «¿ha registrado alguna vez X?». Devuelve cada alimento o plato que coincide con cuántas veces lo comió, la primera y la última fecha, y las últimas veces con comida, gramos y kcal. Sin «texto» devuelve lo que más registra. Ventana por defecto: 90 días (máximo 365).',
+    input_schema: {
+      type: 'object',
+      properties: {
+        athlete_email: { type: 'string' },
+        texto: { type: 'string', description: 'Qué buscar: alimento, marca o nombre de un plato. Sin tildes ni mayúsculas exactas.' },
+        dias: { type: 'number', description: 'Cuántos días hacia atrás mirar (por defecto 90, máximo 365)' },
+      },
+      required: ['athlete_email'],
+    },
+  },
 ];
 
 // Etiqueta que el panel muestra mientras corre cada tool.
@@ -1113,6 +1140,8 @@ export function toolStatusLabel(name: string, input: Record<string, unknown>): s
     case 'get_nutrition_analysis': return `Analizando la nutrición${who}…`;
     case 'get_progress_metrics': return `Mirando cómo cambia el cuerpo${who}…`;
     case 'get_proposal_feedback': return `Leyendo tus comentarios${who}…`;
+    case 'get_recetas_atleta': return `Leyendo sus recetas${who}…`;
+    case 'buscar_en_diario': return `Buscando en su diario de comidas${who}…`;
     default: return `Ejecutando ${name}…`;
   }
 }

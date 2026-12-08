@@ -40,7 +40,7 @@ import { rirDescendente, subirSeries, programarEnSemanas } from '../utils/semana
 import { programarAjuste } from '../utils/semanasNutricion.js';
 import { objetivoDeDieta } from '../utils/macrosLegado.js';
 import { vueltasDelCiclo } from '../utils/progression.js';
-import { sesionesDeMesociclo, fechasDelMesociclo, cicloDiasDeMeso } from '../utils/asignacionMesociclo.js';
+import { sesionesDeMesociclo, cicloDiasDeMeso, asignacionesQueFaltan } from '../utils/asignacionMesociclo.js';
 import { prescripcionDeSemana, ZONA2_BASE_MIN_DEFECTO } from '../utils/cardioProgression.js';
 import { isoWeekKey, isoWeekBounds } from '../utils/challengeOptions.js';
 import { nombreDeSesion } from '../utils/nombresMeso.js';
@@ -575,11 +575,8 @@ export async function aplicarPropuesta(
       if (sesiones.length === 0) {
         return { ok: false, motivo: `«${mesocycleName}» todavía no tiene sesiones. Aprueba antes la propuesta de sesiones y vuelve a aprobar esta.` };
       }
-      const ocupadas = new Set(yaAsignadas.filter(a => a.mesocycleId === mesocycleId).map(a => `${a.workoutId}_${a.date}`));
-      for (const f of fechasDelMesociclo(meso, sesiones.length)) {
-        const workoutId = sesiones[f.dayIdx]?.id;
-        if (!workoutId || ocupadas.has(`${workoutId}_${f.date}`)) continue;
-        ops.push({ tipo: 'crearAsignacion', asignacion: { workoutId, athleteId: p.athleteId, mesocycleId, date: f.date, status: 'pending' } });
+      for (const f of asignacionesQueFaltan(meso, sesiones, yaAsignadas)) {
+        ops.push({ tipo: 'crearAsignacion', asignacion: { workoutId: f.workoutId, athleteId: p.athleteId, mesocycleId, date: f.date, status: 'pending' } });
       }
       return { ok: true, operaciones: ops, snapshotAntes: antes, resultEntityId: mesocycleId };
     }

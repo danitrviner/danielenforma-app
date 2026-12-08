@@ -16,7 +16,7 @@ import type {
   AiProposal, AthleteDietConfig, AthleteDossier, AthleteNutritionConfig, BodyMeasurement, BodyweightLog,
   CardioAssignment, CardioSession, CoachClientTask, CoachReport, Diet, DietCompletionLog, DossierFact, Exercise,
   KnowledgeNote, MealItem, Mesocycle, NutritionProgram, OnboardingData, OnboardingTemplate, PhotoAssignment,
-  PoliticaPropuesta, ProgressPhoto, Questionnaire, QuestionnaireAssignment, QuestionnaireResponse, Roadmap, StepLog,
+  PoliticaPropuesta, ProgressPhoto, Questionnaire, Recipe, QuestionnaireAssignment, QuestionnaireResponse, Roadmap, StepLog,
   TaskItem, UserProfile, WeeklyChallenge, WeightCheckIn, Workout, WorkoutAssignment, WorkoutLog, AutorPropuesta,
 } from '../../src/types.js';
 import type { FuenteDeDatos } from '../../src/ai/tools/datos.js';
@@ -159,6 +159,7 @@ export function fuenteAdmin(db: Firestore, coachUid: string): FuenteDeDatos {
       return s.exists ? ({ athleteId: email, ...(s.data() as object) } as NutritionProgram) : null;
     },
     getFoodItems: () => todos<MealItem>('foodItems'),
+    getRecetasDeAtleta: async ownerUid => (ownerUid ? todos<Recipe>('recipes', ['ownerId', '==', ownerUid]) : []),
     getAlimentosPersonales: async email => {
       if (!email) return [];
       const s = await uno('alimentosPersonales', email);

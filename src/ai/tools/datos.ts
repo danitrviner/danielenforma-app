@@ -19,6 +19,7 @@ import type * as DB from '../../dbService.js';
 import type * as Dossier from '../../db/dossier.js';
 import type * as Repartos from '../../db/repartos.js';
 import type * as Ajustes from '../../db/coachSettings.js';
+import type { Recipe } from '../../types.js';
 
 export interface FuenteDeDatos {
   appendDossierFacts: typeof Dossier.appendDossierFacts;
@@ -53,6 +54,8 @@ export interface FuenteDeDatos {
   getPhotoAssignmentsForAthlete: typeof DB.getPhotoAssignmentsForAthlete;
   getProgressPhotos: typeof DB.getProgressPhotos;
   getQuestionnairesByCoach: typeof DB.getQuestionnairesByCoach;
+  /** Las recetas que el atleta se ha creado él (`recipes.ownerId` = su UID). No el recetario común. */
+  getRecetasDeAtleta(ownerUid: string): Promise<Recipe[]>;
   getRepartosGuardados: typeof Repartos.getRepartosGuardados;
   getResponsesForAthlete: typeof DB.getResponsesForAthlete;
   getRoadmap: typeof DB.getRoadmap;
@@ -115,6 +118,7 @@ export const getOnboardingTemplate: FuenteDeDatos['getOnboardingTemplate'] = (..
 export const getPhotoAssignmentsForAthlete: FuenteDeDatos['getPhotoAssignmentsForAthlete'] = (...a) => (datos().getPhotoAssignmentsForAthlete as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['getPhotoAssignmentsForAthlete']>;
 export const getProgressPhotos: FuenteDeDatos['getProgressPhotos'] = (...a) => (datos().getProgressPhotos as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['getProgressPhotos']>;
 export const getQuestionnairesByCoach: FuenteDeDatos['getQuestionnairesByCoach'] = (...a) => (datos().getQuestionnairesByCoach as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['getQuestionnairesByCoach']>;
+export const getRecetasDeAtleta: FuenteDeDatos['getRecetasDeAtleta'] = uid => datos().getRecetasDeAtleta(uid);
 export const getRepartosGuardados: FuenteDeDatos['getRepartosGuardados'] = (...a) => (datos().getRepartosGuardados as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['getRepartosGuardados']>;
 export const getResponsesForAthlete: FuenteDeDatos['getResponsesForAthlete'] = (...a) => (datos().getResponsesForAthlete as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['getResponsesForAthlete']>;
 export const getRoadmap: FuenteDeDatos['getRoadmap'] = (...a) => (datos().getRoadmap as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['getRoadmap']>;

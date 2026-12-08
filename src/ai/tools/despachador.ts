@@ -12,6 +12,7 @@ import type { GruposDelAsistente } from './propuestas.js';
 import { getCdgSemana, proposeProgresionIem, getAlternativasEjercicio } from './cdg.js';
 import { getResultadoEsperado, getCierreBloque } from './lectores.js';
 import { cerrarEsperado } from './propuestas.js';
+import { buscarEnDiario, getRecetasAtleta } from './comida.js';
 import { addCoachTask, apuntarHecho, draftCheckinFeedback, proposeRespuestaRevision, proposeMensajeAtleta, generateReportDraft, leerExpediente, proposeDietUpdate, proposeDossierUpdate, proposeLevelLadder, proposeMesocycle, proposeMesocycleTemplate, proposeNutritionProgram, proposePeriodizationBlock, proposePublishBlock, proposeRoadmapItems, proposeSetupConfig, proposeSpecialDay, proposeWeekPlan, proposeWeeklyChallenge, proposeWorkoutDays, proposeWorkoutTemplate } from './propuestas.js';
 /* ── Consentimiento: UNA puerta, no una lista ────────────────────────────────
    Hasta el 28-10-2026 aquí había una lista blanca de diez tools «con datos de
@@ -381,6 +382,12 @@ export async function executeTool(
       case 'get_nutrition_analysis':
         if (!email) return { content: 'Falta athlete_email', isError: true };
         return { content: await getNutritionAnalysis(email), isError: false };
+      case 'get_recetas_atleta':
+        if (!email) return { content: 'Falta athlete_email', isError: true };
+        return { content: await getRecetasAtleta(email, typeof input.buscar === 'string' ? input.buscar : undefined), isError: false };
+      case 'buscar_en_diario':
+        if (!email) return { content: 'Falta athlete_email', isError: true };
+        return { content: await buscarEnDiario(email, typeof input.texto === 'string' ? input.texto : undefined, input.dias), isError: false };
       case 'get_progress_metrics':
         if (!email) return { content: 'Falta athlete_email', isError: true };
         return { content: await getProgressMetrics(email), isError: false };
