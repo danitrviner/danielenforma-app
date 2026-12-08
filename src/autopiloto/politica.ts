@@ -168,7 +168,11 @@ export function tipoDeDecision(p: Pick<AiProposal, 'kind' | 'payload' | 'baseEnt
     case 'workoutTemplate': return 'mesociclo';
     case 'workoutDays': return 'sesiones';
     case 'publishBlock': return 'publicar_bloque';
-    case 'setupConfig': return 'setup';
+    case 'setupConfig':
+    case 'receta':
+    case 'alimentoAtleta': return 'setup';
+    // Dinero y bajas: siempre lo decide Dani, nunca con aviso ni solo.
+    case 'crm': return 'renovacion';
     case 'roadmap':
     case 'levelLadder':
     case 'specialDay': return 'roadmap';

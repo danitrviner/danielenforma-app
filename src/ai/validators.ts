@@ -2,7 +2,11 @@
 // Si algo no cuadra, el ejecutor de la tool devuelve estos issues como
 // tool_result de error para que el modelo se autocorrija — nunca llega una
 // propuesta rota a la tarjeta de revisión de Dani.
-import { FoodCategory, DietItem, Macros, MealItem, MuscleGroup, MuscleGroupConfig, MUSCLE_LABELS } from '../types.js';
+import { FoodCategory, DietItem, Macros, MealItem, MuscleGroup, MuscleGroupConfig, MUSCLE_LABELS, Recipe } from '../types.js';
+import type { AlimentoCatalogo } from '../utils/catalogoAlimentos.js';
+import { itemsDeAlimentoPorGramos } from '../utils/gramosDeAlimento.js';
+import { itemsDeProducto } from '../utils/productoAIntercambios.js';
+import { recetaDesglosada } from '../utils/recetaDesglosada.js';
 import { CATS, BUDGET_CATS } from '../utils/exchangeHelpers.js';
 import { SYSTEM_FOODS } from '../nutricion_seed_en_forma.js';
 import { parseBaseGrams } from '../utils/conversionNutricional.js';
@@ -23,7 +27,7 @@ export interface ValidationIssue { field: string; message: string }
  * «no reconocido» y el modelo se quedaba dando vueltas buscando un sinónimo
  * del sistema para algo que ya existía.
  */
-type AlimentoDelBanco = Pick<MealItem, 'label' | 'category' | 'gramosPorIntercambio'>;
+type AlimentoDelBanco = Pick<MealItem, 'label' | 'category' | 'gramosPorIntercambio'> & Partial<Pick<MealItem, 'id' | 'mode' | 'personal' | 'porCien'>>;
 const SYSTEM_FOOD_BY_LABEL = new Map<string, AlimentoDelBanco>(SYSTEM_FOODS.map(f => [f.label, f]));
 
 /* Dietas en kcal y gramos (10-2026). El asistente pauta el OBJETIVO del día en
@@ -38,7 +42,12 @@ export interface ObjetivoPropuesto { proteina_g: number; hidratos_g: number; gra
 /** Un alimento de una comida propuesta. `category`/`quantity` son el formato
  *  viejo (intercambios): `quantity` se lee como raciones. */
 export interface ItemPropuesto {
-  foodLabel: string;
+  /** Uno de los cuatro: etiqueta del banco, alimento propio del atleta, receta
+   *  o un producto suelto con lo que pone su etiqueta. */
+  foodLabel?: string;
+  alimento_propio_id?: string;
+  receta_id?: string;
+  producto?: { nombre: string; por100g: { kcal?: number; p: number; hc: number; g: number } };
   gramos?: number;
   raciones?: number;
   category?: FoodCategory;
@@ -57,6 +66,17 @@ export interface DietaLeida {
   objetivo: Macros | null;
   /** Las comidas con sus alimentos ya como líneas de dieta. */
   meals: { name: string; items: DietItem[] }[];
+  /** Lo que suman las comidas, con los macros reales de lo colocado. */
+  puesto?: Macros;
+  /** Cosas que no impiden la propuesta pero hay que decir. */
+  avisos: string[];
+}
+
+/** Lo que hace falta para colocar alimentos propios y recetas (12-2026). */
+export interface ExtrasDeDieta {
+  /** Recetas que la propuesta nombra por id: del atleta, del coach o del recetario. */
+  recetas?: Recipe[];
+  catalogo?: AlimentoCatalogo[];
 }
 
 /** Por debajo o por encima de esto, el objetivo es casi seguro un error. */
@@ -114,16 +134,28 @@ export function leerDietaPropuesta(
   payload: DietUpdatePayload,
   /** Alimentos del banco del coach (o sus etiquetas), además de los del sistema. */
   bancoDelCoach?: Iterable<AlimentoDelBanco | string>,
+  extras: ExtrasDeDieta = {},
 ): DietaLeida {
   const issues: ValidationIssue[] = [];
+  const avisos: string[] = [];
+  let n = 0;
+  const semilla = Date.now().toString(36);
+  const nuevoLineaId = () => `ln_${semilla}_p${n++}`;
+  const propios = new Map<string, AlimentoDelBanco>();
+  const recetas = new Map((extras.recetas ?? []).map(r => [r.id, r]));
   const objetivo = leerObjetivo(payload, issues);
 
   const banco = new Map(SYSTEM_FOOD_BY_LABEL);
   const soloEtiquetas = new Set<string>();
   for (const f of bancoDelCoach ?? []) {
     if (typeof f === 'string') soloEtiquetas.add(f);
-    else if (f.label) banco.set(f.label, f);
+    else if (f.label) { banco.set(f.label, f); if (f.personal && f.id) propios.set(f.id, f); }
   }
+  /** Un alimento propio con etiqueta: sus kcal y gramos reales, no una estimación. */
+  const lineasDePropio = (food: AlimentoDelBanco, gramos: number): DietItem[] => itemsDeAlimentoPorGramos(
+    { id: food.id ?? '', mode: food.mode ?? 'OMNIVORO', category: food.category, label: food.label, porCien: food.porCien, gramosPorIntercambio: food.gramosPorIntercambio, personal: true },
+    gramos, nuevoLineaId(),
+  );
 
   if (payload.meals !== undefined && !Array.isArray(payload.meals)) {
     issues.push({ field: 'meals', message: 'meals debe ser una lista (o no venir)' });
@@ -133,42 +165,103 @@ export function leerDietaPropuesta(
     if (!meal.name?.trim()) issues.push({ field: 'meals[].name', message: 'Cada comida necesita un nombre' });
     const items: DietItem[] = [];
     for (const item of meal.items ?? []) {
-      const food = banco.get(item.foodLabel);
-      if (!food && !soloEtiquetas.has(item.foodLabel)) {
+      const formas = [item.foodLabel, item.alimento_propio_id, item.receta_id, item.producto].filter(v => v !== undefined && v !== '').length;
+      if (formas !== 1) {
+        issues.push({ field: 'item', message: `Cada alimento lleva UNA de estas: foodLabel, alimento_propio_id, receta_id o producto (recibido: ${JSON.stringify(item)})` });
+        continue;
+      }
+      if (item.receta_id) {
+        const receta = recetas.get(item.receta_id);
+        if (!receta) {
+          issues.push({ field: 'item.receta_id', message: `No encuentro la receta "${item.receta_id}": usa el id de get_recetas_atleta o get_recetario` });
+          continue;
+        }
+        const raciones = item.raciones ?? 1;
+        if (!numeroValido(raciones) || raciones <= 0 || raciones > 4) {
+          issues.push({ field: 'item.raciones', message: `Raciones inválidas en la receta "${receta.name}" (${JSON.stringify(item.raciones)}): entre 0,25 y 4` });
+          continue;
+        }
+        if (item.gramos !== undefined) {
+          issues.push({ field: 'item.gramos', message: `Una receta va por raciones, no por gramos ("${receta.name}")` });
+          continue;
+        }
+        const d = recetaDesglosada(receta, { catalogo: extras.catalogo, nuevoLineaId, factor: raciones });
+        if (d.items.length === 0) {
+          issues.push({ field: 'item.receta_id', message: `La receta "${receta.name}" no tiene cantidades ni macros con los que colocarla` });
+          continue;
+        }
+        if (!d.desglosada) avisos.push(`«${receta.name}» entra como plato entero, con macros aproximados: no tiene ingredientes pesados.`);
+        items.push(...d.items);
+        continue;
+      }
+      if (item.producto) {
+        const { nombre, por100g } = item.producto;
+        const numeros = [por100g?.p, por100g?.hc, por100g?.g];
+        if (!nombre?.trim() || !numeros.every(v => numeroValido(v) && v <= 100) || (por100g.p + por100g.hc + por100g.g) > 100.5) {
+          issues.push({ field: 'item.producto', message: `producto necesita nombre y por100g { p, hc, g } en gramos por 100 g, que no sumen más de 100 (recibido: ${JSON.stringify(item.producto)})` });
+          continue;
+        }
+        if (!numeroValido(item.gramos) || item.gramos <= 0) {
+          issues.push({ field: 'item.gramos', message: `Faltan los gramos de "${nombre}"` });
+          continue;
+        }
+        const kcal = numeroValido(por100g.kcal) && por100g.kcal > 0 ? por100g.kcal : por100g.p * 4 + por100g.hc * 4 + por100g.g * 9;
+        const r = itemsDeProducto({ nombre: nombre.trim(), gramos: item.gramos, lineaId: nuevoLineaId(), origen: { tipo: 'personal' }, porCien: { kcal, p: por100g.p, hc: por100g.hc, g: por100g.g } });
+        if (r.items.length === 0) {
+          issues.push({ field: 'item.producto', message: `"${nombre}" no aporta nada con esos datos` });
+          continue;
+        }
+        items.push(...r.items);
+        continue;
+      }
+      if (item.alimento_propio_id) {
+        const propio = propios.get(item.alimento_propio_id);
+        if (!propio) {
+          issues.push({ field: 'item.alimento_propio_id', message: `El atleta no tiene ningún alimento propio con id "${item.alimento_propio_id}": míralo en get_alimentos_atleta` });
+          continue;
+        }
+        if (propio.porCien && numeroValido(item.gramos) && item.gramos > 0) { items.push(...lineasDePropio(propio, item.gramos)); continue; }
+        // Sin etiqueta guardada (o por raciones): como cualquier alimento del banco.
+        item.foodLabel = propio.label;
+      }
+      const etiqueta = item.foodLabel ?? '';
+      const food = banco.get(etiqueta);
+      if (food?.personal && food.porCien && numeroValido(item.gramos) && item.gramos > 0) { items.push(...lineasDePropio(food, item.gramos)); continue; }
+      if (!food && !soloEtiquetas.has(etiqueta)) {
         issues.push({
           field: 'item.foodLabel',
-          message: `Alimento no reconocido: "${item.foodLabel}" — usa get_food_library para ver las etiquetas exactas válidas`,
+          message: `Alimento no reconocido: "${etiqueta}" — usa get_food_library para ver las etiquetas exactas válidas`,
         });
         continue;
       }
       const category = food?.category ?? item.category;
       if (!category || !CATS.includes(category)) {
-        issues.push({ field: 'item.category', message: `No sé de qué grupo es "${item.foodLabel}"` });
+        issues.push({ field: 'item.category', message: `No sé de qué grupo es "${etiqueta}"` });
         continue;
       }
-      const base = parseBaseGrams(item.foodLabel) ?? food?.gramosPorIntercambio ?? null;
+      const base = parseBaseGrams(etiqueta) ?? food?.gramosPorIntercambio ?? null;
       let raciones: number;
       if (item.gramos !== undefined) {
         if (!numeroValido(item.gramos) || item.gramos <= 0) {
-          issues.push({ field: 'item.gramos', message: `Gramos inválidos en "${item.foodLabel}" (${JSON.stringify(item.gramos)})` });
+          issues.push({ field: 'item.gramos', message: `Gramos inválidos en "${etiqueta}" (${JSON.stringify(item.gramos)})` });
           continue;
         }
         if (!base) {
-          issues.push({ field: 'item.gramos', message: `"${item.foodLabel}" va sin pesar: indica raciones en vez de gramos` });
+          issues.push({ field: 'item.gramos', message: `"${etiqueta}" va sin pesar: indica raciones en vez de gramos` });
           continue;
         }
         raciones = item.gramos / base;
       } else {
         const r = item.raciones ?? item.quantity;
         if (!numeroValido(r) || r <= 0) {
-          issues.push({ field: 'item.gramos', message: `Falta la cantidad de "${item.foodLabel}": gramos (o raciones si va sin pesar)` });
+          issues.push({ field: 'item.gramos', message: `Falta la cantidad de "${etiqueta}": gramos (o raciones si va sin pesar)` });
           continue;
         }
         raciones = r;
       }
       items.push({
         category,
-        foodLabel: item.foodLabel,
+        foodLabel: etiqueta,
         quantity: Math.round(raciones * 100) / 100,
         ...(base ? { baseGrams: base } : {}),
       });
@@ -178,8 +271,8 @@ export function leerDietaPropuesta(
 
   // Coherencia: lo que suman las comidas debe cuadrar con el objetivo.
   const lineas = meals.flatMap(m => m.items);
-  if (issues.length === 0 && objetivo && lineas.length > 0) {
-    const puesto = redondearMacros(macrosDeLineas(lineas));
+  const puesto = lineas.length > 0 ? redondearMacros(macrosDeLineas(lineas)) : undefined;
+  if (issues.length === 0 && objetivo && puesto) {
     const fuera = (['p', 'hc', 'g'] as const).filter(k =>
       Math.abs(puesto[k] - objetivo[k]) > Math.max(TOLERANCIA_COMIDAS[k], objetivo[k] * 0.1));
     if (fuera.length) {
@@ -190,7 +283,7 @@ export function leerDietaPropuesta(
     }
   }
 
-  return { issues, objetivo, meals };
+  return { issues, objetivo, meals, avisos, ...(puesto ? { puesto } : {}) };
 }
 
 export function validateDietPayload(

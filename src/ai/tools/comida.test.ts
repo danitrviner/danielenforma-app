@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Diet, DietCompletionLog, DietItem, Recipe } from '../../types';
 import { usarFuenteDeDatos, type FuenteDeDatos } from './datos';
-import { agruparApuntes, apuntesDelDia, buscarEnDiario, coincide, diasValidos, getRecetasAtleta, resumirReceta } from './comida';
+import { agruparApuntes, apuntesDelDia, buscarEnDiario, coincide, diasDelResumen, diasValidos, getRecetasAtleta, paginar, resumenDiario, resumirReceta } from './comida';
 import { executeTool } from './despachador';
 import { addDays, hoyIsoLocal } from '../../utils/trainingWeek';
 
@@ -96,11 +96,28 @@ describe('apuntesDelDia y agruparApuntes', () => {
     expect(plato.comido).toBe(true);
     expect(a.some(x => x.nombre.startsWith('Mermelada Frambuesa Maribel · en '))).toBe(true);
   });
+  it('cada entrada lleva sus gramos de proteína, hidratos y grasa, y el plato desglosa sus ingredientes', () => {
+    const [yogur] = apuntesDelDia(LOGS[0], [], () => undefined).filter(x => x.nombre.startsWith('Yogur'));
+    expect(yogur).toMatchObject({ kcal: 90, p: 12, hc: 5, g: 2, gramos: 125 });
+    expect(yogur.aprox).toBeUndefined();
+    const plato = apuntesDelDia(LOGS[1], [], () => undefined).find(x => x.nombre === 'Tostadas con frambuesa')!;
+    expect(plato.ingredientes).toHaveLength(2);
+    expect(plato.ingredientes![1]).toMatchObject({ nombre: 'Mermelada Frambuesa Maribel', gramos: 40, kcal: 96, hc: 23 });
+    // El pan no trae etiqueta: sale por raciones del banco, y se dice.
+    expect(plato.ingredientes![0].aprox).toBe(true);
+    expect(plato.hc).toBeCloseTo(plato.ingredientes![0].hc! + 23);
+  });
+  it('un producto sin macros declarados da null, no cero, y marca el plato como incompleto', () => {
+    const log = dia(hoy, [linea('Barrita rara', { gramos: 30, nutrientes: null }), linea('Salsa', { gramos: 10, nutrientes: null, receta: { id: 'r9', nombre: 'Plato' } }), linea('Arroz', { gramos: 100, nutrientes: { kcal: 130, p: 3, hc: 28, g: 0 }, receta: { id: 'r9', nombre: 'Plato' } })], [0, 1, 2]);
+    const a = apuntesDelDia(log, [], () => undefined);
+    expect(a[0]).toMatchObject({ nombre: 'Barrita rara', kcal: null, p: null, hc: null, g: null });
+    const plato = a.find(x => x.nombre === 'Plato')!;
+    expect(plato).toMatchObject({ kcal: 130, hc: 28, incompleto: true });
+  });
   it('lo que no se marcó no cuenta como vez', () => {
     const g = agruparApuntes(LOGS.flatMap(l => apuntesDelDia(l, [], () => undefined))).find(x => x.alimento === 'Pan')!;
     expect(g.veces).toBe(1);
     expect(g.sinMarcar).toBe(1);
-    expect(g.ultimas[0]).toContain('80 g');
   });
   it('una receta del recetario apuntada entera (una línea por categoría) es un solo plato', () => {
     const log = dia(hoy, [linea('Papilla de cereales', { originRecipeId: 'imp1', quantity: 3 }), linea('Papilla de cereales', { originRecipeId: 'imp1', category: 'PROT', quantity: 1 })], [0, 1]);
@@ -116,27 +133,53 @@ describe('apuntesDelDia y agruparApuntes', () => {
 });
 
 describe('buscar_en_diario', () => {
-  it('encuentra un alimento con fechas, gramos y kcal', async () => {
+  it('encuentra un alimento y devuelve cada vez con fecha, gramos, kcal y macros', async () => {
     usarFuenteDeDatos(fuente());
-    const r = JSON.parse(await buscarEnDiario('ana@x.com', 'frambuesa', undefined));
+    const r = JSON.parse(await buscarEnDiario('ana@x.com', { texto: 'frambuesa' }));
     expect(r.encontrado).toBe(true);
     expect(r.ventana.dias).toBe(90);
     const plato = r.alimentos.find((x: { alimento: string }) => x.alimento === 'Tostadas con frambuesa');
     expect(plato).toMatchObject({ veces: 1, ultima: addDays(hoy, -3) });
-    expect(plato.ultimas[0]).toContain('Desayuno');
+    const entrada = r.entradas.find((x: { alimento: string }) => x.alimento === 'Tostadas con frambuesa');
+    expect(entrada).toMatchObject({ fecha: addDays(hoy, -3), comida: 'Desayuno', gramos: 140 });
+    expect(entrada.ingredientes).toHaveLength(2);
+    for (const k of ['kcal', 'p', 'hc', 'g']) expect(typeof entrada[k]).toBe('number');
   });
   it('si no lo ha registrado nunca lo dice', async () => {
     usarFuenteDeDatos(fuente());
-    const r = JSON.parse(await buscarEnDiario('ana@x.com', 'hamburguesa', 30));
+    const r = JSON.parse(await buscarEnDiario('ana@x.com', { texto: 'hamburguesa', dias: 30 }));
     expect(r.encontrado).toBe(false);
     expect(r.alimentos).toEqual([]);
+    expect(r.entradas).toEqual([]);
   });
   it('sin texto devuelve lo que más registra, sin repetir los ingredientes de los platos', async () => {
     usarFuenteDeDatos(fuente());
-    const r = JSON.parse(await buscarEnDiario('ana@x.com', undefined, undefined));
+    const r = JSON.parse(await buscarEnDiario('ana@x.com'));
     expect(r.masRegistrados).toBe(true);
     expect(r.alimentos.every((x: { alimento: string }) => !x.alimento.includes(' · en '))).toBe(true);
     expect(r.ventana.diasConRegistro).toBe(2);
+  });
+  it('con fecha devuelve el día entero y su total cuadra con P·4 + HC·4 + G·9', async () => {
+    usarFuenteDeDatos(fuente());
+    const r = JSON.parse(await buscarEnDiario('ana@x.com', { fecha: addDays(hoy, -10) }));
+    expect(r.registrado).toBe(true);
+    expect(r.comidas[0].comida).toBe('Desayuno');
+    expect(r.comidas[0].entradas).toHaveLength(2);
+    const { kcal, p, hc, g } = r.total;
+    expect(Math.abs(p * 4 + hc * 4 + g * 9 - kcal)).toBeLessThanOrEqual(kcal * 0.05);
+    expect(JSON.parse(await buscarEnDiario('ana@x.com', { fecha: '2020-01-01' })).registrado).toBe(false);
+    expect(JSON.parse(await buscarEnDiario('ana@x.com', { fecha: 'ayer' })).error).toContain('YYYY-MM-DD');
+  });
+  it('no corta: pagina', async () => {
+    const muchos = Array.from({ length: 95 }, (_, i) => dia(addDays(hoy, -i), [linea('40g pan (de molde)')], [0]));
+    usarFuenteDeDatos(fuente(muchos));
+    const p1 = JSON.parse(await buscarEnDiario('ana@x.com', { texto: 'pan', dias: 365 }));
+    expect(p1).toMatchObject({ entradasTotales: 95, pagina: 1, paginas: 3 });
+    expect(p1.entradas).toHaveLength(40);
+    const p3 = JSON.parse(await buscarEnDiario('ana@x.com', { texto: 'pan', dias: 365, pagina: 3 }));
+    expect(p3.entradas).toHaveLength(15);
+    expect(p3.siguiente).toBeUndefined();
+    expect(paginar([1, 2, 3], 99, 2)).toEqual({ trozo: [3], pagina: 2, paginas: 2 });
   });
   it('acota la ventana', () => {
     expect(diasValidos(undefined)).toBe(90);
@@ -145,13 +188,46 @@ describe('buscar_en_diario', () => {
   });
 });
 
+describe('resumen_diario', () => {
+  const OBJ = { kcal: 2000, p: 150, hc: 200, g: 67 };
+  const logs = [
+    { ...dia(addDays(hoy, -2), [linea('A', { gramos: 100, nutrientes: { kcal: 1950, p: 140, hc: 200, g: 65 } })], [0]), objetivo: OBJ },
+    { ...dia(addDays(hoy, -1), [linea('B', { gramos: 100, nutrientes: { kcal: 1000, p: 80, hc: 100, g: 31 } }), linea('C', { gramos: 5, nutrientes: null })], [0, 1]), objetivo: OBJ },
+    { ...dia(hoy, [linea('D', { gramos: 100, nutrientes: { kcal: 500, p: 10, hc: 10, g: 10 } })], []), objetivo: OBJ },
+  ];
+  it('suma lo marcado de cada día y deja fuera los días sin nada comido', () => {
+    const d = diasDelResumen(logs, []);
+    expect(d.map(x => x.fecha)).toEqual([addDays(hoy, -2), addDays(hoy, -1)]);
+    expect(d[1]).toMatchObject({ comido: { kcal: 1000, p: 80 }, sinDatos: 1 });
+  });
+  it('da totales por día, media, días en objetivo y días sin registro', async () => {
+    usarFuenteDeDatos(fuente(logs));
+    const r = JSON.parse(await resumenDiario('ana@x.com', addDays(hoy, -3), hoy));
+    expect(r.diasConRegistro).toBe(2);
+    expect(r.diasSinRegistro).toEqual([addDays(hoy, -3), hoy]);
+    expect(r.media).toMatchObject({ kcal: 1475, p: 110 });
+    expect(r.mediaObjetivo).toMatchObject(OBJ);
+    expect(r.diasEnObjetivo).toContain('1 de 2');
+    expect(r.porDia[0]).toMatchObject({ fecha: addDays(hoy, -2), kcal: 1950, p: 140, hc: 200, g: 65, pct: 98 });
+    expect(r.sinDatos).toContain('1 entrada');
+  });
+  it('por defecto mira 14 días y rechaza rangos imposibles', async () => {
+    usarFuenteDeDatos(fuente(logs));
+    expect(JSON.parse(await resumenDiario('ana@x.com', undefined, undefined)).rango.dias).toBe(14);
+    expect(JSON.parse(await resumenDiario('ana@x.com', hoy, addDays(hoy, -1))).error).toContain('posterior');
+    expect(JSON.parse(await resumenDiario('ana@x.com', addDays(hoy, -200), hoy)).error).toContain('máximo');
+  });
+});
+
 describe('consentimiento', () => {
-  it('las dos tools pasan por la puerta del despachador: sin consentimiento no leen', async () => {
+  it('las tres tools pasan por la puerta del despachador: sin consentimiento no leen', async () => {
     let leidas = 0;
     usarFuenteDeDatos({ ...fuente(), getRecetasDeAtleta: async () => { leidas++; return []; }, getDietCompletionLogsForAthlete: async () => { leidas++; return []; } } as unknown as FuenteDeDatos);
     const a = await executeTool('get_recetas_atleta', { athlete_email: 'ana@x.com' }, 'chat');
     const b = await executeTool('buscar_en_diario', { athlete_email: 'ana@x.com', texto: 'pan' }, 'chat');
+    const c = await executeTool('resumen_diario', { athlete_email: 'ana@x.com' }, 'chat');
     expect(leidas).toBe(0);
+    expect(c.content).not.toContain('porDia');
     expect(a.isError).toBe(false);
     expect(a.content).not.toContain('recetas');
     expect(b.content).not.toContain('alimentos');

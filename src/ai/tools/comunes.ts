@@ -1,12 +1,13 @@
 // Ayudas compartidas por lectores y propuestas: recorte de resultados,
 // fechas, alias, perfil por email y el banco de alimentos del coach.
-import { getAlimentosPersonales, getBodyweightForAthlete, getFoodItems, getOnboarding, getUserProfileByEmail, isLocalBypassActive } from './datos.js';
+import { coachActual, getAlimentosPersonales, getBodyweightForAthlete, getCatalogoAlimentos, getFoodItems, getOnboarding, getRecetaPorId, getRecetario, getRecetasDeAtleta, getUserProfileByEmail, isLocalBypassActive } from './datos.js';
+import { faltanCantidades } from '../../utils/recetaDesglosada.js';
 import { estimateMaintenanceKcal } from '../../utils/energyCalc.js';
-import type { ContextoNutricional } from '../validators.js';
+import type { ContextoNutricional, DietUpdatePayload, ExtrasDeDieta } from '../validators.js';
 import { objetivoDeDieta } from '../../utils/macrosLegado.js';
 import { redondearMacros } from '../../utils/macros.js';
 import { isoLocal } from '../../utils/trainingWeek.js';
-import { UserProfile, WeightCheckIn, Diet, MealItem } from '../../types.js';
+import { UserProfile, WeightCheckIn, Diet, MealItem, Recipe } from '../../types.js';
 
 const MAX_RESULT_CHARS = 15000;
 
@@ -128,4 +129,30 @@ export async function contextoNutricional(athleteEmail: string): Promise<Context
     console.warn('contextoNutricional: sin datos del atleta, se valida sin g/kg', err);
     return { pesoKg: null, mantenimientoKcal: null };
   }
+}
+
+/**
+ * Las recetas que nombran por id unas dietas propuestas, enteras y listas para
+ * colocarlas: las del atleta, las de Dani y las del recetario común. Sin
+ * `receta_id` en ninguna comida no lee nada.
+ */
+export async function extrasDeDieta(athleteEmail: string, dietas: (DietUpdatePayload | null | undefined)[]): Promise<ExtrasDeDieta> {
+  const ids = new Set(dietas.flatMap(d => (Array.isArray(d?.meals) ? d!.meals : []).flatMap(m => (m.items ?? []).map(i => i.receta_id))).filter((x): x is string => !!x));
+  if (ids.size === 0) return {};
+  const perfil = await findProfile(athleteEmail);
+  const [suyas, delCoach, comunes] = await Promise.all([
+    perfil ? getRecetasDeAtleta(perfil.userId) : Promise.resolve([] as Recipe[]),
+    getRecetasDeAtleta(coachActual().uid),
+    getRecetario(),
+  ]);
+  const porId = new Map([...comunes, ...delCoach, ...suyas].map(r => [r.id, r]));
+  const recetas: Recipe[] = [];
+  for (const id of ids) {
+    let r = porId.get(id) ?? null;
+    // El índice no trae las cantidades de las recetas sin vincular: están en el documento.
+    if (!r || faltanCantidades(r)) r = (await getRecetaPorId(id).catch(() => null)) ?? r;
+    if (r) recetas.push(r);
+  }
+  const hayQueRepartir = recetas.some(r => !(r.vinculo?.ingredientes ?? []).some(i => i.porCien));
+  return { recetas, ...(hayQueRepartir ? { catalogo: await getCatalogoAlimentos().catch(() => []) } : {}) };
 }

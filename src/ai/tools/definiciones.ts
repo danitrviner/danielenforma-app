@@ -20,7 +20,7 @@ const ESQUEMA_OBJETIVO = {
 
 const ESQUEMA_COMIDAS = {
   type: 'array',
-  description: 'Solo si Dani lo pide: comidas con sus alimentos. Lo que sumen debe cuadrar con el objetivo (±10 %).',
+  description: 'Solo si Dani lo pide: comidas con sus alimentos. Lo que sumen —con los macros REALES de cada cosa— debe cuadrar con el objetivo (±10 %). Cada alimento es UNA de estas cuatro cosas: un alimento del banco (foodLabel), un alimento propio del atleta (alimento_propio_id), una receta (receta_id) o un producto suelto con los datos de su etiqueta (producto).',
   items: {
     type: 'object',
     properties: {
@@ -30,11 +30,25 @@ const ESQUEMA_COMIDAS = {
         items: {
           type: 'object',
           properties: {
-            foodLabel: { type: 'string', description: 'Etiqueta EXACTA de get_food_library' },
+            foodLabel: { type: 'string', description: 'Etiqueta EXACTA de get_food_library (o de un alimento propio del atleta)' },
+            alimento_propio_id: { type: 'string', description: 'Id de un alimento que el atleta se guardó (get_alimentos_atleta). Con gramos.' },
+            receta_id: { type: 'string', description: 'Id de una receta del atleta (get_recetas_atleta) o del recetario (get_recetario). Con raciones (por defecto 1).' },
+            producto: {
+              type: 'object',
+              description: 'Un producto que no está en ningún sitio, con lo que pone su etiqueta (por ejemplo, de una foto que pasa Dani). Con gramos.',
+              properties: {
+                nombre: { type: 'string' },
+                por100g: {
+                  type: 'object',
+                  properties: { kcal: { type: 'number' }, p: { type: 'number', description: 'Proteína, g por 100 g' }, hc: { type: 'number', description: 'Hidratos, g por 100 g' }, g: { type: 'number', description: 'Grasa, g por 100 g' } },
+                  required: ['p', 'hc', 'g'],
+                },
+              },
+              required: ['nombre', 'por100g'],
+            },
             gramos: { type: 'number', description: 'Gramos del alimento' },
-            raciones: { type: 'number', description: 'Solo para alimentos sin pesar (medidas caseras), en vez de gramos' },
+            raciones: { type: 'number', description: 'Raciones de una receta (0,25 a 4), o de un alimento sin pesar (medidas caseras)' },
           },
-          required: ['foodLabel'],
         },
       },
     },
@@ -214,7 +228,7 @@ export const TOOL_DEFINITIONS = [
   {
     name: 'propose_diet_update',
     description:
-      'Crea una PROPUESTA de dieta (nueva o ajuste de una existente) con su objetivo del día en gramos de proteína, hidratos y grasa. Se valida automáticamente (gramos, kcal, alimentos reconocidos, comidas vs objetivo); si hay errores los recibes de vuelta para corregir antes de reintentar. NUNCA se guarda como dieta real: Dani la aprueba o rechaza desde el panel.',
+      'Crea una PROPUESTA de dieta (nueva o ajuste de una existente) con su objetivo del día en gramos de proteína, hidratos y grasa. En las comidas caben alimentos del banco (foodLabel), alimentos propios del atleta (alimento_propio_id, de get_alimentos_atleta), recetas suyas o del recetario (receta_id) y productos sueltos con sus valores por 100 g (producto, p. ej. de una etiqueta o una captura); la respuesta dice cuánto suman las comidas con sus macros reales frente al objetivo. Se valida automáticamente (gramos, kcal, alimentos reconocidos, comidas vs objetivo); si hay errores los recibes de vuelta para corregir antes de reintentar. NUNCA se guarda como dieta real: Dani la aprueba o rechaza desde el panel.',
     input_schema: {
       type: 'object',
       properties: {
@@ -1082,15 +1096,189 @@ export const TOOL_DEFINITIONS = [
   {
     name: 'buscar_en_diario',
     description:
-      'Busca en el DIARIO de comidas del atleta: «¿ha registrado alguna vez X?». Devuelve cada alimento o plato que coincide con cuántas veces lo comió, la primera y la última fecha, y las últimas veces con comida, gramos y kcal. Sin «texto» devuelve lo que más registra. Ventana por defecto: 90 días (máximo 365).',
+      'El DIARIO de comidas del atleta, entrada a entrada, con gramos, kcal y gramos de proteína (p), hidratos (hc) y grasa (g) de CADA entrada. Tres usos: con «texto» busca un alimento, marca o plato («¿ha registrado alguna vez X?») y devuelve todas las veces, paginadas; con «fecha» devuelve un día entero, comida a comida, con su total y su objetivo; sin nada devuelve lo que más registra. Un plato de receta trae sus «ingredientes» con los macros de cada uno. null en un macro = el producto no lo declara (no es 0). Nada se corta: si hay más, pide la «pagina» siguiente. Ventana por defecto: 90 días (máximo 365). Totales y medias por día: resumen_diario.',
     input_schema: {
       type: 'object',
       properties: {
         athlete_email: { type: 'string' },
         texto: { type: 'string', description: 'Qué buscar: alimento, marca o nombre de un plato. Sin tildes ni mayúsculas exactas.' },
+        fecha: { type: 'string', description: 'YYYY-MM-DD: devuelve ese día entero (ignora texto y dias)' },
         dias: { type: 'number', description: 'Cuántos días hacia atrás mirar (por defecto 90, máximo 365)' },
+        pagina: { type: 'number', description: 'Página de resultados, desde 1 (40 entradas por página)' },
       },
       required: ['athlete_email'],
+    },
+  },
+  {
+    name: 'resumen_diario',
+    description:
+      'Totales POR DÍA del diario del atleta entre dos fechas: kcal y gramos de proteína, hidratos y grasa comidos cada día frente al objetivo de ese día, la media de los días con registro, cuántos días cayeron en objetivo y qué días no tienen registro. Es lo mismo que Dani ve en Revisión › Adherencia y hábitos. Por defecto, los últimos 14 días; máximo 92 por llamada.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        athlete_email: { type: 'string' },
+        desde: { type: 'string', description: 'YYYY-MM-DD (por defecto, 14 días antes de «hasta»)' },
+        hasta: { type: 'string', description: 'YYYY-MM-DD (por defecto, hoy)' },
+      },
+      required: ['athlete_email'],
+    },
+  },
+  {
+    name: 'get_recetario',
+    description:
+      'El RECETARIO común (el que ven todos los atletas, sin las recetas retiradas) más las recetas que Dani ha creado. Cada receta con su id, grupo, kcal y gramos de proteína (p), hidratos (hc) y grasa (g) de una ración, ingredientes y etiquetas (favorita de Dani, editada). Filtra por «texto» (nombre o ingrediente), «grupo», «comida» o «solo_favoritas»; con «id» sale la ficha entera con los pasos. 20 por página: si hay más, pide la «pagina» siguiente. No son las recetas que un atleta se ha creado él (get_recetas_atleta).',
+    input_schema: {
+      type: 'object',
+      properties: {
+        texto: { type: 'string', description: 'Palabras del nombre o de un ingrediente' },
+        grupo: { type: 'string', description: 'Grupo del recetario (si no existe, la respuesta lista los que hay)' },
+        comida: { type: 'number', description: '1 desayuno, 2 media mañana, 3 comida, 4 merienda, 5 cena' },
+        solo_favoritas: { type: 'boolean', description: 'Solo las favoritas de Dani (las que el generador de menús pone delante)' },
+        id: { type: 'string', description: 'Id de una receta: devuelve su ficha entera' },
+        pagina: { type: 'number', description: 'Página, desde 1' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'propose_receta_update',
+    description:
+      'Crea una PROPUESTA sobre una receta: nueva de Dani (sin «id»), o cambio de una existente (con «id» de get_recetario): nombre, ingredientes con sus gramos y si es favorita de Dani. Los macros NO se pasan: se calculan de los ingredientes contra el catálogo por 100 g; si un ingrediente no se reconoce lo recibes de vuelta para corregirlo. En una receta del recetario común el cambio se guarda como corrección de Dani por encima de la original (la ven todos los atletas al aprobarla) y no se pueden cambiar «comidas» ni «pasos». «favorita» la adelanta en el generador de menús. Nada cambia hasta que Dani la apruebe.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Id de la receta a cambiar (omítelo para crear una nueva)' },
+        nombre: { type: 'string' },
+        ingredientes: {
+          type: 'array',
+          description: 'TODOS los ingredientes de la receta (sustituyen a los que hubiera), para UNA ración',
+          items: {
+            type: 'object',
+            properties: {
+              alimento: { type: 'string', description: 'Nombre del alimento tal como está en el catálogo (p. ej. «pechuga de pollo»)' },
+              gramos: { type: 'number' },
+            },
+            required: ['alimento', 'gramos'],
+          },
+        },
+        comidas: { type: 'array', items: { type: 'number' }, description: 'Solo recetas de Dani: 1 desayuno, 2 media mañana, 3 comida, 4 merienda, 5 cena' },
+        pasos: { type: 'array', items: { type: 'string' }, description: 'Solo recetas de Dani: la elaboración, paso a paso' },
+        favorita: { type: 'boolean', description: 'true la marca como favorita de Dani; false la desmarca' },
+        rationale: { type: 'string', description: 'Por qué, en una frase' },
+      },
+      required: ['rationale'],
+    },
+  },
+  {
+    name: 'get_alimentos_atleta',
+    description:
+      'Los ALIMENTOS PROPIOS del atleta: productos que él ha creado o escaneado en la app («Mis alimentos»), con su id y sus kcal y gramos de proteína (p), hidratos (hc) y grasa (g) por 100 g. Úsalos en propose_diet_update con «alimento_propio_id». Con «texto» filtra por nombre.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        athlete_email: { type: 'string' },
+        texto: { type: 'string', description: 'Opcional: palabras del nombre' },
+      },
+      required: ['athlete_email'],
+    },
+  },
+  {
+    name: 'propose_alimento_atleta',
+    description:
+      'Crea una PROPUESTA para añadir un alimento a «Mis alimentos» del atleta (un producto con sus valores por 100 g, por ejemplo leídos de una etiqueta o de una captura que pase Dani). Al aprobarla el atleta lo encuentra en su buscador. Si ya tiene uno con ese nombre te lo dice y no lo duplica. Para ponerlo además en su dieta, usa propose_diet_update con «producto» (no hace falta crearlo antes).',
+    input_schema: {
+      type: 'object',
+      properties: {
+        athlete_email: { type: 'string' },
+        nombre: { type: 'string', description: 'Nombre del producto, con marca si la tiene' },
+        por100g: {
+          type: 'object',
+          description: 'Valores por 100 g (o 100 ml)',
+          properties: {
+            kcal: { type: 'number', description: 'Opcional: si falta se calcula de los gramos' },
+            p: { type: 'number', description: 'Proteína, g' },
+            hc: { type: 'number', description: 'Hidratos, g' },
+            g: { type: 'number', description: 'Grasa, g' },
+          },
+          required: ['p', 'hc', 'g'],
+        },
+        unidad: { type: 'string', description: "'g' (por defecto) o 'ml'" },
+        rationale: { type: 'string' },
+      },
+      required: ['athlete_email', 'nombre', 'por100g', 'rationale'],
+    },
+  },
+  {
+    name: 'get_cobros',
+    description:
+      'El dinero del CRM de Dani, en euros. Sin parámetros: quién debe (pendiente e impagado, días de retraso, próximo cobro) y qué servicios vencen en los próximos 30 días. Con «athlete_email» (cliente con cuenta) o «contacto» (nombre de un contacto sin cuenta): sus servicios y todos sus pagos, cada uno con su id. El CRM es un registro que Dani lleva a mano: no hay pasarela de pago.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        athlete_email: { type: 'string', description: 'Email del cliente si tiene cuenta en la app' },
+        contacto: { type: 'string', description: 'Nombre del contacto del CRM, SOLO si no tiene cuenta en la app' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'propose_registrar_cobro',
+    description:
+      'Crea una PROPUESTA para anotar un cobro en el CRM. Con «pago_id» (de get_cobros) marca esa cuota como pagada; sin él apunta un pago suelto nuevo ya cobrado, con «importe» y «concepto». No cobra nada ni avisa al cliente: solo lo anota, y solo cuando Dani la apruebe.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        athlete_email: { type: 'string', description: 'Email del cliente si tiene cuenta en la app' },
+        contacto: { type: 'string', description: 'Nombre del contacto del CRM, SOLO si no tiene cuenta en la app' },
+        pago_id: { type: 'string', description: 'Id del pago pendiente que se cobra (get_cobros)' },
+        importe: { type: 'number', description: 'Euros. Solo para un pago suelto, sin pago_id' },
+        concepto: { type: 'string', description: 'Solo para un pago suelto, sin pago_id' },
+        es_otro_cobro: { type: 'boolean', description: 'true solo si el pago suelto coincide en importe con una cuota pendiente y aun así es un cobro aparte' },
+        fecha_cobro: { type: 'string', description: 'YYYY-MM-DD (por defecto hoy; nunca futura)' },
+        metodo: { type: 'string', enum: ['transferencia', 'tarjeta', 'bizum', 'efectivo', 'stripe', 'otro'] },
+        rationale: { type: 'string' },
+      },
+      required: ['rationale'],
+    },
+  },
+  {
+    name: 'propose_renovacion',
+    description:
+      'Crea una PROPUESTA de servicio nuevo en el CRM con sus cuotas: una renovación (marca el servicio anterior como renovado), un alta de servicio o una ampliación. «importe» es el total en euros; «cuotas» lo reparte en pagos mensuales. No alarga el plan de entrenamiento de la app ni cobra nada: anota el servicio y los pagos pendientes cuando Dani la apruebe.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        athlete_email: { type: 'string', description: 'Email del cliente si tiene cuenta en la app' },
+        contacto: { type: 'string', description: 'Nombre del contacto del CRM, SOLO si no tiene cuenta en la app' },
+        tipo: { type: 'string', enum: ['renovacion', 'alta', 'upsell'], description: 'Por defecto renovacion' },
+        nombre: { type: 'string', description: 'Nombre del servicio (por defecto, el del servicio que renueva)' },
+        importe: { type: 'number', description: 'Total del servicio en euros' },
+        meses: { type: 'number', description: 'Duración en meses (3 trimestral, 6 semestral, 12 anual)' },
+        cuotas: { type: 'number', description: 'En cuántos pagos mensuales se reparte (por defecto 1)' },
+        fecha_inicio: { type: 'string', description: 'YYYY-MM-DD (por defecto, el día siguiente al fin del servicio que renueva, o hoy)' },
+        primer_cobro: { type: 'string', description: 'YYYY-MM-DD de la primera cuota (por defecto, fecha_inicio)' },
+        ya_cobrado: { type: 'boolean', description: 'true si las cuotas con fecha de hoy o anterior ya están cobradas' },
+        renueva_servicio_id: { type: 'string', description: 'Id del servicio que renueva (por defecto, el que tiene en curso)' },
+        rationale: { type: 'string' },
+      },
+      required: ['importe', 'meses', 'rationale'],
+    },
+  },
+  {
+    name: 'propose_baja',
+    description:
+      'Crea una PROPUESTA para anotar la BAJA de un cliente en el CRM (estado, fecha y motivo). Solo la anota: no le quita el acceso a la app, no lo archiva, no toca sus pagos ni le avisa. Nada cambia hasta que Dani la apruebe.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        athlete_email: { type: 'string', description: 'Email del cliente si tiene cuenta en la app' },
+        contacto: { type: 'string', description: 'Nombre del contacto del CRM, SOLO si no tiene cuenta en la app' },
+        motivo: { type: 'string', enum: ['precio', 'resultados', 'tiempo_disponibilidad', 'insatisfaccion', 'lesion_salud', 'otro'] },
+        detalle: { type: 'string', description: 'Obligatorio si el motivo es "otro"' },
+        fecha: { type: 'string', description: 'YYYY-MM-DD (por defecto hoy; nunca futura)' },
+        rationale: { type: 'string' },
+      },
+      required: ['motivo', 'rationale'],
     },
   },
 ];
@@ -1142,6 +1330,15 @@ export function toolStatusLabel(name: string, input: Record<string, unknown>): s
     case 'get_proposal_feedback': return `Leyendo tus comentarios${who}…`;
     case 'get_recetas_atleta': return `Leyendo sus recetas${who}…`;
     case 'buscar_en_diario': return `Buscando en su diario de comidas${who}…`;
+    case 'resumen_diario': return `Sumando su diario día a día${who}…`;
+    case 'get_recetario': return 'Consultando el recetario…';
+    case 'propose_receta_update': return 'Preparando propuesta de receta…';
+    case 'get_alimentos_atleta': return `Leyendo sus alimentos propios${who}…`;
+    case 'propose_alimento_atleta': return `Preparando alimento propio${who}…`;
+    case 'get_cobros': return `Consultando los cobros${who}…`;
+    case 'propose_registrar_cobro': return `Preparando el cobro${who}…`;
+    case 'propose_renovacion': return `Preparando la renovación${who}…`;
+    case 'propose_baja': return `Preparando la baja${who}…`;
     default: return `Ejecutando ${name}…`;
   }
 }

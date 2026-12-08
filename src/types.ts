@@ -3395,7 +3395,34 @@ export type AiProposalKind = 'diet' | 'mesocycle' | 'checkinFeedback' | 'periodi
   | 'respuestaRevision'
   // Un mensaje del coach al atleta fuera de la revisión (qué cambia esta
   // semana, perdidas, vuelta de un viaje). Se lee en su Inicio.
-  | 'mensajeAtleta';
+  | 'mensajeAtleta'
+  // Puente ampliado (12-2026): una receta del recetario (nueva o editada), un
+  // alimento propio para un atleta, y un movimiento del CRM (cobro, renovación,
+  // baja). Los tres se aprueban siempre a mano.
+  | 'receta' | 'alimentoAtleta' | 'crm';
+
+/** Crear o editar una receta del recetario del coach. */
+export interface RecetaProposalPayload {
+  /** `nueva`: documento nuevo del coach. `coach`: se reescribe el suyo.
+   *  `recetario`: una de las importadas; la edición se superpone al índice. */
+  origen: 'nueva' | 'coach' | 'recetario';
+  recetaId?: string;
+  campos: Pick<Recipe, 'name'> & Partial<Pick<Recipe, 'vinculo' | 'ingredientsText' | 'macros' | 'kcal' | 'weight' | 'intakeTypes' | 'stepsText'>>;
+  /** Marcarla (o desmarcarla) como favorita del coach: el generador la adelanta. */
+  favorita?: boolean;
+}
+
+/** Un alimento nuevo en el banco propio de un atleta. */
+export interface AlimentoAtletaProposalPayload {
+  alimento: Omit<MealItem, 'id'>;
+}
+
+/** Un movimiento del CRM. Importes en céntimos; fechas YYYY-MM-DD. */
+export type CrmProposalPayload =
+  | { accion: 'cobro'; clientId: string; clientNombre: string; pagoId: string; cambios: Record<string, unknown> }
+  | { accion: 'pagoSuelto'; clientId: string; clientNombre: string; pago: Record<string, unknown> }
+  | { accion: 'renovacion'; clientId: string; clientNombre: string; servicio: Record<string, unknown>; pagos: Record<string, unknown>[]; renuevaA?: string }
+  | { accion: 'baja'; clientId: string; clientNombre: string; /** id del perfil (tiene cuenta) o del contacto del CRM. */ donde: 'perfil' | 'contacto'; cambios: Record<string, unknown> };
 
 /** Programación semana a semana de un mesociclo y/o de la periodización
  *  nutricional, propuesta por el asistente. Los ejercicios ya vienen resueltos
@@ -3554,6 +3581,9 @@ export interface MensajeAtletaProposalPayload {
 }
 
 export type AiProposalPayload =
+  | RecetaProposalPayload
+  | AlimentoAtletaProposalPayload
+  | CrmProposalPayload
   | MensajeAtletaProposalPayload
   | RespuestaRevisionProposalPayload
   | LatidoProposalPayload

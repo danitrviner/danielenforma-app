@@ -285,3 +285,51 @@ describe('aplicarPropuesta · respuesta a la revisión', () => {
     expect(r.resultEntityId).toBe('r1');
   });
 });
+
+describe('recetario, alimentos propios y CRM (12-2026)', () => {
+  it('editar una receta importada guarda la corrección de Dani y la foto deja la clave a null', async () => {
+    const r = ok(await aplicarPropuesta(
+      propuesta('receta', { origen: 'recetario', recetaId: 'r1', campos: { name: 'Bol', kcal: 400 } }, { athleteId: 'coach@x.com' }),
+      lector({ receta: async () => null, limpiezaRecetario: async () => ({ ediciones: { otra: { name: 'Otra', editadaEn: 'x' } } }), favoritasDelCoach: async () => [] }), OPC));
+    expect(r.operaciones.map(o => o.tipo)).toEqual(['editarRecetario']);
+    expect(r.snapshotAntes[0]).toMatchObject({ coleccion: 'recipeAccess', id: 'limpieza', parcial: true });
+    expect((r.snapshotAntes[0].datos as { ediciones: Record<string, unknown> }).ediciones).toEqual({ otra: { name: 'Otra', editadaEn: 'x' }, r1: null });
+  });
+
+  it('un alimento propio que el atleta ya tiene con ese nombre no se duplica', async () => {
+    const alimento = { id: 'pers_1', label: '100g Skyr', category: 'PROT' };
+    const r = await aplicarPropuesta(propuesta('alimentoAtleta', { alimento }),
+      lector({ alimentosPersonales: async () => [{ id: 'pers_0', label: '100g skyr', category: 'PROT' }] }), OPC);
+    expect(r.ok).toBe(false);
+  });
+
+  it('una renovación marca el servicio viejo, crea el nuevo y cuelga de él las cuotas', async () => {
+    const servicio = { clientId: 'u_ana', clientNombre: 'Ana', nombre: 'Trimestral', importeCents: 30000, fechaInicio: '2026-11-01', fechaFin: '2027-02-01' };
+    const pagos = [{ clientId: 'u_ana', clientNombre: 'Ana', concepto: 'Trimestral', importeCents: 30000, estado: 'pendiente', fechaEmision: '2026-11-01' }];
+    const r = ok(await aplicarPropuesta(
+      propuesta('crm', { accion: 'renovacion', clientId: 'u_ana', clientNombre: 'Ana', servicio, pagos, renuevaA: 's0' }),
+      lector({ documentoCrm: async () => ({ id: 's0', nombre: 'Trimestral' }) }), OPC));
+    expect(r.operaciones.map(o => o.tipo)).toEqual(['actualizarServicioCrm', 'crearServicioCrm', 'crearPagoCrm']);
+    expect((r.operaciones[2] as unknown as { pago: { servicioId: string } }).pago.servicioId).toBe('$ref:servicio');
+    expect(r.snapshotAntes[0]).toMatchObject({ coleccion: 'crmServicios', id: 's0' });
+  });
+
+  it('no cobra dos veces el mismo pago ni renueva dos veces el mismo servicio', async () => {
+    const cobro = await aplicarPropuesta(
+      propuesta('crm', { accion: 'cobro', clientId: 'u_ana', clientNombre: 'Ana', pagoId: 'p9', cambios: { estado: 'pagado', fechaCobro: '2026-10-29' } }),
+      lector({ documentoCrm: async () => ({ id: 'p9', estado: 'pagado' }) }), OPC);
+    expect(cobro.ok).toBe(false);
+    const renovacion = await aplicarPropuesta(
+      propuesta('crm', { accion: 'renovacion', clientId: 'u_ana', clientNombre: 'Ana', servicio: {}, pagos: [], renuevaA: 's0' }),
+      lector({ documentoCrm: async () => ({ id: 's0', resultadoRenovacion: 'renovado' }) }), OPC);
+    expect(renovacion.ok).toBe(false);
+  });
+
+  it('la baja de un cliente con cuenta solo toca su estado, y la foto guarda el de antes', async () => {
+    const r = ok(await aplicarPropuesta(
+      propuesta('crm', { accion: 'baja', clientId: 'u_ana', clientNombre: 'Ana', donde: 'perfil', cambios: { estadoCrm: 'baja', fechaBaja: '2026-10-29', motivoBaja: 'precio' } }),
+      lector({ documentoCrm: async () => null }), OPC));
+    expect(r.operaciones).toEqual([{ tipo: 'actualizarPerfil', userId: 'u_ana', cambios: { estadoCrm: 'baja', fechaBaja: '2026-10-29', motivoBaja: 'precio' } }]);
+    expect(r.snapshotAntes[0]).toMatchObject({ coleccion: 'user_profiles', id: 'u_ana', parcial: true, datos: { estadoCrm: null } });
+  });
+});

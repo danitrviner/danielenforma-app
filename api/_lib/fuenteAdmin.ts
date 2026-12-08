@@ -20,6 +20,10 @@ import type {
   TaskItem, UserProfile, WeeklyChallenge, WeightCheckIn, Workout, WorkoutAssignment, WorkoutLog, AutorPropuesta,
 } from '../../src/types.js';
 import type { FuenteDeDatos } from '../../src/ai/tools/datos.js';
+import type { AlimentoCatalogo } from '../../src/utils/catalogoAlimentos.js';
+import type { CrmContacto, CrmPago, CrmServicio } from '../../src/features/crm/types.js';
+import { conComidasDelCoach, conEdicionesDelCoach, sinRetiradas, type LimpiezaRecetario } from '../../src/utils/recetarioVigente.js';
+import { conComidasPorTipo } from '../../src/utils/comidasPorTipo.js';
 import { normalizeMuscleGroups } from '../../src/utils/normalizeMuscleGroups.js';
 import { fijarAlViernes } from '../../src/utils/questionnaireSchedule.js';
 import { normalizarFicha, MAX_HECHOS_FICHA } from '../../src/utils/fichaViva.js';
@@ -49,6 +53,32 @@ function aFecha(v: unknown): Date {
   const t = v as { toDate?: () => Date } | string | number | undefined;
   const d = t && typeof t === 'object' && typeof t.toDate === 'function' ? t.toDate() : new Date(t as string);
   return Number.isNaN(d.getTime()) ? new Date() : d;
+}
+
+/* El índice del recetario va DENTRO de la app (`public/recetas-indice.json`),
+   no en Firestore. El puente lo lee del disco; una función de Vercel no tiene
+   `public/` a mano y lo pide a su propio despliegue. Se importa todo en
+   diferido: si algo de esto fallara, que falle esta lectura y no el arranque
+   del asistente entero. */
+let indiceCrudo: Promise<Recipe[]> | null = null;
+function leerIndiceDelRecetario(): Promise<Recipe[]> {
+  indiceCrudo ??= (async () => {
+    const { hidratarEntradaIndice } = await import('../../src/db/recetasHidratacion.js');
+    let texto: string;
+    try {
+      const { readFile } = await import('node:fs/promises');
+      texto = await readFile(new URL('../../public/recetas-indice.json', import.meta.url), 'utf8');
+    } catch {
+      const base = process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '';
+      if (!base) throw new Error('No encuentro public/recetas-indice.json');
+      const res = await fetch(`${base}/recetas-indice.json`);
+      if (!res.ok) throw new Error(`recetas-indice.json: HTTP ${res.status}`);
+      texto = await res.text();
+    }
+    const datos = JSON.parse(texto) as { recetas?: Recipe[]; alimentos?: Record<string, [number, number, number, number]> };
+    return (datos.recetas ?? []).map(r => hidratarEntradaIndice(r, datos.alimentos));
+  })().catch(err => { indiceCrudo = null; throw err; });
+  return indiceCrudo;
 }
 
 /** Lo que el episodio en curso quiere que lleve cada propuesta que se cree. */
@@ -160,6 +190,30 @@ export function fuenteAdmin(db: Firestore, coachUid: string): FuenteDeDatos {
     },
     getFoodItems: () => todos<MealItem>('foodItems'),
     getRecetasDeAtleta: async ownerUid => (ownerUid ? todos<Recipe>('recipes', ['ownerId', '==', ownerUid]) : []),
+    getRecetaPorId: async id => {
+      const s = await uno('recipes', id);
+      return s.exists ? ({ id: s.id, ...(s.data() as object) } as Recipe) : null;
+    },
+    getLimpiezaRecetario: async () => {
+      const s = await uno('recipeAccess', 'limpieza');
+      return s.exists ? (s.data() as LimpiezaRecetario) : {};
+    },
+    getRecetario: async () => {
+      const [indice, s] = await Promise.all([leerIndiceDelRecetario(), uno('recipeAccess', 'limpieza')]);
+      const limpieza = s.exists ? (s.data() as LimpiezaRecetario) : {};
+      return conEdicionesDelCoach(conComidasDelCoach(conComidasPorTipo(sinRetiradas(indice, limpieza), limpieza.porTipo), limpieza), limpieza);
+    },
+    getFavoritasDelCoach: async () => {
+      const s = await uno('recipeAccess', 'global');
+      return s.exists ? ((s.data() as { favoritas?: string[] }).favoritas ?? []) : [];
+    },
+    getCatalogoAlimentos: async () => (await col('catalogoAlimentos').get()).docs
+      .filter(d => d.id.startsWith('trozo_'))
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .flatMap(d => (d.data() as { alimentos?: AlimentoCatalogo[] }).alimentos ?? []),
+    getCrmContactos: () => todos<CrmContacto>('crmContactos'),
+    getCrmServicios: () => todos<CrmServicio>('crmServicios'),
+    getCrmPagos: () => todos<CrmPago>('crmPagos'),
     getAlimentosPersonales: async email => {
       if (!email) return [];
       const s = await uno('alimentosPersonales', email);
