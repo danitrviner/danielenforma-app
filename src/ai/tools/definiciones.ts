@@ -1260,6 +1260,19 @@ export const TOOL_DEFINITIONS = [
     },
   },
   {
+    name: 'get_calendario_revisiones',
+    description:
+      'El calendario de revisiones de Dani: qué día de la semana revisa a cada cliente (el que tiene elegido en su ficha; lunes si no se ha elegido) y la fecha de su próxima revisión, con cuándo se le abre, cuándo caduca, si está en pausa y si ya la ha enviado. Sin parámetros: todos los clientes activos o pausados y cuántos hay por día. Con «dia» (lunes…domingo, hoy, mañana o una fecha YYYY-MM-DD): solo los que se revisan ese día. Con «cliente» (nombre o email): la próxima revisión de ese cliente. Úsala para «¿quién tiene revisión el martes?» o «¿cuándo le toca a X?». Solo lectura.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        dia: { type: 'string', description: 'lunes…domingo, «hoy», «mañana» o una fecha YYYY-MM-DD' },
+        cliente: { type: 'string', description: 'Nombre o email (o un trozo) para quedarse con un cliente' },
+      },
+      required: [],
+    },
+  },
+  {
     name: 'get_cobros',
     description:
       'El dinero del CRM de Dani, en euros. Sin parámetros: quién debe (pendiente e impagado, días de retraso, próximo cobro) y qué servicios vencen en los próximos 30 días. Con «athlete_email» (cliente con cuenta) o «contacto» (nombre de un contacto sin cuenta): sus servicios y todos sus pagos, cada uno con su id. El CRM es un registro que Dani lleva a mano: no hay pasarela de pago.',
@@ -1388,6 +1401,7 @@ export function toolStatusLabel(name: string, input: Record<string, unknown>): s
     case 'propose_menu_opciones': return `Preparando las opciones de su menú${who}…`;
     case 'get_alimentos_atleta': return `Leyendo sus alimentos propios${who}…`;
     case 'propose_alimento_atleta': return `Preparando alimento propio${who}…`;
+    case 'get_calendario_revisiones': return 'Consultando el calendario de revisiones…';
     case 'get_cobros': return `Consultando los cobros${who}…`;
     case 'propose_registrar_cobro': return `Preparando el cobro${who}…`;
     case 'propose_renovacion': return `Preparando la renovación${who}…`;
