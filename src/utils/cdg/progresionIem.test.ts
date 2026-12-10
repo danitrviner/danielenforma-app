@@ -141,9 +141,9 @@ describe('13-h · tiempo de sesión, técnica y rendimiento (Dani, 25-10)', () =
 
   it('F6 · una zona bloqueada (agujetas de 5) no sube ni de rebote: el press no se toca si el tríceps está bloqueado', () => {
     const b = base()
-    const libre = proponerProgresionIem({ motor, nombreCdgDe, ejercicios: dia(), iemBase: { pectoral: b }, pctPorZona: { pectoral: 30 } })
+    const libre = proponerProgresionIem({ motor, nombreCdgDe, ejercicios: dia(), iemBase: { pectoral: b }, pctPorZona: { pectoral: 40 } })
     expect(libre.cambios.some(c => c.clave === 'A:press')).toBe(true)
-    const r = proponerProgresionIem({ motor, nombreCdgDe, ejercicios: dia(), iemBase: { pectoral: b }, pctPorZona: { pectoral: 30 }, zonasSinSubida: ['triceps'] })
+    const r = proponerProgresionIem({ motor, nombreCdgDe, ejercicios: dia(), iemBase: { pectoral: b }, pctPorZona: { pectoral: 40 }, zonasSinSubida: ['triceps'] })
     expect(r.cambios.every(c => c.clave === 'A:peck')).toBe(true)
     // El tríceps queda exactamente como estaba.
     const triceps = (ejs: EjercicioProgramable[]) => proponerProgresionIem({ motor, nombreCdgDe, ejercicios: ejs, iemBase: { triceps: 1 }, pctPorZona: { triceps: 1 } }).zonas[0].antes
