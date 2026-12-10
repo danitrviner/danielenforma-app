@@ -8,7 +8,7 @@ import { macrosDeLaComida } from '../utils/menuMacros';
 import { sumarMacros, redondearMacros } from '../utils/macros';
 import MyMenuScreen from './MyMenuScreen';
 import LibertadDelMenu from './LibertadDelMenu';
-import { TarjetaDeArranque } from './nutrition/TusGustos';
+import { EntradaAPersonalizar } from './nutrition/PersonalizarMiMenu';
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Banco de pruebas de «Mi menú» del ATLETA — ruta `/dev/mi-menu`, solo en
@@ -202,6 +202,9 @@ function sembrar(qc: QueryClient) {
 /** `?falla=1`: el guardado del reajuste falla, como cuando Firestore lo rechaza. */
 const FALLA = new URLSearchParams(window.location.search).has('falla');
 
+/** `?repaso=1`: se pide el repaso de recetas obligatorio, como a un atleta que aún no lo ha hecho. */
+const CON_REPASO = new URLSearchParams(window.location.search).has('repaso');
+
 export default function MiMenuDevHarness() {
   const qc = useMemo(() => {
     const c = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
@@ -212,9 +215,9 @@ export default function MiMenuDevHarness() {
     <QueryClientProvider client={qc}>
       <div className="mx-auto min-h-screen max-w-xl space-y-4 bg-bg px-4 py-4 text-ink">
         <p className="font-mono text-caption text-ink-3 uppercase tracking-widest">/dev/mi-menu — datos de mentira · guardar no escribe</p>
-        <MyMenuScreen profile={PERFIL} guardarArranque={async () => {}} guardarPersonalizacion={async () => {}} guardarMenu={FALLA ? async () => { throw new Error('sin permiso'); } : async () => {}} />
-        <p className="font-mono text-caption text-ink-3 uppercase tracking-widest pt-6">Perfil › Preferencias · arranque de gustos</p>
-        <TarjetaDeArranque email={EMAIL} guardar={async () => {}} />
+        <MyMenuScreen profile={PERFIL} sinRepaso={!CON_REPASO} guardarRepaso={async () => {}} guardarArranque={async () => {}} guardarPersonalizacion={async () => {}} guardarMenu={FALLA ? async () => { throw new Error('sin permiso'); } : async () => {}} />
+        <p className="font-mono text-caption text-ink-3 uppercase tracking-widest pt-6">Perfil › Preferencias · la misma entrada, sin menú</p>
+        <EntradaAPersonalizar email={EMAIL} guardar={async () => {}} guardarArranque={async () => {}} />
         <p className="font-mono text-caption text-ink-3 uppercase tracking-widest pt-6">Coach · Cliente › Dietas › Información</p>
         <div className="bg-surface border border-hairline rounded-surface p-5">
           <LibertadDelMenu athleteEmail={EMAIL} guardar={async () => {}} />

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { AthleteDietConfig, Diet, DietCompletionLog, OnboardingData, Recipe, UserProfile } from '../types';
+import type { AthleteDietConfig, AthleteNutritionConfig, Diet, DietCompletionLog, OnboardingData, Recipe, UserProfile } from '../types';
 import RecipesScreen from './RecipesScreen';
 import RecetarioDescubrir from './RecetarioDescubrir';
 import RecetasDelAtletaPanel from './RecetasDelAtletaPanel';
@@ -63,7 +63,17 @@ const ONBOARDING = {
 function sembrar(qc: QueryClient) {
   const fijo = (key: readonly unknown[], data: unknown) => qc.setQueryData(key, data);
   fijo(['recipes', PERFIL.userId], []);
-  fijo(['recipeFavorites', EMAIL], { athleteId: EMAIL, recipeIds: [TOSTADA] });
+  // `?repaso=1`: el atleta ya hizo el repaso de platos, para ver su resumen en «Coach».
+  const conRepaso = new URLSearchParams(window.location.search).get('repaso') === '1';
+  fijo(['recipeFavorites', EMAIL], {
+    athleteId: EMAIL, recipeIds: [TOSTADA],
+    ...(conRepaso ? { arranque: {
+      si: Array.from({ length: 62 }, (_, i) => `si-${i}`), no: Array.from({ length: 18 }, (_, i) => `no-${i}`),
+      hechoEn: '2026-12-10', repasoEn: '2026-12-10', cambios: { 'si-1': ['Fresa'], 'si-2': ['Atún'] },
+      motivos: ['elaboradas', 'lomismo'], comeSiempre: { '1': 'Tostadas con aceite, jamón y café con leche' },
+      porComida: { '5': { noAlimentos: ['Lenteja', 'Garbanzo'], noTipos: ['ensalada'] } },
+    } } : {}),
+  });
   fijo(['athleteNutritionConfig', EMAIL], { athleteId: EMAIL, enabledModes: ['OMNIVORO'] });
   fijo(['onboarding', EMAIL], { likedFoods: ['pollo'], dislikedFoods: [], allergies: [] });
   fijo(['dietsForAthlete', EMAIL], [DIETA]);
@@ -122,7 +132,9 @@ export default function RecetarioDevHarness() {
               diets={[DIETA]}
               dietConfig={{ athleteId: EMAIL, activeDietIds: [DIETA.id] } as AthleteDietConfig}
               onboarding={ONBOARDING}
-              nutritionConfig={null}
+              nutritionConfig={new URLSearchParams(window.location.search).get('repaso') === '1'
+                ? { recomendaciones: { legumbre: 'objetivo', fruta: 'empezar', verdura: 'empezar', carne: 'no', frutosSecos: 'no' } } as unknown as AthleteNutritionConfig
+                : null}
             />}
       </div>
     </QueryClientProvider>

@@ -5,7 +5,11 @@ import { minutosDeReceta } from './tiempoDeReceta.js';
 import { fotoDeReceta } from './fotoDeReceta.js';
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   Arranque de gustos: 40 recetas «sí / no» (11-2026, Dani)
+   Arranque de gustos: 40 recetas, una a una (11-2026, Dani)
+
+   Desde 12-2026 es el primer paso de «Personalizar mi menú» y se contesta con
+   sus tres botones: «No la quiero» (no vuelve a salir), «Vale» (pista suave) y
+   «Siempre» (favorita). Ver `marcasDeArranque`.
 
    El primer menú salía casi a ciegas: solo sabía lo que el atleta escribió en
    el alta. Aquí ve 40 platos en cuatro tandas de 10 (desayunos, comidas, cenas
@@ -141,11 +145,27 @@ export function elegirRecetasDeArranque(
 
 // ─── Patrones ────────────────────────────────────────────────────────────────
 
-export interface RespuestaDeArranque { recipeId: string; gusta: boolean }
+/** `gusta` falso = «No la quiero»; `siempre` = además la quiere fija (corazón). */
+export interface RespuestaDeArranque { recipeId: string; gusta: boolean; siempre?: boolean }
+
+/** Las favoritas y las «no me gusta» tras el arranque: «Siempre» entra en las
+ *  favoritas, «No la quiero» en las descartadas y «Vale» sale de las dos (queda
+ *  solo como pista suave en `arranque.si`). Lo que no ha visto no se toca. */
+export function marcasDeArranque(
+  respuestas: readonly RespuestaDeArranque[],
+  actual: { recipeIds?: readonly string[]; dislikedIds?: readonly string[] },
+): { recipeIds: string[]; dislikedIds: string[] } {
+  const contestadas = new Set(respuestas.map(r => r.recipeId));
+  const resto = (ids: readonly string[] | undefined) => (ids ?? []).filter(id => !contestadas.has(id));
+  return {
+    recipeIds: [...new Set([...resto(actual.recipeIds), ...respuestas.filter(r => r.gusta && r.siempre).map(r => r.recipeId)])],
+    dislikedIds: [...new Set([...resto(actual.dislikedIds), ...respuestas.filter(r => !r.gusta).map(r => r.recipeId)])],
+  };
+}
 
 /** Alimentos y familias que se buscan en lo que acepta y rechaza. `alimentos`
  *  son los nombres que se guardan si confirma («no quiero»). */
-const VOCABULARIO: { nombre: string; alimentos: string[]; dentroDe?: string }[] = [
+export const VOCABULARIO: { nombre: string; alimentos: string[]; dentroDe?: string }[] = [
   { nombre: 'Pollo', alimentos: ['pollo'] },
   { nombre: 'Pavo', alimentos: ['pavo'] },
   { nombre: 'Ternera', alimentos: ['ternera', 'vacuno'] },
@@ -209,16 +229,21 @@ const mismoAlimento = (a: string, b: string) => { const x = normalizeStr(a); con
 
 /** Patrones claros en las respuestas, listos para preguntar. Como mucho cinco. */
 export function patronesDeArranque(
-  vistas: readonly RecetaDeArranque[],
+  vistas: readonly Pick<RecetaDeArranque, 'recipe'>[],
   respuestas: readonly RespuestaDeArranque[],
   ya: { liked: readonly string[]; preferredDishTypes?: readonly string[]; quiereRapidas?: boolean },
+  /** El repaso del alta pregunta por comida, con menos platos de cada tipo:
+   *  ahí basta con que algo se repita tres veces (repasoDeRecetas.ts). */
+  umbral: { minApariciones?: number; maxPreguntas?: number } = {},
 ): PatronDeArranque[] {
+  const minApariciones = umbral.minApariciones ?? MIN_APARICIONES;
+  const maxPreguntas = umbral.maxPreguntas ?? MAX_PREGUNTAS;
   const gusta = new Map(respuestas.map(r => [r.recipeId, r.gusta]));
   const contestadas = vistas.filter(v => gusta.has(v.recipe.id));
-  const cuenta = (rs: readonly RecetaDeArranque[]) => ({ total: rs.length, si: rs.filter(r => gusta.get(r.recipe.id)).length });
+  const cuenta = (rs: readonly Pick<RecetaDeArranque, 'recipe'>[]) => ({ total: rs.length, si: rs.filter(r => gusta.get(r.recipe.id)).length });
   const tasa = contestadas.length > 0 ? cuenta(contestadas).si / contestadas.length : 0.5;
   const claro = (c: { si: number; total: number }): 'si' | 'no' | null => {
-    if (c.total < MIN_APARICIONES) return null;
+    if (c.total < minApariciones) return null;
     if (c.si / c.total >= CLARIDAD) return tasa > TASA_QUE_NO_DICE_NADA ? null : 'si';
     if (c.si / c.total <= 1 - CLARIDAD) return tasa < 1 - TASA_QUE_NO_DICE_NADA ? null : 'no';
     return null;
@@ -226,7 +251,7 @@ export function patronesDeArranque(
   const out: (PatronDeArranque & { recetas: Set<string> })[] = [];
 
   // Por tipo de plato.
-  const porTipo = new Map<DishType, RecetaDeArranque[]>();
+  const porTipo = new Map<DishType, Pick<RecetaDeArranque, 'recipe'>[]>();
   for (const v of contestadas) { const t = dishType(v.recipe); if (t !== 'otro') porTipo.set(t, [...(porTipo.get(t) ?? []), v]); }
   for (const [t, rs] of porTipo) {
     const c = cuenta(rs);
@@ -272,7 +297,7 @@ export function patronesDeArranque(
     const conTiempo = contestadas.filter(v => minutosDeReceta(v.recipe) != null);
     const largas = cuenta(conTiempo.filter(v => minutosDeReceta(v.recipe)! > MINUTOS_LARGA));
     const cortas = cuenta(conTiempo.filter(v => minutosDeReceta(v.recipe)! <= MINUTOS_LARGA));
-    if (claro(largas) === 'no' && cortas.total >= MIN_APARICIONES && cortas.si / cortas.total >= 0.5) {
+    if (claro(largas) === 'no' && cortas.total >= minApariciones && cortas.si / cortas.total >= 0.5) {
       out.push({
         id: 'tiempo:largas', tipo: 'tiempo', sentido: 'no', ...largas, recetas: new Set(),
         titulo: `Platos de más de ${MINUTOS_LARGA} minutos: ${largas.si === 0 ? 'no has elegido ninguno' : 'has dejado fuera casi todos'}`,
@@ -298,7 +323,7 @@ export function patronesDeArranque(
   return out
     .filter(p => !sobra.has(p.id))
     .sort((a, b) => b.total - a.total || Number(a.sentido === 'si') - Number(b.sentido === 'si') || a.id.localeCompare(b.id))
-    .slice(0, MAX_PREGUNTAS)
+    .slice(0, maxPreguntas)
     .map(({ recetas: _r, ...p }) => { void _r; return p; });
 }
 
@@ -311,6 +336,18 @@ export interface ArranqueGuardado {
   no: string[];
   /** YYYY-MM-DD de la última vez. */
   hechoEn: string;
+  /* Lo que añade el repaso obligatorio del alta (12-2026, repasoDeRecetas.ts).
+     Todo opcional: quien hizo el arranque antiguo no lo tiene. */
+  /** YYYY-MM-DD en que terminó el repaso completo. Sin esto, «Mi menú» se lo pide. */
+  repasoEn?: string;
+  /** «Me vale, pero sin…»: receta → ingredientes que le quitaría. */
+  cambios?: Record<string, string[]>;
+  /** Lo que no quiere en UNA comida (franja 1–5) aunque en otras sí. */
+  porComida?: Record<string, { noAlimentos?: string[]; noTipos?: string[] }>;
+  /** «En esta comida siempre como lo mismo»: franja → lo que escribió. */
+  comeSiempre?: Record<string, string>;
+  /** Por qué rechazaba tantas (MotivoDeRechazo). */
+  motivos?: string[];
 }
 
 const MAX_GUARDADAS = 300;
@@ -371,7 +408,8 @@ export function resultadoDeArranque(
   }
   const igual = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
   return {
-    arranque: { si, no, hechoEn: hoy },
+    // Lo demás del arranque (lo que dejó el repaso del alta) se conserva.
+    arranque: { ...actual.arranque, si, no, hechoEn: hoy },
     likedFoods: liked, dislikedFoods: disliked, preferredDishTypes: preferidos, excludedDishTypes: excluidos, quiereRapidas: rapidas,
     cambianAlimentos: !igual(liked, actual.likedFoods) || !igual(disliked, actual.dislikedFoods),
     cambiaConfig: !igual(preferidos, actual.preferredDishTypes ?? []) || !igual(excluidos, actual.excludedDishTypes ?? []) || rapidas !== actual.quiereRapidas,
