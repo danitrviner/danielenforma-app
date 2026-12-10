@@ -20,7 +20,8 @@ import {
 } from '../../utils/personalizarMenu';
 import FotoDeReceta from '../FotoDeReceta';
 import { Button, Dialog, Icon, SearchField, SegmentedControl } from '../ui';
-import { useRecetasDeArranque } from './ArranqueDeGustos';
+import ArranqueDeGustos, { leerBorrador, useRecetasDeArranque } from './ArranqueDeGustos';
+import type { ResultadoDeArranque } from '../../utils/arranqueDeGustos';
 
 /* ═══════════════════════════════════════════════════════════════════════════
    «Personalizar mi menú» (12-2026, Dani). La lógica está en
@@ -30,8 +31,13 @@ import { useRecetasDeArranque } from './ArranqueDeGustos';
 
      · Lista: las recetas de cada comida en tres grupos (Siempre / Valen / No
        las quiero), con sus tres botones a la vista. Es la pantalla de siempre.
-     · Repaso: una receta por pantalla y tres botones grandes. Es lo primero que
-       ve quien aún no ha marcado nada, y se puede repetir cuando quiera.
+     · Repaso: una receta por pantalla y tres botones grandes, comida a comida,
+       cuando quiera («Una a una»).
+
+   Quien aún no ha marcado nada empieza por el arranque de 40 platos
+   (ArranqueDeGustos), que es lo mismo repartido entre todas sus comidas y con
+   las preguntas de confirmación al final. Antes eran dos entradas distintas
+   («Enséñame qué te gusta» / «Tus gustos»); Dani las juntó el 02-12-2026.
 
    Nada se escribe hasta «Guardar». Si hay menú publicado y alguna comida ya no
    encaja con lo que deja, se le pregunta si lo rehace ya o espera al siguiente.
@@ -55,6 +61,8 @@ interface Props {
   onRehacer?: (p: Personalizacion, comidas: ComidaQueNoEncaja[]) => Promise<ResultadoDeRehacer>;
   /** Solo para el banco de pruebas: con él, nada se escribe en Firestore. */
   guardar?: (p: Personalizacion) => Promise<void>;
+  /** Solo para el banco de pruebas: guardar el arranque de 40 platos sin Firestore. */
+  guardarArranque?: (r: ResultadoDeArranque) => Promise<void>;
   /** Solo para el banco de pruebas: abrir directamente en una vista. */
   vistaInicial?: 'lista' | 'repaso';
 }
@@ -113,7 +121,7 @@ const Fila: React.FC<{ fila: FilaDeReceta; apagada: boolean; onEstado: (e: Estad
   );
 };
 
-export default function PersonalizarMiMenu({ email, onCerrar, menu, hoy, hechas = SIN_HECHAS, cambios, onRehacer, guardar, vistaInicial }: Props) {
+export default function PersonalizarMiMenu({ email, onCerrar, menu, hoy, hechas = SIN_HECHAS, cambios, onRehacer, guardar, guardarArranque, vistaInicial }: Props) {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const { data: onboarding = null, isPending: c1 } = useQuery({ queryKey: ['onboarding', email], queryFn: () => getOnboarding(email) });
@@ -192,16 +200,18 @@ export default function PersonalizarMiMenu({ email, onCerrar, menu, hoy, hechas 
     setVista('repaso');
   }
 
-  // Quien no ha marcado nada todavía empieza por el repaso (salvo que el banco pida otra vista).
+  // Quien no ha marcado nada todavía empieza por los 40 platos (salvo que el banco pida otra vista).
+  const [enArranque, setEnArranque] = useState(false);
   const arrancado = useRef(false);
   useEffect(() => {
-    if (arrancado.current || cargando || !comida) return;
+    if (arrancado.current || cargando) return;
     arrancado.current = true;
     const sinNada = guardado.siempre.length === 0 && guardado.no.length === 0;
-    if (vistaInicial === 'repaso' || (!vistaInicial && sinNada)) empezarRepaso();
+    if (vistaInicial === 'repaso') empezarRepaso();
+    else if (!vistaInicial && sinNada && !favoritos?.arranque) setEnArranque(true);
   // Solo al terminar de cargar.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cargando, comida]);
+  }, [cargando]);
 
   const actual = vista === 'repaso' ? tanda[paso] ?? null : null;
 
@@ -350,6 +360,10 @@ export default function PersonalizarMiMenu({ email, onCerrar, menu, hoy, hechas 
       <p className="font-sans text-caption text-ink-3 mt-2">Las recetas que lo llevan dejan de salir en todas tus comidas. El número es cuántas quita.</p>
     </div>
   );
+
+  if (enArranque) {
+    return <ArranqueDeGustos email={email} guardar={guardarArranque} onCerrar={onCerrar} onLista={() => setEnArranque(false)} />;
+  }
 
   let cuerpo: React.ReactNode;
   let pie: React.ReactNode = null;
@@ -521,6 +535,20 @@ export default function PersonalizarMiMenu({ email, onCerrar, menu, hoy, hechas 
     const alguna = grupos.some(g => g.filas.length > 0);
     cuerpo = (
       <div className="space-y-4">
+        {!favoritos?.arranque && !cambiado && (
+          <button
+            type="button"
+            onClick={() => setEnArranque(true)}
+            className="w-full flex items-center gap-3 p-3 text-left rounded-control border bg-accent-bg border-accent-line"
+          >
+            <Icon name="swipe" size="m" className="text-accent-ink flex-shrink-0" />
+            <span className="flex-1 min-w-0">
+              <span className="block font-sans font-bold text-body-s text-ink">Empieza por 40 platos</span>
+              <span className="block font-sans text-caption text-ink-2">Uno a uno, de todas tus comidas. Dos minutos.</span>
+            </span>
+            <Icon name="chevron_right" size="m" className="text-ink-3 flex-shrink-0" />
+          </button>
+        )}
         {chipsDeComida}
         <div>
           <SegmentedControl
@@ -603,21 +631,50 @@ export default function PersonalizarMiMenu({ email, onCerrar, menu, hoy, hechas 
   );
 }
 
-/** La fila de entrada en «Mi menú», con el mismo aspecto que «Tus gustos». */
-export function FilaDePersonalizar({ email, onAbrir }: { email: string; onAbrir: () => void }) {
-  const { data: favoritos } = useQuery({ queryKey: ['recipeFavorites', email], queryFn: () => getRecipeFavorites(email) });
+type PropsDeEntrada = Omit<Props, 'onCerrar' | 'vistaInicial'>;
+
+/**
+ * La única puerta a los gustos del atleta, en «Mi menú» y en Perfil ›
+ * Preferencias. Mientras no ha marcado nada es un aviso para empezar (o seguir)
+ * los 40 platos; después, una fila fina con lo que lleva marcado.
+ */
+export function EntradaAPersonalizar(props: PropsDeEntrada) {
+  const { email } = props;
+  const [abierto, setAbierto] = useState(false);
+  const { data: favoritos, isPending } = useQuery({ queryKey: ['recipeFavorites', email], queryFn: () => getRecipeFavorites(email) });
+  if (isPending) return null;
+  const sinEmpezar = !favoritos?.arranque && (favoritos?.recipeIds.length ?? 0) === 0 && (favoritos?.dislikedIds?.length ?? 0) === 0;
+  const aMedias = sinEmpezar && (leerBorrador(email)?.respuestas.length ?? 0) > 0;
   return (
-    <button
-      type="button"
-      onClick={onAbrir}
-      className="w-full flex items-center gap-3 px-4 py-3 rounded-surface border border-hairline bg-surface text-left hover:border-accent/40 transition-colors"
-    >
-      <Icon name="tune" size="m" className="text-accent-ink flex-shrink-0" />
-      <span className="flex-1 min-w-0">
-        <span className="block font-sans font-bold text-body-s text-ink">Personalizar mi menú</span>
-        <span className="block font-sans text-caption text-ink-2 truncate">{resumenDePersonalizacion(favoritos)}</span>
-      </span>
-      <Icon name="chevron_right" size="m" className="text-ink-3 flex-shrink-0" />
-    </button>
+    <>
+      {sinEmpezar ? (
+        <div className="flex items-center gap-3 p-4 rounded-surface border bg-accent-bg border-accent-line">
+          <span className="flex-shrink-0 w-10 h-10 rounded-full bg-accent/15 flex items-center justify-center">
+            <Icon name="tune" size="m" className="text-accent-ink" />
+          </span>
+          <div className="flex-1 min-w-0">
+            <p className="font-sans font-bold text-body-s text-ink">Personalizar mi menú</p>
+            <p className="font-sans text-caption text-ink-2">
+              {aMedias ? 'Lo dejaste a medias. Sigue donde lo dejaste.' : 'Empieza por 40 platos: dos minutos y tu menú acierta más.'}
+            </p>
+          </div>
+          <Button size="s" variant="primary" onClick={() => setAbierto(true)}>{aMedias ? 'Seguir' : 'Empezar'}</Button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setAbierto(true)}
+          className="w-full flex items-center gap-3 px-4 py-3 rounded-surface border border-hairline bg-surface text-left hover:border-accent/40 transition-colors"
+        >
+          <Icon name="tune" size="m" className="text-accent-ink flex-shrink-0" />
+          <span className="flex-1 min-w-0">
+            <span className="block font-sans font-bold text-body-s text-ink">Personalizar mi menú</span>
+            <span className="block font-sans text-caption text-ink-2 truncate">{resumenDePersonalizacion(favoritos)}</span>
+          </span>
+          <Icon name="chevron_right" size="m" className="text-ink-3 flex-shrink-0" />
+        </button>
+      )}
+      {abierto && <PersonalizarMiMenu {...props} onCerrar={() => setAbierto(false)} />}
+    </>
   );
 }

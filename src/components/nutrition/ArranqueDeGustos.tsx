@@ -16,44 +16,42 @@ import { dietTypeVigente } from '../../utils/foodPrefs';
 import { fotoDeReceta } from '../../utils/fotoDeReceta';
 import { minutosDeReceta } from '../../utils/tiempoDeReceta';
 import {
-  TANDAS, TANDA_EXTRA, elegirRecetasDeArranque, motivoDeGusto, patronesDeArranque, resultadoDeArranque,
+  TANDAS, TANDA_EXTRA, elegirRecetasDeArranque, marcasDeArranque, motivoDeGusto, patronesDeArranque, resultadoDeArranque,
   type AccionDePatron, type RecetaDeArranque, type RespuestaDeArranque, type ResultadoDeArranque, type TandaId,
 } from '../../utils/arranqueDeGustos';
 import FotoDeReceta from '../FotoDeReceta';
 import { Button, Dialog, Icon } from '../ui';
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   Arranque de gustos: 40 recetas «sí / no» y las preguntas de confirmación
+   Arranque de gustos: 40 recetas una a una y las preguntas de confirmación
    (11-2026, Dani). La lógica está en utils/arranqueDeGustos.ts.
 
-   Se abre desde «Mi menú» (mientras no lo haya hecho) y desde Perfil ›
-   Preferencias (para repetirlo). Lo que lleva contestado se queda en el
-   dispositivo, así que puede dejarlo a medias y seguir luego.
+   Es el primer paso de «Personalizar mi menú» (12-2026): lo abre esa pantalla
+   mientras el atleta no lo haya hecho, con sus mismos tres botones. Lo que
+   lleva contestado se queda en el dispositivo, así que puede dejarlo a medias
+   y seguir luego.
    ═══════════════════════════════════════════════════════════════════════════ */
 
 const SLOTS = [1, 2, 3, 4, 5];
-/** `ronda`: las 40 de la primera vez (o empezar de cero). `mas`: diez platos
- *  que todavía no ha visto, para seguir afinando cuando quiera. */
-export type ModoDeArranque = 'ronda' | 'mas';
-const claveDeBorrador = (email: string, modo: ModoDeArranque = 'ronda') => `enforma_arranque_${email}${modo === 'mas' ? '_mas' : ''}`;
+const claveDeBorrador = (email: string) => `enforma_arranque_${email}`;
 
 interface Borrador { orden: { id: string; tanda: TandaId; gustos: string[] }[]; respuestas: RespuestaDeArranque[] }
 
-export function leerBorrador(email: string, modo: ModoDeArranque = 'ronda'): Borrador | null {
+export function leerBorrador(email: string): Borrador | null {
   try {
-    const raw = localStorage.getItem(claveDeBorrador(email, modo));
+    const raw = localStorage.getItem(claveDeBorrador(email));
     const b = raw ? (JSON.parse(raw) as Borrador) : null;
     return b && Array.isArray(b.orden) && Array.isArray(b.respuestas) ? b : null;
   } catch { return null; }
 }
-function escribirBorrador(email: string, b: Borrador | null, modo: ModoDeArranque = 'ronda') {
+function escribirBorrador(email: string, b: Borrador | null) {
   try {
-    if (b) localStorage.setItem(claveDeBorrador(email, modo), JSON.stringify(b));
-    else localStorage.removeItem(claveDeBorrador(email, modo));
+    if (b) localStorage.setItem(claveDeBorrador(email), JSON.stringify(b));
+    else localStorage.removeItem(claveDeBorrador(email));
   } catch { /* sin almacenamiento, simplemente no se puede seguir luego */ }
 }
 
-function macrosDe(r: Recipe): string {
+export function macrosDe(r: Recipe): string {
   const m = r.macros;
   const kcal = r.kcal != null ? `${Math.round(r.kcal)} kcal` : '';
   return m ? `${kcal} · P ${Math.round(m.prot)} · HC ${Math.round(m.carb)} · G ${Math.round(m.fat)} g` : kcal;
@@ -61,14 +59,16 @@ function macrosDe(r: Recipe): string {
 
 interface Props {
   email: string;
+  /** Lo deja para luego (o cierra): se sale de «Personalizar mi menú». */
   onCerrar: () => void;
-  modo?: ModoDeArranque;
+  /** Ha terminado, o prefiere ir ya a la lista de recetas. */
+  onLista: () => void;
   /** Solo para el banco de pruebas: en la app se guarda en Firestore. */
   guardar?: (r: ResultadoDeArranque) => Promise<void>;
 }
 
 /** El recetario de cada franja (el índice ya está en memoria; misma clave que
- *  «Intercambiar»). Lo comparten el arranque y la ficha «Tus gustos». */
+ *  «Intercambiar»). Lo comparten el arranque y «Personalizar mi menú». */
 export function useRecetasDeArranque() {
   const queryClient = useQueryClient();
   return useQuery({
@@ -80,7 +80,7 @@ export function useRecetasDeArranque() {
   });
 }
 
-export default function ArranqueDeGustos({ email, onCerrar, modo = 'ronda', guardar }: Props) {
+export default function ArranqueDeGustos({ email, onCerrar, onLista, guardar }: Props) {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const { fecha: hoy } = useDiaActual();
@@ -122,8 +122,6 @@ export default function ArranqueDeGustos({ email, onCerrar, modo = 'ronda', guar
     return out;
   }, [porSlot, onboarding, config?.dietType, reglas, listaMenu, seleccion, paquetes, favoritasDelCoach]);
 
-  // En «ver más», lo que ya contestó otras veces no vuelve a salir.
-  const yaContestadas = modo === 'mas' ? [...(favoritos?.arranque?.si ?? []), ...(favoritos?.arranque?.no ?? [])] : [];
   const [recetas, setRecetas] = useState<RecetaDeArranque[] | null>(null);
   const [respuestas, setRespuestas] = useState<RespuestaDeArranque[]>([]);
   // Qué opción ha tocado en cada pregunta (su posición: dos opciones pueden no cambiar nada).
@@ -134,7 +132,7 @@ export default function ArranqueDeGustos({ email, onCerrar, modo = 'ronda', guar
   useEffect(() => {
     if (recetas || cargando || !pools) return;
     const prefs = { liked, disliked, excludedDishTypes: excluidos, dislikedRecipeIds: favoritos?.dislikedIds ?? [] };
-    const borrador = leerBorrador(email, modo);
+    const borrador = leerBorrador(email);
     if (borrador && borrador.orden.length > 0) {
       const porId = new Map<string, Recipe>(TANDAS.flatMap(t => pools[t.id]).map(r => [r.id, r]));
       const recuperadas = borrador.orden.map(o => (porId.has(o.id) ? { recipe: porId.get(o.id)!, tanda: o.tanda, gustos: o.gustos } : null));
@@ -144,9 +142,7 @@ export default function ArranqueDeGustos({ email, onCerrar, modo = 'ronda', guar
         return;
       }
     }
-    setRecetas(modo === 'mas'
-      ? elegirRecetasDeArranque(pools, prefs, { porTanda: TANDA_EXTRA, yaVistas: new Set(yaContestadas), azar: Math.random })
-      : elegirRecetasDeArranque(pools, prefs, { azar: Math.random }));
+    setRecetas(elegirRecetasDeArranque(pools, prefs, { azar: Math.random }));
   // Solo al terminar de cargar: lo que el atleta cambie después no rehace la ronda.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cargando, pools]);
@@ -154,8 +150,8 @@ export default function ArranqueDeGustos({ email, onCerrar, modo = 'ronda', guar
   useEffect(() => {
     if (!recetas) return;
     if (recetas.length === 0) return;
-    escribirBorrador(email, { orden: recetas.map(r => ({ id: r.recipe.id, tanda: r.tanda, gustos: r.gustos })), respuestas }, modo);
-  }, [email, modo, recetas, respuestas]);
+    escribirBorrador(email, { orden: recetas.map(r => ({ id: r.recipe.id, tanda: r.tanda, gustos: r.gustos })), respuestas });
+  }, [email, recetas, respuestas]);
 
   const actual = recetas?.[respuestas.length] ?? null;
   const patrones = useMemo(
@@ -165,14 +161,14 @@ export default function ArranqueDeGustos({ email, onCerrar, modo = 'ronda', guar
   );
   const si = respuestas.filter(r => r.gusta).length;
 
-  function contestar(gusta: boolean) {
-    if (actual) setRespuestas(prev => [...prev, { recipeId: actual.recipe.id, gusta }]);
+  function contestar(gusta: boolean, siempre = false) {
+    if (actual) setRespuestas(prev => [...prev, { recipeId: actual.recipe.id, gusta, ...(siempre ? { siempre: true } : {}) }]);
   }
 
   function verMas() {
     if (!pools || !recetas) return;
     const prefs = { liked, disliked, excludedDishTypes: excluidos, dislikedRecipeIds: favoritos?.dislikedIds ?? [] };
-    const mas = elegirRecetasDeArranque(pools, prefs, { porTanda: TANDA_EXTRA, yaVistas: new Set([...yaContestadas, ...recetas.map(r => r.recipe.id)]), azar: Math.random });
+    const mas = elegirRecetasDeArranque(pools, prefs, { porTanda: TANDA_EXTRA, yaVistas: new Set(recetas.map(r => r.recipe.id)), azar: Math.random });
     if (mas.length === 0) { showToast('No quedan más platos nuevos que enseñarte.', 'success'); return; }
     setRecetas([...recetas, ...mas]);
   }
@@ -184,7 +180,8 @@ export default function ArranqueDeGustos({ email, onCerrar, modo = 'ronda', guar
       arranque: favoritos?.arranque, likedFoods: liked, dislikedFoods: disliked,
       preferredDishTypes: preferidos, excludedDishTypes: excluidos, quiereRapidas,
     }, hoy);
-    const favs: RecipeFavorites = { athleteId: email, recipeIds: [], ...favoritos, arranque: r.arranque };
+    // «Siempre» y «No la quiero» son órdenes, no pistas: van a favoritas y descartadas.
+    const favs: RecipeFavorites = { athleteId: email, ...favoritos, ...marcasDeArranque(respuestas, favoritos ?? {}), arranque: r.arranque };
     const cfg: AthleteNutritionConfig = {
       ...(config ?? { athleteId: email, enabledModes: ['OMNIVORO'] }),
       preferredDishTypes: r.preferredDishTypes, excludedDishTypes: r.excludedDishTypes,
@@ -202,9 +199,9 @@ export default function ArranqueDeGustos({ email, onCerrar, modo = 'ronda', guar
       queryClient.setQueryData<RecipeFavorites>(['recipeFavorites', email], favs);
       if (r.cambianAlimentos) queryClient.setQueryData<OnboardingData | null>(['onboarding', email], prev => (prev ? { ...prev, likedFoods: r.likedFoods, dislikedFoods: r.dislikedFoods } : prev));
       if (r.cambiaConfig) queryClient.setQueryData<AthleteNutritionConfig>(['athleteNutritionConfig', email], cfg);
-      escribirBorrador(email, null, modo);
+      escribirBorrador(email, null);
       showToast('Guardado. Tu próximo menú ya lo tiene en cuenta.', 'success');
-      onCerrar();
+      onLista();
     } catch {
       showToast('No se ha podido guardar. Inténtalo otra vez.');
     } finally {
@@ -219,13 +216,14 @@ export default function ArranqueDeGustos({ email, onCerrar, modo = 'ronda', guar
   const motivo = actual ? motivoDeGusto(actual.gustos) : null;
 
   return (
-    <Dialog open onClose={onCerrar} size="l" title={modo === 'mas' ? 'Más platos' : 'Tus gustos'}>
+    <Dialog open onClose={onCerrar} size="l" title="Personalizar mi menú">
       {cargando || !recetas ? (
         <div className="flex items-center justify-center py-16"><Icon name="progress_activity" size="l" className="text-accent-ink animate-spin" /></div>
       ) : recetas.length === 0 ? (
-        <p className="font-sans text-label text-ink-3 text-center py-10">
-          {modo === 'mas' ? 'Ya has visto todos los platos que te pueden tocar ahora mismo.' : 'Ahora mismo no hay recetas que enseñarte. Inténtalo más tarde.'}
-        </p>
+        <div className="space-y-3 py-6 text-center">
+          <p className="font-sans text-label text-ink-3">Ahora mismo no hay platos nuevos que enseñarte.</p>
+          <Button size="s" variant="secondary" onClick={onLista}>Ver la lista de recetas</Button>
+        </div>
       ) : actual ? (
         <div className="space-y-3">
           <div className="flex flex-wrap justify-center gap-1.5">
@@ -260,9 +258,16 @@ export default function ArranqueDeGustos({ email, onCerrar, modo = 'ronda', guar
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="secondary" onClick={() => contestar(false)}>No es para mí</Button>
-            <Button variant="primary" onClick={() => contestar(true)}>Me la comería</Button>
+          <div className="grid grid-cols-3 gap-2">
+            {([
+              { titulo: 'No la quiero', icono: 'block', clase: 'bg-surface border-danger text-danger', alPulsar: () => contestar(false) },
+              { titulo: 'Vale', icono: 'check', clase: 'bg-surface border-control-line text-ink', alPulsar: () => contestar(true) },
+              { titulo: 'Siempre', icono: 'favorite', clase: 'bg-accent border-accent-press text-on-accent', alPulsar: () => contestar(true, true) },
+            ]).map(b => (
+              <button key={b.titulo} type="button" onClick={b.alPulsar} className={`flex flex-col items-center gap-1 py-3 rounded-control border font-sans text-label font-bold transition-colors ${b.clase}`}>
+                <Icon name={b.icono} size="l" />{b.titulo}
+              </button>
+            ))}
           </div>
 
           <div>
@@ -274,6 +279,7 @@ export default function ArranqueDeGustos({ email, onCerrar, modo = 'ronda', guar
 <span className="font-mono text-caption text-ink-3">{respuestas.length} de {recetas.length}</span>
               <button onClick={onCerrar} className="font-sans text-caption text-ink-3 hover:text-ink">Seguir luego</button>
             </div>
+            <button type="button" onClick={onLista} className="w-full pt-3 font-sans text-caption text-info hover:text-ink">Prefiero ver la lista de recetas</button>
           </div>
         </div>
       ) : (
@@ -303,7 +309,7 @@ export default function ArranqueDeGustos({ email, onCerrar, modo = 'ronda', guar
               </div>
             </div>
           ))}
-          <p className="font-mono text-caption text-ink-3 text-center pt-1">{si} te gustan · {respuestas.length - si} no</p>
+          <p className="font-mono text-caption text-ink-3 text-center pt-1">{respuestas.filter(r => r.siempre).length} siempre · {si - respuestas.filter(r => r.siempre).length} valen · {respuestas.length - si} no</p>
           <div className="grid grid-cols-2 gap-2">
             <Button variant="secondary" onClick={verMas} disabled={guardando}>Ver 10 más</Button>
             <Button variant="primary" onClick={() => void terminar()} disabled={guardando}>{guardando ? 'Guardando…' : 'Listo'}</Button>

@@ -14,6 +14,7 @@ import { senalesDeCambios } from '../utils/gustosDelAtleta';
 import type { DishType } from '../utils/dishTypes';
 import { semanaQueNecesitaMenu, ajustesDeLaSemana, aplicarAjustes, gramosDeMantenimiento } from '../utils/semanasNutricion';
 import { calendarioDeMenu } from '../utils/objetivoDelDia';
+import { faseDelMenu, avisosDelRepaso, ingestaMontada } from '../utils/repasoEnElMenu';
 import { hoyIsoLocal } from '../utils/trainingWeek';
 
 /* Menú semanal que se genera solo. Al empezar una semana de la periodización
@@ -71,6 +72,9 @@ export async function generarMenuSiToca(athleteEmail: string, coachId: string, c
     variety: publicado.varietyLevel,
     favoriteRecipeIds: favoritasConLasSuyas(favoritos.recipeIds, suyas),
     arranque: favoritos.arranque,
+    // Lo que aceptó de las recomendaciones de Dani y la fase de la semana (densidad).
+    recomendaciones: nutritionConfig?.recomendaciones,
+    fase: faseDelMenu(program, { semana }),
     soloFavoritasEn: favoritos.soloFavoritasEn,
     dislikedRecipeIds: favoritos.dislikedIds ?? [],
     preferredDishTypes: (nutritionConfig?.preferredDishTypes ?? onboarding?.preferredDishTypes ?? []) as DishType[],
@@ -110,11 +114,18 @@ export async function generarMenuSiToca(athleteEmail: string, coachId: string, c
     semanaPrograma: semana,
   };
   await createWeeklyMenu(borrador);
+  // Lo que el repaso pedía y el menú no ha podido dar: el coach lo lee en el aviso.
+  const avisos = avisosDelRepaso({
+    days, recetasPorId: new Map(Object.values(pools).flat().map(r => [r.id, r])),
+    recomendaciones: prefs.recomendaciones, dietType: prefs.dietType,
+    comeSiempre: prefs.arranque?.comeSiempre, slots,
+    aMedida: sl => ingestaMontada(sl),
+  });
   await createNotificationDeduped(`menu_auto_${athleteEmail}_${program.startDate}_${semana}`, {
     recipientEmail: coachEmail,
     type: 'menu_draft_ready',
     title: 'Menú semanal listo para revisar',
-    body: `${athleteEmail}: su dieta cambia en la semana ${semana}. Se ha generado el menú de esa semana como borrador; revísalo y publícalo.`,
+    body: `${athleteEmail}: su dieta cambia en la semana ${semana}. Se ha generado el menú de esa semana como borrador; revísalo y publícalo.${avisos.length ? ` Ojo: ${avisos.join(' ')}` : ''}`,
     link: 'clients',
     createdAt: new Date().toISOString(),
     read: false,

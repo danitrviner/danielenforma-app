@@ -9,12 +9,16 @@ import { DISH_TYPES } from '../utils/dishTypes';
 import { HEALTH_CONDITIONS, type DietaryRestrictionCode } from '../utils/dietaryRestrictions';
 import { computeAuto } from '../utils/energyCalc';
 import { mensajeDeErrorFirestore } from '../utils/erroresFirestore';
-import { saveOnboarding, getAthleteNutritionConfig, saveAthleteNutritionConfig, updateUserProfile } from '../dbService';
+import { saveOnboarding, getAthleteNutritionConfig, saveAthleteNutritionConfig, updateUserProfile, getRecipeFavorites, saveRecipeFavorites, guardarRecomendaciones } from '../dbService';
 import { consentimientoIADesdeLegal } from '../legal/aceptacion';
 import { guardarBorradorAlta, cargarBorradorAlta, borrarBorradorAlta } from '../utils/borradorAlta';
 import { Icon, Button, Input, AtlasLogo, Wordmark } from './ui';
 import FoodPreferencesPanel from './FoodPreferencesPanel';
 import VegetableSelector from './VegetableSelector';
+import RepasoDelAlta, { claveDelRepasoDelAlta } from './nutrition/repaso/RepasoDelAlta';
+import { borrarBorradorDelRepaso } from './nutrition/repaso/RepasoDeRecetas';
+import { cuentaDeVotos, type ResultadoDelRepaso } from '../utils/repasoDeRecetas';
+import { resumenDeRecomendaciones } from '../utils/recomendacionesDeDani';
 
 // Primera experiencia del atleta: wizard a pantalla completa, paso a paso, que
 // bloquea la app hasta completarse (gating en App.tsx). Recoge lo esencial del
@@ -273,6 +277,8 @@ interface BorradorCampos {
   supplements: SupplementEntry[];
   preferredDishTypes: string[];
   excludedDishTypes: string[];
+  /** Lo que salió del repaso de recetas (paso 18); null hasta que lo termina. */
+  repaso?: ResultadoDelRepaso | null;
   sleepDeficitCauses: string[];
   sleepRoutineOrScreen: SleepRoutineOrScreen | '';
   sleepMedication: boolean | null;
@@ -384,6 +390,9 @@ export default function AthleteOnboardingWizard({ profile, onComplete, onNombre 
   const [supplements, setSupplements] = useState<SupplementEntry[]>(borrador?.supplements ?? []);
   const [preferredDishTypes, setPreferredDishTypes] = useState<string[]>(borrador?.preferredDishTypes ?? []);
   const [excludedDishTypes, setExcludedDishTypes] = useState<string[]>(borrador?.excludedDishTypes ?? []);
+  const [repaso, setRepaso] = useState<ResultadoDelRepaso | null>(borrador?.repaso ?? null);
+  /** El recetario no cargó y lo deja para «Mi menú», que se lo pedirá al entrar. */
+  const [repasoAplazado, setRepasoAplazado] = useState(false);
   const [sleepDeficitCauses, setSleepDeficitCauses] = useState<string[]>(borrador?.sleepDeficitCauses ?? []);
   const [sleepRoutineOrScreen, setSleepRoutineOrScreen] = useState<SleepRoutineOrScreen | ''>(borrador?.sleepRoutineOrScreen ?? '');
   const [sleepMedication, setSleepMedication] = useState<boolean | null>(borrador?.sleepMedication ?? null);
@@ -430,7 +439,7 @@ export default function AthleteOnboardingWizard({ profile, onComplete, onNombre 
       lifestyleScope, lifestyleAreas, muscleGroupsToImprove, sinPreferenciaMuscular, hatedExercises,
       appetitePeakTime, dietSince, hadOverweightHistory, foodRelationshipGood,
       foodRelationshipReason, eatsTooFast, weightTendency, tomaSuplementos, supplements,
-      preferredDishTypes, excludedDishTypes,
+      preferredDishTypes, excludedDishTypes, repaso,
       sleepDeficitCauses, sleepRoutineOrScreen, sleepMedication, sleepMedicationDetail,
       sittingHoursPerDay, stressReason, restDayActive, restDayActiveDetail,
       neckCm, waistCm, hipCm, sinCinta,
@@ -446,7 +455,7 @@ export default function AthleteOnboardingWizard({ profile, onComplete, onNombre 
       lifestyleScope, lifestyleAreas, muscleGroupsToImprove, sinPreferenciaMuscular, hatedExercises,
       appetitePeakTime, dietSince, hadOverweightHistory, foodRelationshipGood,
       foodRelationshipReason, eatsTooFast, weightTendency, tomaSuplementos, supplements,
-      preferredDishTypes, excludedDishTypes,
+      preferredDishTypes, excludedDishTypes, repaso,
       sleepDeficitCauses, sleepRoutineOrScreen, sleepMedication, sleepMedicationDetail,
       sittingHoursPerDay, stressReason, restDayActive, restDayActiveDetail,
       neckCm, waistCm, hipCm, sinCinta,
@@ -534,9 +543,11 @@ export default function AthleteOnboardingWizard({ profile, onComplete, onNombre 
       case 16: return menuVariety != null;
       // 15 Cocina
       case 17: return cookingMaxTime != null && quiereRapidas != null && batchCookingPreferred != null;
-      // 17 Qué espera de su coach
-      case 19: return textoRelleno(coachExpectations);
-      // 0 bienvenida, 10 tupper y 16 resumen no piden nada.
+      // 16 Repaso de recetas (12-2026): obligatorio, se da por hecho al terminarlo.
+      case 18: return repaso != null || repasoAplazado;
+      // 18 Qué espera de su coach
+      case 20: return textoRelleno(coachExpectations);
+      // 0 bienvenida, 10 tupper y 17 resumen no piden nada.
       default: return true;
     }
   };
@@ -556,7 +567,7 @@ export default function AthleteOnboardingWizard({ profile, onComplete, onNombre 
                        comida · 12 gustos por grupos · 13 verduras · 14 menú
                        (las tres escalas de variedad, juntas) · 15 cocina
        Cierre          16 resumen · 17 qué esperas de tu coach */
-  const TOTAL_STEPS = 20;
+  const TOTAL_STEPS = 21;
 
   const finish = async () => {
     setSaving(true);
@@ -643,6 +654,7 @@ export default function AthleteOnboardingWizard({ profile, onComplete, onNombre 
         supplements: tomaSuplementos === true ? supplements.filter(x => x.name.trim()) : [],
         preferredDishTypes,
         excludedDishTypes,
+        ...(repaso && repaso.caprichos.length > 0 ? { caprichos: repaso.caprichos } : {}),
         sleepDeficitCauses: sleepDeficitCauses.filter(c => c !== DUERMO_BIEN),
         sleepRoutineOrScreen: sleepRoutineOrScreen || undefined,
         sleepMedication: sleepMedication === true,
@@ -676,7 +688,30 @@ export default function AthleteOnboardingWizard({ profile, onComplete, onNombre 
         currentInjuryLocation: noInjuries ? undefined : (injuries.trim() || undefined),
         completedAt: new Date().toISOString(),
       };
+      // El repaso de recetas va ANTES que la ficha y no es «best-effort»: si no
+      // se guardara, «Mi menú» se lo volvería a pedir entero. La ficha es lo que
+      // da el alta por hecha, así que es lo último que se escribe; reintentar
+      // repite las dos escrituras sin problema.
+      if (repaso) {
+        const antes = await getRecipeFavorites(profile.email);
+        const noAhora = new Set(repaso.dislikedIds);
+        const siAhora = new Set(repaso.recipeIds);
+        await saveRecipeFavorites({
+          ...antes,
+          athleteId: profile.email,
+          recipeIds: [...new Set([...antes.recipeIds.filter(id => !noAhora.has(id)), ...repaso.recipeIds])],
+          dislikedIds: [...new Set([...(antes.dislikedIds ?? []).filter(id => !siAhora.has(id)), ...repaso.dislikedIds])],
+          arranque: repaso.arranque,
+        });
+      }
       await saveOnboarding(data);
+      if (repaso) {
+        try {
+          await guardarRecomendaciones(profile.email, repaso.recomendaciones);
+        } catch (err) {
+          console.warn('No se pudieron guardar las recomendaciones:', err);
+        }
+      }
       // Las verduras habituales viven aparte, en AthleteNutritionConfig (las
       // comparte con NutritionHubScreen y el panel de análisis del coach), no
       // en el documento de onboarding. Best-effort: si falla, el atleta puede
@@ -693,6 +728,7 @@ export default function AthleteOnboardingWizard({ profile, onComplete, onNombre 
       // await, para que un fallo al guardar no se lleve por delante los pasos
       // que el atleta acaba de rellenar.
       borrarBorradorAlta(profile.email);
+      borrarBorradorDelRepaso(claveDelRepasoDelAlta(profile.email));
       setEnviado(true);
       onComplete();
     } catch (err) {
@@ -1586,9 +1622,61 @@ export default function AthleteOnboardingWizard({ profile, onComplete, onNombre 
           </StepShell>
         )}
 
+        {/* 16 · Repaso de recetas (12-2026, Dani): obligatorio. Lleva sus
+            propios botones; el pie del asistente vuelve cuando lo termina. */}
+        {step === 18 && !repaso && (
+          <RepasoDelAlta
+            email={profile.email}
+            meals={meals}
+            allergies={allergies.split(',').map(s => s.trim()).filter(Boolean)}
+            healthConditions={healthConditions}
+            dietType={(dietType || undefined) as DietType | undefined}
+            cookingMaxTime={cookingMaxTime ?? undefined}
+            liked={prefLiked}
+            disliked={prefDisliked}
+            preferredDishTypes={preferredDishTypes}
+            excludedDishTypes={excludedDishTypes}
+            quiereRapidas={quiereRapidas ?? undefined}
+            onAtras={() => setStep(17)}
+            onAplazar={() => { setRepasoAplazado(true); setStep(19); }}
+            onHecho={r => {
+              // Lo que ha contado en el repaso pasa a ser su ficha.
+              setPrefLiked(r.likedFoods);
+              setPrefDisliked(r.dislikedFoods);
+              setPreferredDishTypes(r.preferredDishTypes);
+              setExcludedDishTypes(r.excludedDishTypes);
+              if (r.quiereRapidas === true) setQuiereRapidas(true);
+              setRepaso(r);
+              setStep(19);
+            }}
+          />
+        )}
+        {step === 18 && repaso && (() => {
+          const votos = cuentaDeVotos([
+            ...repaso.recipeIds.map(() => ({ voto: 'siempre' as const })),
+            ...repaso.arranque.si.filter(id => !repaso.recipeIds.includes(id)).map(() => ({ voto: 'vale' as const })),
+            ...repaso.arranque.no.map(() => ({ voto: 'no' as const })),
+          ]);
+          const recs = resumenDeRecomendaciones(repaso.recomendaciones);
+          return (
+            <StepShell title="Tus platos, hecho" subtitle="Con esto sale tu primer menú. Lo podrás retocar siempre que quieras desde «Mi menú».">
+              <div className="bg-surface border border-accent/25 rounded-surface p-5 space-y-3">
+                <p className="flex items-center gap-3 text-body-s text-ink"><Icon name="favorite" size="m" className="text-accent-ink" />{votos.siempre} siempre · {votos.vale} valen · {votos.no} no</p>
+                {repaso.caprichos.length > 0 && <p className="flex items-center gap-3 text-body-s text-ink"><Icon name="cookie" size="m" className="text-accent-ink" />{repaso.caprichos.length === 1 ? '1 capricho' : `${repaso.caprichos.length} caprichos`}</p>}
+                {recs.si.length > 0 && <p className="flex items-start gap-3 text-body-s text-ink"><Icon name="check" size="m" className="text-accent-ink flex-shrink-0" />{recs.si.join(' · ')}</p>}
+              </div>
+              <button
+                type="button"
+                onClick={() => { borrarBorradorDelRepaso(claveDelRepasoDelAlta(profile.email)); setRepaso(null); }}
+                className="font-sans text-caption text-info hover:text-ink"
+              >Repetir el repaso desde el principio</button>
+            </StepShell>
+          );
+        })()}
+
         {/* ── BLOQUE 5 · CIERRE ─────────────────────────────────────────── */}
 
-        {step === 18 && (
+        {step === 19 && (
           <StepShell title="¡Todo listo! 💪" subtitle="Tu coach ya tiene lo que necesita para montar tu plan. Queda una última pregunta, y es la que más le importa.">
             <div className="bg-surface border border-accent/25 rounded-surface p-5 space-y-3">
               {[
@@ -1613,7 +1701,7 @@ export default function AthleteOnboardingWizard({ profile, onComplete, onNombre 
           </StepShell>
         )}
 
-        {step === 19 && (
+        {step === 20 && (
           <StepShell title="Una última cosa" subtitle="Tómate tu tiempo con esta — es la que más le importa a tu coach.">
             <div>
               <label htmlFor="athleteonboardingwizard-que-esperas-de-tu-entrenador" className="block font-sans text-caption text-ink-2 uppercase tracking-wider mb-2">
@@ -1643,7 +1731,7 @@ export default function AthleteOnboardingWizard({ profile, onComplete, onNombre 
           `flex-1` del contenido de arriba se comería el hueco de estos
           botones en vez de dejárselo. `pb` reserva la safe area de abajo,
           igual que el resto de paneles fijos de la app. */}
-      <div className="flex-none w-full max-w-lg mx-auto px-6 pt-3 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))] flex gap-3">
+      <div className={`flex-none w-full max-w-lg mx-auto px-6 pt-3 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))] flex gap-3 ${step === 18 && !repaso ? 'hidden' : ''}`}>
         {step > 0 && step < TOTAL_STEPS - 1 && (
           <Button variant="ghost" size="l" onClick={() => setStep(s => s - 1)}>Atrás</Button>
         )}
