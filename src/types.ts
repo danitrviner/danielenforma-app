@@ -185,6 +185,10 @@ export interface UserProfile {
     ejemplosVistos: string[]; // ids de paso cuyo aviso "EJEMPLO" ya no debe repetirse
     completadoEn?: string;    // ISO
   };
+  /** Paseo por la app (features/paseo, 02-12-2026): capítulos que el atleta ha
+   *  terminado y cuándo los terminó todos. Dato suyo, como `tutorial` (el tour
+   *  antiguo, apagado): tampoco está en la lista bloqueada de user_profiles. */
+  paseo?: { capitulos: string[]; terminadoEn?: string };
   /** Id de la última novedad («Qué hay de nuevo», data/novedades.ts) que el
    *  atleta ha cerrado. Dato suyo, como `tutorial`: tampoco está en la lista
    *  bloqueada de user_profiles. */

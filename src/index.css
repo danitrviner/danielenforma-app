@@ -1308,3 +1308,26 @@ input[type=range]::-webkit-slider-runnable-track {
 input[type=range]:focus {
   outline: none;
 }
+
+/* Paseo por la app (features/paseo/motor/Foco.tsx). El velo es la sombra del
+   propio hueco: un solo elemento, así que no hay costuras entre trozos de velo
+   ni un fotograma en el que el hueco y el velo no casen. */
+.paseo-hueco {
+  box-shadow: 0 0 0 200vmax color-mix(in oklab, var(--color-veil) 68%, transparent);
+  will-change: transform, width, height;
+}
+.paseo-anillo {
+  border: 2px solid var(--color-accent);
+  opacity: 0;
+  transition: opacity var(--duration-state) var(--ease-brand);
+}
+.paseo-hueco[data-visible='si'] .paseo-anillo {
+  opacity: 1;
+  animation: paseo-anillo 1.8s var(--ease-brand) infinite;
+}
+/* El borde del hueco late hacia fuera: dice «mira aquí» sin tapar lo que señala. */
+@keyframes paseo-anillo {
+  0%   { box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-accent) 60%, transparent); }
+  70%  { box-shadow: 0 0 0 10px color-mix(in oklab, var(--color-accent) 0%, transparent); }
+  100% { box-shadow: 0 0 0 10px color-mix(in oklab, var(--color-accent) 0%, transparent); }
+}

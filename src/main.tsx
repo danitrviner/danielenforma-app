@@ -84,6 +84,11 @@ const queryClient = new QueryClient({
 // Escribe por `escribirLocal`: la caché de consultas es de lo más gordo que
 // hay en localStorage y, escrita a pelo, no respetaba el techo que deja sitio
 // al SDK de Firestore (ver src/utils/almacenLocal.ts).
+/** Consultas que no se guardan entre recargas (ver `dehydrateOptions` abajo). */
+function noSePersiste(clave: unknown): boolean {
+  return clave === 'cdgCatalogo' || (typeof clave === 'string' && clave.startsWith('off'));
+}
+
 const persister = createSyncStoragePersister({
   storage: {
     getItem: k => window.localStorage.getItem(k),
@@ -109,7 +114,10 @@ createRoot(document.getElementById('root')!).render(
           // El catálogo CDG (~390 KB, solo el coach) no se persiste: con los
           // 1.037 ejercicios era un tercio del localStorage y basta con una
           // lectura por sesión (decisión de Dani, 27-10).
-          dehydrateOptions: { shouldDehydrateQuery: q => q.state.status === 'success' && q.queryKey[0] !== 'cdgCatalogo' },
+          // Open Food Facts (`off…`) tampoco: son archivos estáticos de Vercel
+          // (no gastan Firestore) y los prefijos llevan `Set`, que en JSON se
+          // guarda como `{}` y al recargar rompía el buscador (08-12).
+          dehydrateOptions: { shouldDehydrateQuery: q => q.state.status === 'success' && !noSePersiste(q.queryKey[0]) },
         }}
       >
         <BrowserRouter>
