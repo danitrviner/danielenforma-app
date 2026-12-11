@@ -1319,6 +1319,7 @@ export type ExperienceLevel = 'principiante' | 'intermedio' | 'avanzado';
 export type ActivityLevel   = 'sedentario' | 'poco_activo' | 'activo' | 'muy_activo';
 export type GoalBody        = 'aumentar_musculo' | 'reducir_grasa' | 'mantener';
 export type GoalCapacity    = 'fuerza' | 'fuerza_resistencia' | 'salud';
+export type GoalMain        = 'perder_grasa' | 'ganar_musculo' | 'recomposicion' | 'fuerza' | 'salud';
 
 export interface OnboardingMeal {
   intakeType:  number;    // 1=Desayuno 2=Media 3=Comida 4=Merienda 5=Cena
@@ -1355,6 +1356,12 @@ export interface OnboardingData {
   goalFreeText?:      string;         // cómo se ve/siente el atleta cuando consiga su objetivo
   goalTimelineMotivation?: string;    // para cuándo lo quiere y qué hay detrás (fecha, evento, motivo)
   coachExpectations?: string;         // qué espera de su entrenador — última pregunta del alta
+  /** Lo que el atleta dice querer, en una opción cerrada (paso «Tu objetivo»,
+   *  03-12-2026). No es `goalBody`: ese lo fija el coach para el cálculo de
+   *  calorías; este es el deseo del atleta, con sus palabras. */
+  goalMain?:          GoalMain;
+  goalShortTerm?:     string;         // en 3 meses, ¿con qué se daría por satisfecho?
+  goalLongTerm?:      string;         // en un año, ¿dónde le gustaría estar?
   // ── Actividad ─────────────────────────────────────────────────────────────
   activityLevel?:     ActivityLevel;
   // ── Objetivo ──────────────────────────────────────────────────────────────

@@ -143,6 +143,10 @@ const PrimeraSemanaHarness = import.meta.env.DEV
 const PreguntasHarness = import.meta.env.DEV
   ? pantallaDiferida('PreguntasDevHarness', () => import('./components/PreguntasDevHarness'))
   : null;
+// Banco de pruebas de la Ficha nueva del atleta (ruta /dev/ficha-atleta).
+const FichaAtletaHarness = import.meta.env.DEV
+  ? pantallaDiferida('FichaDevHarness', () => import('./components/fichaAtleta/FichaDevHarness'))
+  : null;
 // Banco de pruebas del paseo por la app (ruta /dev/paseo).
 const PaseoHarness = import.meta.env.DEV
   ? pantallaDiferida('PaseoDevHarness', () => import('./features/paseo/PaseoDevHarness'))
@@ -950,6 +954,14 @@ function AppContent() {
     return (
       <Suspense fallback={<div className="min-h-screen bg-bg" />}>
         <MensajesHarness />
+      </Suspense>
+    );
+  }
+
+  if (FichaAtletaHarness && location.pathname === '/dev/ficha-atleta') {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-bg" />}>
+        <FichaAtletaHarness />
       </Suspense>
     );
   }
