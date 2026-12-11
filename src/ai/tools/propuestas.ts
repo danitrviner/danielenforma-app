@@ -3,7 +3,7 @@
 // notas para Dani (add_coach_task) y el borrador de reporte. Nada de esto
 // llega al atleta sin aprobación.
 import { appendDossierFacts, coachActual, createAiProposal, updateAiProposal, getAiProposalsForAthlete, createCoachClientTask, getAthleteNutritionConfig, getBodyweightForAthlete, getCoachClientTasks, getDietCompletionLogsForAthlete, getDietsForAthlete, getExercises, getMesocycles, getNutritionProgram, getQuestionnairesByCoach, getResponsesForAthlete, getRoadmap, getWeeklyChallenge, getWeeklyChallengesForAthlete, getWorkoutAssignments, getWorkoutLogs, getWorkouts, saveCoachReport } from './datos.js';
-import { sesionesDeMesociclo, fechasDelMesociclo, cicloDiasDeMeso } from '../../utils/asignacionMesociclo.js';
+import { sesionesDeMesociclo, fechasDelMesociclo, cicloDiasDeMeso, asignacionesQueFaltan } from '../../utils/asignacionMesociclo.js';
 import { vueltasDelCiclo, mesocycleWeekNumber } from '../../utils/progression.js';
 import { repartoDesdeAsistente, sesionesDelReparto } from '../repartoAsistente.js';
 import { camposDeCalendario } from '../../utils/reordenarMeso.js';
@@ -27,7 +27,7 @@ import { addDays, hoyIsoLocal } from '../../utils/trainingWeek.js';
 import { leerDietaPropuesta, DietUpdatePayload, validateMesocyclePayload, avisosDeMesociclo, revisarObjetivoNutricional, MesocycleProposalPayload, validateNutritionPhases, validateWorkoutDays, claveDeEjercicio, WorkoutDayInput, WorkoutExerciseInput, validateLevelLadder, LadderLevelInput, LadderCriterionInput } from '../validators.js';
 import { Diet, Macros, Mesocycle, MuscleGroup, MuscleGroupConfig, MUSCLE_LABELS, PeriodizationBlockPayload, ProposalExpediente, DossierFact, DossierPatch } from '../../types.js';
 import { cambiosDeMesociclo, cambiosDeDieta, cambiosDePeriodizacion } from '../cambiosPropuesta.js';
-import { alimentosDelBancoDelCoach, contextoNutricional, findProfile, textoDeObjetivo, toResult } from './comunes.js';
+import { alimentosDelBancoDelCoach, contextoNutricional, extrasDeDieta, findProfile, textoDeObjetivo, toResult } from './comunes.js';
 import { esTipoDeBloque, TIPOS_DE_BLOQUE_VALIDOS } from './hipotesis.js';
 import { TIPOS_DE_BLOQUE, avisoDeEstrellas, enLista, nombreCortoDeZona, tipoDeBloqueNuevo } from '../../utils/hipotesisDeBloque/tiposDeBloque.js';
 import { SEMANAS_POR_DEFECTO } from '../../utils/hipotesisDeBloque/cifras.js';
@@ -198,6 +198,7 @@ export async function proposeNutritionProgram(
     alimentosDelBancoDelCoach(athleteEmail),
     contextoNutricional(athleteEmail),
   ]);
+  const extras = await extrasDeDieta(athleteEmail, fasesInput.map(f => (f.diet && typeof f.diet === 'object' ? f.diet as DietUpdatePayload : null)));
   const avisos: string[] = [];
 
   // La validación vive en validators.ts, con sus tests: aquí solo se construye.
@@ -240,7 +241,7 @@ export async function proposeNutritionProgram(
         problemas.push(`Fase "${nombre}": la dieta necesita name`);
         return;
       }
-      const leida = leerDietaPropuesta(bruta, alimentosDelCoach);
+      const leida = leerDietaPropuesta(bruta, alimentosDelCoach, extras);
       if (leida.issues.length || !leida.objetivo) {
         problemas.push(`Fase "${nombre}": ${leida.issues.map(x => x.message).join(' · ')}`);
         return;
@@ -659,8 +660,8 @@ export async function proposeDietUpdate(
   chatId: string,
   expediente?: ProposalExpediente,
 ): Promise<string> {
-  const [banco, contexto] = await Promise.all([alimentosDelBancoDelCoach(athleteEmail), contextoNutricional(athleteEmail)]);
-  const leida = leerDietaPropuesta(propuesta, banco);
+  const [banco, contexto, extras] = await Promise.all([alimentosDelBancoDelCoach(athleteEmail), contextoNutricional(athleteEmail), extrasDeDieta(athleteEmail, [propuesta])]);
+  const leida = leerDietaPropuesta(propuesta, banco, extras);
   if (leida.issues.length > 0 || !leida.objetivo) {
     return toResult({ valid: false, issues: leida.issues, note: 'Corrige estos problemas y vuelve a llamar a propose_diet_update.' });
   }
@@ -708,7 +709,9 @@ export async function proposeDietUpdate(
     proposalCreated: true,
     proposalId: proposal.id,
     kcal,
-    ...(revision.avisos.length ? { avisos: revision.avisos } : {}),
+    // Lo que suman las comidas con los macros REALES de lo colocado (etiquetas y recetas).
+    ...(leida.puesto ? { comidasSuman: leida.puesto, objetivo: leida.objetivo } : {}),
+    ...(revision.avisos.length || leida.avisos.length ? { avisos: [...revision.avisos, ...leida.avisos] } : {}),
     note: 'Propuesta creada. Dani la revisa y aprueba desde el panel del asistente antes de que el atleta la vea.',
   });
 }
@@ -1377,8 +1380,17 @@ export async function proposePublishBlock(athleteEmail: string, mesocycleId: str
   const asignadas = (await getWorkoutAssignments({ uid: profile.userId, email: profile.email })).filter(a => a.mesocycleId === meso.id);
   const fechas = sesiones.length ? fechasDelMesociclo(meso, sesiones.length) : [];
   const nombre = nombreDeMeso(meso);
+  // Lo MISMO que se calculará al aprobar: el resumen no puede prometer otra cosa.
+  const faltan = asignacionesQueFaltan(meso, sesiones, asignadas);
+  const fechasNuevas = faltan.map(f => f.date).sort();
+  if (sesiones.length > 0 && faltan.length === 0) {
+    return toResult({
+      proposalCreated: false, yaPublicado: true, mesociclo: nombre, entrenosEnElCalendario: asignadas.length,
+      note: `${nombre} ya está entero en el calendario del atleta (${asignadas.length} entrenos): no hay nada que publicar y no se crea propuesta.`,
+    });
+  }
   const summary = sesiones.length
-    ? `Publicar ${nombre} en el calendario: ${sesiones.length} sesiones × ${Math.max(...fechas.map(f => f.vuelta), 0)} vueltas = ${fechas.length} entrenos${asignadas.length ? ` (ya había ${asignadas.length})` : ''}`
+    ? `Publicar ${nombre} en el calendario: ${faltan.length} entrenos nuevos (${fechasNuevas[0]} → ${fechasNuevas[fechasNuevas.length - 1]}) · ${sesiones.length} sesiones × ${Math.max(...fechas.map(f => f.vuelta), 0)} vueltas${asignadas.length ? ` · ${asignadas.length} ya estaban` : ''}`
     : `Publicar ${nombre} en el calendario (todavía sin sesiones: aprueba antes las sesiones)`;
   const payload: PublishBlockProposalPayload = { mesocycleId: meso.id, mesocycleName: nombre };
   const proposal = await createAiProposal({
@@ -1388,8 +1400,12 @@ export async function proposePublishBlock(athleteEmail: string, mesocycleId: str
   await registrarPropuesta(athleteEmail, proposal.id, chatId, summary);
   return toResult({
     proposalCreated: true, proposalId: proposal.id, mesociclo: nombre, sesionesExistentes: sesiones.length,
+    ...(sesiones.length ? { entrenosNuevos: faltan.length, yaEstaban: asignadas.length, fechasNuevas: fechasNuevas.slice(0, 12) } : {}),
+    ...(sesiones.length && asignadas.length
+      ? { aviso: `El bloque ya estaba publicado en parte. Si Dani quitó o movió entrenos a mano, aprobar esto los vuelve a poner en su fecha original (${fechasNuevas.slice(0, 6).join(', ')}${fechasNuevas.length > 6 ? '…' : ''}): confírmalo con él antes.` }
+      : {}),
     note: sesiones.length
-      ? 'Al aprobar se crean las asignaciones que falten (las fechas ya asignadas no se duplican).'
+      ? 'Al aprobar se crean solo esos entrenos nuevos (las fechas ya asignadas no se duplican).'
       : 'Las sesiones todavía no existen: esta propuesta se aprueba DESPUÉS de las de propose_workout_days, y entonces publica lo que haya.',
   });
 }

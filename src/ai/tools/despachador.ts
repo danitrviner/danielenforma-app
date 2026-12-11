@@ -12,6 +12,12 @@ import type { GruposDelAsistente } from './propuestas.js';
 import { getCdgSemana, proposeProgresionIem, getAlternativasEjercicio } from './cdg.js';
 import { getResultadoEsperado, getCierreBloque } from './lectores.js';
 import { cerrarEsperado } from './propuestas.js';
+import { buscarEnDiario, getRecetasAtleta, resumenDiario } from './comida.js';
+import { getAlimentosAtleta, getRecetarioInfo, proposeAlimentoAtleta, proposeRecetaUpdate } from './recetario.js';
+import type { AlimentoPropuesto, RecetaPropuesta } from './recetario.js';
+import { getMenuAMedida, proposeMenuOpciones } from './menuAMedida.js';
+import { getCalendarioRevisiones } from './calendario.js';
+import { getCobros, proposeBaja, proposeRegistrarCobro, proposeRenovacion } from './crm.js';
 import { addCoachTask, apuntarHecho, draftCheckinFeedback, proposeRespuestaRevision, proposeMensajeAtleta, generateReportDraft, leerExpediente, proposeDietUpdate, proposeDossierUpdate, proposeLevelLadder, proposeMesocycle, proposeMesocycleTemplate, proposeNutritionProgram, proposePeriodizationBlock, proposePublishBlock, proposeRoadmapItems, proposeSetupConfig, proposeSpecialDay, proposeWeekPlan, proposeWeeklyChallenge, proposeWorkoutDays, proposeWorkoutTemplate } from './propuestas.js';
 /* ── Consentimiento: UNA puerta, no una lista ────────────────────────────────
    Hasta el 28-10-2026 aquí había una lista blanca de diez tools «con datos de
@@ -55,6 +61,8 @@ export async function executeTool(
       // debe hacer — el mensaje ya le dice que no insista.
       if (bloqueo) return { content: bloqueo, isError: false };
     }
+
+    const razon = typeof input.rationale === 'string' ? input.rationale : '';
 
     switch (name) {
       case 'get_client_brief':
@@ -381,6 +389,50 @@ export async function executeTool(
       case 'get_nutrition_analysis':
         if (!email) return { content: 'Falta athlete_email', isError: true };
         return { content: await getNutritionAnalysis(email), isError: false };
+      case 'get_recetas_atleta':
+        if (!email) return { content: 'Falta athlete_email', isError: true };
+        return { content: await getRecetasAtleta(email, typeof input.buscar === 'string' ? input.buscar : undefined), isError: false };
+      case 'buscar_en_diario':
+        if (!email) return { content: 'Falta athlete_email', isError: true };
+        return { content: await buscarEnDiario(email, { texto: typeof input.texto === 'string' ? input.texto : undefined, dias: input.dias, fecha: input.fecha, pagina: input.pagina }), isError: false };
+      case 'resumen_diario':
+        if (!email) return { content: 'Falta athlete_email', isError: true };
+        return { content: await resumenDiario(email, input.desde, input.hasta), isError: false };
+      case 'get_recetario':
+        return {
+          content: await getRecetarioInfo({
+            texto: typeof input.texto === 'string' ? input.texto : undefined,
+            grupo: typeof input.grupo === 'string' ? input.grupo : undefined,
+            id: typeof input.id === 'string' ? input.id : undefined,
+            comida: input.comida, solo_favoritas: input.solo_favoritas, pagina: input.pagina,
+            athlete_email: email || undefined,
+          }),
+          isError: false,
+        };
+      case 'propose_receta_update':
+        return { content: await proposeRecetaUpdate(input as RecetaPropuesta, razon, chatId, email || undefined), isError: false };
+      case 'get_menu_a_medida':
+        if (!email) return { content: 'Falta athlete_email', isError: true };
+        return { content: await getMenuAMedida(email), isError: false };
+      case 'propose_menu_opciones':
+        if (!email) return { content: 'Falta athlete_email', isError: true };
+        return { content: await proposeMenuOpciones(email, input.comidas, razon, chatId), isError: false };
+      case 'get_alimentos_atleta':
+        if (!email) return { content: 'Falta athlete_email', isError: true };
+        return { content: await getAlimentosAtleta(email, typeof input.texto === 'string' ? input.texto : undefined), isError: false };
+      case 'propose_alimento_atleta':
+        if (!email) return { content: 'Falta athlete_email', isError: true };
+        return { content: await proposeAlimentoAtleta(email, input as AlimentoPropuesto, razon, chatId), isError: false };
+      case 'get_calendario_revisiones':
+        return { content: await getCalendarioRevisiones(input), isError: false };
+      case 'get_cobros':
+        return { content: await getCobros(input), isError: false };
+      case 'propose_registrar_cobro':
+        return { content: await proposeRegistrarCobro(input, input, razon, chatId), isError: false };
+      case 'propose_renovacion':
+        return { content: await proposeRenovacion(input, input, razon, chatId), isError: false };
+      case 'propose_baja':
+        return { content: await proposeBaja(input, input, razon, chatId), isError: false };
       case 'get_progress_metrics':
         if (!email) return { content: 'Falta athlete_email', isError: true };
         return { content: await getProgressMetrics(email), isError: false };

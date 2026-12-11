@@ -12,7 +12,7 @@ import { stripUndefined } from './core';
 import { marcarCatalogoCambiado } from './catalogoVersionado';
 
 /** Colecciones que las apps sirven desde la copia local mientras el sello no cambie. */
-const CON_SELLO = new Set(['workouts', 'exercises', 'mesocycleTemplates']);
+const CON_SELLO = new Set(['workouts', 'exercises', 'mesocycleTemplates', 'crmPagos', 'crmServicios', 'crmContactos']);
 
 export async function restaurarDocumento(foto: SnapshotDocumento): Promise<void> {
   const ref = doc(db, foto.coleccion, foto.id);
