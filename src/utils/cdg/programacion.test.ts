@@ -4,7 +4,8 @@ import { crearMotor, expandirCatalogo, type CdgCatalogoCompacto } from './index'
 import { resumenSesion, sumarSesiones, usaRir5, formatearTiempo } from './programacion'
 import type { WorkoutExercise } from '../../types'
 
-const motor = crearMotor(expandirCatalogo(catalogoPrueba as CdgCatalogoCompacto))
+// Valores de la hoja original: el motor en modo Excel (músculo «Mediano» = 0 en el IF).
+const motor = crearMotor(expandirCatalogo(catalogoPrueba as CdgCatalogoCompacto), { corregirMediano: false })
 const N: Record<string, string> = {
   bulg: 'Sentadilla búlgara con mancuernas (dominante rodilla) - Cuádriceps, aductores, glúteo',
   goblet: 'Sentadilla goblet (dominante cadera, mayor dorsiflexión) - Glúteo, aductores, cuádriceps',
