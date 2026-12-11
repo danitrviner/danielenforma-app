@@ -215,7 +215,11 @@ export default function MiMenuDevHarness() {
     <QueryClientProvider client={qc}>
       <div className="mx-auto min-h-screen max-w-xl space-y-4 bg-bg px-4 py-4 text-ink">
         <p className="font-mono text-caption text-ink-3 uppercase tracking-widest">/dev/mi-menu — datos de mentira · guardar no escribe</p>
-        <MyMenuScreen profile={PERFIL} sinRepaso={!CON_REPASO} guardarRepaso={async () => {}} guardarArranque={async () => {}} guardarPersonalizacion={async () => {}} guardarMenu={FALLA ? async () => { throw new Error('sin permiso'); } : async () => {}} />
+        {/* Como en la app: «Mi menú» va dentro de la pestaña animada de Nutrición,
+            que hace de caja para los `fixed` de dentro (el repaso en negro, 11-12). */}
+        <div className="animate-desde-der">
+          <MyMenuScreen profile={PERFIL} sinRepaso={!CON_REPASO} guardarRepaso={async () => {}} guardarArranque={async () => {}} guardarPersonalizacion={async () => {}} guardarMenu={FALLA ? async () => { throw new Error('sin permiso'); } : async () => {}} />
+        </div>
         <p className="font-mono text-caption text-ink-3 uppercase tracking-widest pt-6">Perfil › Preferencias · la misma entrada, sin menú</p>
         <EntradaAPersonalizar email={EMAIL} guardar={async () => {}} guardarArranque={async () => {}} />
         <p className="font-mono text-caption text-ink-3 uppercase tracking-widest pt-6">Coach · Cliente › Dietas › Información</p>

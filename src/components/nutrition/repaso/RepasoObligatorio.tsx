@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AthleteNutritionConfig, OnboardingData, RecipeFavorites } from '../../../types';
 import {
@@ -169,8 +170,14 @@ function RepasoAbierto({ email, franjas, onHecho, onCerrar, guardar }: {
     }
   }
 
-  return (
-    <div className="fixed inset-0 z-50 bg-bg flex flex-col">
+  /* En un portal a `document.body`, como Sheet y Dialog. «Mi menú» vive dentro
+     de la pestaña animada de Nutrición (`animate-desde-der`, con `both`): una
+     animación de `transform` que sigue aplicada hace de caja para los `fixed`
+     de dentro, así que la pantalla completa se quedaba del alto de la pestaña
+     —cero, porque dentro solo está ella— y el atleta veía la pantalla en negro
+     al tocar «Empezar» (cliente de Dani, 11-12-2026). */
+  return createPortal(
+    <div className="fixed inset-0 z-[var(--z-modal)] bg-bg flex flex-col">
       <div className="flex-none w-full max-w-lg mx-auto px-6 pt-[calc(1.5rem+var(--safe-top,0px))] pb-2 flex items-center gap-2">
         <AtlasLogo alt="En Forma" className="w-7 h-7 object-contain" />
         <Wordmark />
@@ -199,6 +206,7 @@ function RepasoAbierto({ email, franjas, onHecho, onCerrar, guardar }: {
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
