@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  UserProfile, WorkoutAssignment, Workout, WorkoutEntryLog, WorkoutLog, Exercise, CardioAssignment,
+  UserProfile, WorkoutAssignment, Workout, WorkoutEntryLog, WorkoutExercise, WorkoutLog, Exercise, CardioAssignment,
 } from '../../types';
 import { Button, Icon, Dialog } from '../ui';
 import Pager from '../ui/Pager';
@@ -20,6 +20,7 @@ import { tonelajeMaximoAntesDe, type Logro } from '../../utils/logrosDelEjercici
 import { logrosDelCierre, mensajeTrasCerrar, comprobacionDelRir } from './cierreDeEjercicio';
 import { recordDeReps } from '../../utils/planDeLaSemana';
 import ExerciseCard from './ExerciseCard';
+import { detalleDelSustituto } from '../../utils/cambioDeEjercicio';
 import type { MotivoDeParada } from '../../utils/queTeParo';
 import ExerciseCloseCard from './ExerciseCloseCard';
 import ParejaAlternaCard, { type LadoDePareja } from './ParejaAlternaCard';
@@ -58,6 +59,12 @@ interface Props {
   referenciasNuevas?: boolean[];
   /** Ausente = la casilla no se ofrece. */
   marcarReferenciaNueva?: (exIdx: number, marcada: boolean) => void;
+  /** Por ejercicio, el PAUTADO si hoy se cambió por su sustituto
+   *  (utils/cambioDeEjercicio.ts). */
+  originales?: (WorkoutExercise | undefined)[];
+  /** Ausentes = no se ofrece cambiar (p. ej. al corregir una sesión hecha). */
+  onCambiarEjercicio?: (exIdx: number) => void;
+  onDeshacerCambio?: (exIdx: number) => void;
   /** D2: por ejercicio, qué paró la última serie y en cuáles se pregunta. */
   quePararon?: (string | undefined)[];
   marcarQueParo?: (exIdx: number, motivo: MotivoDeParada | undefined) => void;
@@ -126,6 +133,7 @@ export default function WorkoutSessionPlayer({
   profile, activeAssignment, activeWorkout, playerSets, updateSet, addSetRow, prevEntries,
   exerciseNoteInputs, updateExerciseNote,
   referenciasNuevas, marcarReferenciaNueva,
+  originales, onCambiarEjercicio, onDeshacerCambio,
   quePararon, marcarQueParo, preguntarQueParo,
   molestias, marcarMolestia, comoLlega, onComoLlega,
   getExercise, getPersonalNote, logs, exerciseProgressById, handleFinish, isFinishing,
@@ -470,6 +478,8 @@ export default function WorkoutSessionPlayer({
   const marcarReferenciaNuevaStable = useEstable((exIdx: number, marcada: boolean) => marcarReferenciaNueva?.(exIdx, marcada));
   const marcarQueParoStable = useEstable((exIdx: number, motivo: MotivoDeParada | undefined) => marcarQueParo?.(exIdx, motivo));
   const handleMarkDoneStable = useEstable(handleMarkDone);
+  const cambiarStable = useEstable((exIdx: number) => onCambiarEjercicio?.(exIdx));
+  const deshacerCambioStable = useEstable((exIdx: number) => onDeshacerCambio?.(exIdx));
   // `EMPEZAR YA` / `SIGUIENTE`: el descanso termina AHORA, no desaparece.
   // La actividad sigue viva en «a por la serie N» (§3.2).
   const onSkipRestStable = useEstable(() => {
@@ -506,6 +516,8 @@ export default function WorkoutSessionPlayer({
       onToggleReferencia: (marcada: boolean) => marcarReferenciaNuevaStable(exIdx, marcada),
       onQueParo: (motivo: MotivoDeParada | undefined) => marcarQueParoStable(exIdx, motivo),
       onCerrarEjercicio: () => cerrarConTecnicaPendiente(exIdx),
+      onCambiar: () => cambiarStable(exIdx),
+      onDeshacerCambio: () => deshacerCambioStable(exIdx),
     }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   ), [activeWorkout.exercises]);
@@ -611,6 +623,18 @@ export default function WorkoutSessionPlayer({
     }, { aTuRir: 0, hechas: 0 })
     : null;
 
+  // Cambio por el sustituto: qué se ofrece (con su última marca) o de cuál
+  // viene. Textos sueltos y no un objeto: no rompen el React.memo de la tarjeta.
+  const cambioDe = (exIdx: number): { sustitutoNombre?: string; sustitutoDetalle?: string; cambiadoDe?: string } => {
+    const original = originales?.[exIdx];
+    if (original) return { cambiadoDe: getExercise(original.exerciseId)?.name ?? 'el ejercicio pautado' };
+    const we = orderedExercises[exIdx];
+    if (!onCambiarEjercicio || !we?.sustituto || we.sustituto === we.exerciseId) return {};
+    const sust = getExercise(we.sustituto);
+    if (!sust) return {};
+    return { sustitutoNombre: sust.name, sustitutoDetalle: detalleDelSustituto(sust, prevEntries.find(e => e.exerciseId === sust.id)) };
+  };
+
   const nombreDePagina = (pg: number[] | undefined) => pg?.map(i => getExercise(orderedExercises[i]?.exerciseId)?.name).filter(Boolean).join(' + ') || undefined;
   const irALaSiguiente = () => setPageIdx(i => Math.min(i + 1, paginas.length - 1));
 
@@ -695,6 +719,9 @@ export default function WorkoutSessionPlayer({
         cambios={avisoSesion?.datos.porEjercicio[exIdx]}
         onCerrarEjercicio={estadoDelEjercicio(exSets) === 'tecnica-pendiente' ? cb.onCerrarEjercicio : undefined}
         fuera={fuera}
+        {...cambioDe(exIdx)}
+        onCambiar={cambioDe(exIdx).sustitutoNombre ? cb.onCambiar : undefined}
+        onDeshacerCambio={cambioDe(exIdx).cambiadoDe && onDeshacerCambio ? cb.onDeshacerCambio : undefined}
       />
       </div>
     );

@@ -51,7 +51,10 @@ export type NotificationType =
   | 'cuestionario_nuevo'
   // Un mensaje del coach en su canal (29-10): cambio explicado, acuse de un
   // problema, hito, línea suelta. Ver `MensajeCoach`.
-  | 'coach_mensaje';
+  | 'coach_mensaje'
+  // Al coach: un atleta ha cambiado el mismo ejercicio por su sustituto varias
+  // veces en pocas semanas (08-12-2026). Ver utils/cambioDeEjercicio.ts.
+  | 'cambio_ejercicio_repetido';
 
 export interface AppNotification {
   id: string;                   // deterministic dedup key
@@ -736,6 +739,12 @@ export interface WorkoutExercise {
    *  que la comparten se hacen por turnos (A1, B1, A2, B2…). Una clave suelta
    *  no significa nada. Ver src/utils/seriesAlternas.ts. */
   alterna?: string;
+  /** Ejercicio (id del catálogo) por el que el atleta puede cambiar este en la
+   *  sesión, p. ej. si la máquina está ocupada (08-12-2026, decisión de Dani:
+   *  uno fijo por ejercicio). El cambio es de un día: el plan no se toca y el
+   *  registro guarda el hecho con `WorkoutEntryLog.cambioDe`. Ver
+   *  utils/cambioDeEjercicio.ts. */
+  sustituto?: string;
   // Progresión automática por semana del mesociclo (periodización) — cada regla es un
   // escalón que entra en `atWeek` y se mantiene hasta que una regla posterior lo
   // sustituye (acumulativo, no un delta de una sola semana). Se aplica en el momento de
@@ -925,6 +934,10 @@ export interface WorkoutEntryLog {
   /** Molestia de 1 a 10 en este ejercicio (D5, 11-11-2026). Solo se pregunta
    *  si el atleta dice que lo que le paró fue una molestia. */
   molestia?: number;
+  /** El ejercicio PAUTADO (id) cuando el atleta lo cambió en la sesión por su
+   *  sustituto (`WorkoutExercise.sustituto`). `exerciseId` es siempre el que
+   *  hizo de verdad: tonelaje, 1RM y series por grupo cuentan lo real. */
+  cambioDe?: string;
 }
 
 export interface WorkoutLog {

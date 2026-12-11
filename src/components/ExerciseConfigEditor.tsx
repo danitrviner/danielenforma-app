@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { WorkoutExercise, WorkoutTechnique, WarmupMode, WarmupSet, WorkoutSetGroup, WeeklyProgressionRule } from '../types';
+import { Exercise, WorkoutExercise, WorkoutTechnique, WarmupMode, WarmupSet, WorkoutSetGroup, WeeklyProgressionRule } from '../types';
 import { TECHNIQUE_EMOJI, TECHNIQUE_LABEL, TECHNIQUE_COLOR, TECHNIQUE_DESCRIPTION } from '../utils/workoutTechniques';
 import { TECNICAS_ELEGIBLES } from '../utils/tecnicaDeSerie';
 import AjustesDeTecnicaEditor from './AjustesDeTecnicaEditor';
 import { syncAggregateFromGroups, newSetGroup } from '../utils/setGroups';
 import { Icon, SegmentedControl } from './ui';
+import SustitutoEditor from './SustitutoEditor';
 
 interface Props {
   we: WorkoutExercise;
@@ -24,6 +25,12 @@ interface Props {
   marcas?: Partial<Record<string, string>>;
   /** Recordatorio del alcance en la técnica al editar una semana (14-e). */
   alcanceTecnica?: string;
+  /** Catálogo de ejercicios: con él se ofrece el chip «Cambio» (sustituto
+   *  fijo para la sesión). Ausente = no se ofrece (p. ej. al editar una
+   *  semana concreta del mesociclo: el sustituto es de la base). */
+  ejercicios?: readonly Exercise[];
+  /** Atleta del mesociclo: los sugeridos se filtran por su material. */
+  athleteEmail?: string;
 }
 
 /** Columnas de la vista en filas: mover · nº · ejercicio · series · reps ·
@@ -36,6 +43,8 @@ export const COLUMNAS_FILA = 'grid-cols-[20px_24px_minmax(160px,1fr)_88px_64px_9
 // obligaba a etiquetar algo que no hacía falta etiquetar. Estas cuatro son
 // sugerencias, no la lista cerrada: "Escribir..." abre un campo libre.
 const ETIQUETAS_SUGERIDAS = ['Pesado', 'Ligero', 'Al fallo'];
+
+const recortar = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
 
 function formatRest(seconds: number): string {
   if (seconds < 60) return `${seconds}s`;
@@ -142,9 +151,9 @@ function ConfigCells({ sets, reps, rest, onSets, onReps, onRest }: {
 // Las cinco cosas que se configuran DESPUÉS de decidir series/reps/RIR. Cada
 // una es un chip; como mucho una está abierta. El orden es el de uso real: la
 // nota al atleta es lo que más se escribe, el vídeo lo que menos.
-type Seccion = 'nota' | 'tecnica' | 'calentamiento' | 'progresion' | 'video';
+type Seccion = 'nota' | 'tecnica' | 'calentamiento' | 'progresion' | 'video' | 'cambio';
 
-const SECCIONES: Seccion[] = ['nota', 'tecnica', 'calentamiento', 'progresion', 'video'];
+const SECCIONES: Seccion[] = ['nota', 'tecnica', 'calentamiento', 'progresion', 'video', 'cambio'];
 
 const ETIQUETA_SECCION: Record<Seccion, string> = {
   nota:          'Nota',
@@ -152,6 +161,7 @@ const ETIQUETA_SECCION: Record<Seccion, string> = {
   calentamiento: 'Calentam.',
   progresion:    'Progresión',
   video:         'Vídeo',
+  cambio:        'Cambio',
 };
 
 function ChipSeccion({ etiqueta, valor, activa, abierta, onClick, discreto }: {
@@ -190,7 +200,7 @@ function ChipSeccion({ etiqueta, valor, activa, abierta, onClick, discreto }: {
 // video reminder and warm-up mode. Used identically from WorkoutsScreen (shared routine
 // library) and from MesocycleManager's generator preview + "Ejercicios programados" tab,
 // so a coach configures an exercise the same way no matter which screen they're on.
-export default function ExerciseConfigEditor({ we, onChange, mesoWeeks, disposicion = 'tarjeta', inicio, acciones, marcas = {}, alcanceTecnica }: Props) {
+export default function ExerciseConfigEditor({ we, onChange, mesoWeeks, disposicion = 'tarjeta', inicio, acciones, marcas = {}, alcanceTecnica, ejercicios, athleteEmail }: Props) {
   const enFila = disposicion === 'fila';
   const hasGroups = (we.setGroups?.length ?? 0) > 0;
 
@@ -297,6 +307,10 @@ export default function ExerciseConfigEditor({ we, onChange, mesoWeeks, disposic
       activa: !!we.recordVideoSet,
       valor: we.recordVideoSet === 'all' ? 'todas' : we.recordVideoSet ? `serie ${we.recordVideoSet}` : undefined,
     },
+    cambio:        {
+      activa: !!we.sustituto,
+      valor: we.sustituto ? recortar(ejercicios?.find(e => e.id === we.sustituto)?.name ?? '1', 22) : undefined,
+    },
   };
 
   const totalSets = hasGroups ? (we.setGroups || []).reduce((s, g) => s + Math.max(1, g.sets || 1), 0) : we.sets;
@@ -347,7 +361,7 @@ export default function ExerciseConfigEditor({ we, onChange, mesoWeeks, disposic
   const ajustes = (
     <div className={enFila ? 'space-y-1.5 ml-[60px]' : 'space-y-1.5 border-t border-hairline pt-2'}>
       <div className="flex flex-wrap gap-1.5">
-        {SECCIONES.filter(sec => sec !== 'progresion' || mesoWeeks !== undefined).map(sec => (
+        {SECCIONES.filter(sec => (sec !== 'progresion' || mesoWeeks !== undefined) && (sec !== 'cambio' || !!ejercicios)).map(sec => (
           <ChipSeccion
             key={sec}
             etiqueta={ETIQUETA_SECCION[sec]}
@@ -523,6 +537,10 @@ export default function ExerciseConfigEditor({ we, onChange, mesoWeeks, disposic
             Añadir escalón de progresión
           </button>
         </div>
+      )}
+
+      {abierta === 'cambio' && ejercicios && (
+        <SustitutoEditor we={we} ejercicios={ejercicios} athleteEmail={athleteEmail} onChange={onChange} />
       )}
 
       {abierta === 'video' && (

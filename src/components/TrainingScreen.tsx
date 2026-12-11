@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { PlanSemanal, UserProfile, Workout, WorkoutAssignment, WorkoutLog, WorkoutEntryLog } from '../types';
+import { PlanSemanal, UserProfile, Workout, WorkoutAssignment, WorkoutLog, WorkoutEntryLog, WorkoutExercise } from '../types';
+import { cambiarEjercicio, cambiosRepetidos, reaplicarCambios, sustitutoOfrecido, AVISO_CAMBIOS } from '../utils/cambioDeEjercicio';
+import { createNotificationDeduped } from '../db/notifications';
+import { COACH_EMAIL } from '../utils/coach';
 import LoadHistoryPanel from './LoadHistoryPanel';
 import {
   getWorkoutAssignmentsForAthlete, getWorkoutsByIds, getExercises,
@@ -234,6 +237,9 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
   const [exerciseNoteInputs, setExerciseNoteInputs] = useState<string[]>([]);
   // D3: por ejercicio, si hoy cambia la máquina o el recorrido (referencia nueva).
   const [referenciasNuevas, setReferenciasNuevas] = useState<boolean[]>([]);
+  // Por ejercicio (índice en orden), el ejercicio PAUTADO si hoy se ha
+  // cambiado por su sustituto (utils/cambioDeEjercicio.ts). Solo esta sesión.
+  const [originales, setOriginales] = useState<(WorkoutExercise | undefined)[]>([]);
   // D2: por ejercicio, qué paró la última serie (lo contesta al cerrarlo).
   const [quePararon, setQuePararon] = useState<(MotivoDeParada | undefined)[]>([]);
   // D5: molestia de 1 a 10 por ejercicio. D4: cómo llega hoy.
@@ -511,7 +517,10 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
     setSessionStartedAt(retomada.iniciadaEn);
 
     setActiveAssignment(assignment);
-    setActiveWorkout(wo);
+    // Los cambios por el sustituto que ya había en el borrador.
+    const conCambios = reaplicarCambios(wo.exercises.slice().sort((a, b) => a.order - b.order), borrador?.cambios, exercises);
+    setActiveWorkout({ ...wo, exercises: conCambios.ejercicios });
+    setOriginales(conCambios.originales);
     // El panel de la semana manda. Si entre una apertura y otra la marcó o la
     // desmarcó, las filas del borrador que no ha tocado pasan al otro modo.
     const arrancaFuera = fueraAlAbrir(fueraActivo, marcadaEnElPanel);
@@ -610,6 +619,11 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
       return esMotivoDeParada(m) ? m : undefined;
     }));
     setMolestias(orderedExercises.map(we => existingLog.entries.find(e => e.exerciseId === we.exerciseId)?.molestia));
+    // Lo que se cambió ese día sigue constando como cambio al corregir.
+    setOriginales(orderedExercises.map(we => {
+      const de = existingLog.entries.find(e => e.exerciseId === we.exerciseId)?.cambioDe;
+      return de ? { ...we, exerciseId: de } : undefined;
+    }));
     setComoLlega(existingLog.comoLlega);
     setComoLlegaNota(existingLog.comoLlegaNota);
     setFuera(esSesionFuera(existingLog));
@@ -636,6 +650,7 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
     setPrevEntries([]);
     setExerciseNoteInputs([]);
     setReferenciasNuevas([]);
+    setOriginales([]);
     setQuePararon([]);
     setMolestias([]);
     setComoLlega(undefined);
@@ -717,6 +732,35 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
     return tipoDeSemana(meso, mesocycleWeekNumber(meso.startDate, activeAssignment.date, cicloDiasDeMeso(meso)));
   }, [activeAssignment, mesocycles]);
 
+  // Cambiar un ejercicio por el sustituto que dejó el coach (08-12-2026): solo
+  // en esta sesión, con la misma pauta, y la tabla se rellena con lo último
+  // que hizo de ESE ejercicio. Solo antes de marcar ninguna serie.
+  const ponerEjercicio = (exIdx: number, nuevo: WorkoutExercise, original: WorkoutExercise | undefined) => {
+    if (!activeWorkout) return;
+    const ordenados = activeWorkout.exercises.slice().sort((a, b) => a.order - b.order);
+    const actual = ordenados[exIdx];
+    if (!actual || (playerSets[exIdx] ?? []).some(s => s.done)) return;
+    setActiveWorkout({ ...activeWorkout, exercises: activeWorkout.exercises.map(we => (we === actual ? nuevo : we)) });
+    setOriginales(prev => { const next = [...prev]; next[exIdx] = original; return next; });
+    const [filas] = prefillWorkoutSets({ ...activeWorkout, exercises: [nuevo] }, prevEntries, id => saltoReal(logs, id), tipoSemanaActiva, fuera);
+    setPlayerSets(prev => { const next = [...prev]; next[exIdx] = filas ?? []; return next; });
+    // «Otra máquina» era del ejercicio de antes.
+    setReferenciasNuevas(prev => { const next = [...prev]; next[exIdx] = false; return next; });
+  };
+
+  const cambiarPorSustituto = (exIdx: number) => {
+    const we = activeWorkout?.exercises.slice().sort((a, b) => a.order - b.order)[exIdx];
+    const sustituto = we && sustitutoOfrecido(we, exercises);
+    if (!we || !sustituto || originales[exIdx]) return;
+    ponerEjercicio(exIdx, cambiarEjercicio(we, sustituto), we);
+    void haptics.light();
+  };
+
+  const deshacerCambio = (exIdx: number) => {
+    const original = originales[exIdx];
+    if (original) ponerEjercicio(exIdx, original, undefined);
+  };
+
   const marcarQueParo = (exIdx: number, motivo: MotivoDeParada | undefined) => {
     setQuePararon(prev => {
       const next = [...prev];
@@ -785,11 +829,15 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
       ...(comoLlegaNota != null ? { comoLlegaNota } : {}),
       fuera,
       workoutNoteInput,
+      cambios:           originales.some(Boolean)
+        ? activeWorkout.exercises.slice().sort((a, b) => a.order - b.order)
+            .map((we, i) => (originales[i] ? { de: originales[i]!.exerciseId, a: we.exerciseId } : null))
+        : undefined,
       guardadoEn:        new Date().toISOString(),
       formaPrescrita:    formaPrescritaRef.current,
     });
   }, [activeAssignment, activeWorkout, playerSets, exerciseNoteInputs, referenciasNuevas, quePararon, molestias, comoLlega, fuera, workoutNoteInput,
-      celebration, canFinish, profile.email, comoLlegaNota]);
+      celebration, canFinish, profile.email, comoLlegaNota, originales]);
 
   const handleFinish = async () => {
     if (!activeAssignment || !activeWorkout || !canFinish) return;
@@ -807,6 +855,7 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
           sets: seriesHechas<SetInput>(playerSets[exIdx] || []).map(s => serieConFuera(filaASerie(s), fuera)),
           note: (exerciseNoteInputs[exIdx] || '').trim() || undefined,
           ...(referenciasNuevas[exIdx] ? { nuevaReferencia: true } : {}),
+          ...(originales[exIdx] ? { cambioDe: originales[exIdx]!.exerciseId } : {}),
           ...(quePararon[exIdx] ? { queParo: quePararon[exIdx] } : {}),
           // La molestia solo vale mientras siga diciendo que eso fue lo que le paró.
           ...(quePararon[exIdx] === 'molestia' && molestias[exIdx] ? { molestia: molestias[exIdx] } : {}),
@@ -917,6 +966,22 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
          subir. Solo cuesta lecturas al terminar una sesión, no en cada
          apertura de la app. */
       marcarRetoParaReevaluar(queryClient, profile.email);
+      // Si con este entreno ya van 3 cambios del mismo ejercicio en 4
+      // semanas, se avisa al coach: quizá toca cambiarlo en el plan.
+      for (const { exerciseId, veces } of cambiosRepetidos(logs, { date: activeAssignment.date, entries })) {
+        const hecho = entries.find(e => e.cambioDe === exerciseId);
+        const de = getExercise(exerciseId)?.name ?? 'un ejercicio';
+        const por = hecho ? getExercise(hecho.exerciseId)?.name ?? 'su sustituto' : 'su sustituto';
+        void createNotificationDeduped(`notif_cambio_${profile.email}_${exerciseId}_${activeAssignment.date}`, {
+          recipientEmail: COACH_EMAIL,
+          type: 'cambio_ejercicio_repetido',
+          title: `${profile.displayName || profile.email}: cambia ${de} a menudo`,
+          body: `Lo ha cambiado por ${por} ${veces} veces en ${AVISO_CAMBIOS.dias / 7} semanas. ¿Lo sustituyes en el plan?`,
+          link: 'clients',
+          createdAt: new Date().toISOString(),
+          read: false,
+        }).catch(console.error);
+      }
       // 05-5. El entrenamiento ya está en Firestore: el borrador local sobra.
       // Va después de las escrituras y no antes, para que un fallo al
       // guardar deje el trabajo del atleta donde estaba.
@@ -1074,6 +1139,9 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
         updateExerciseNote={updateExerciseNote}
         referenciasNuevas={referenciasNuevas}
         marcarReferenciaNueva={marcarReferenciaNueva}
+        originales={originales}
+        onCambiarEjercicio={editingLogId ? undefined : cambiarPorSustituto}
+        onDeshacerCambio={editingLogId ? undefined : deshacerCambio}
         quePararon={quePararon}
         marcarQueParo={marcarQueParo}
         preguntarQueParo={preguntarQueParo}
