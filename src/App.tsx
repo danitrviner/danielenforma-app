@@ -208,6 +208,18 @@ const HipotesisBloqueHarness = import.meta.env.DEV
 const NutricionHarness = import.meta.env.DEV
   ? pantallaDiferida('NutricionDevHarness', () => import('./components/NutricionDevHarness'))
   : null;
+// Maquetas del repaso de recetas dentro del alta (ruta /dev/repaso-alta).
+const RepasoAltaHarness = import.meta.env.DEV
+  ? pantallaDiferida('RepasoAltaDevHarness', () => import('./components/RepasoAltaDevHarness'))
+  : null;
+// El repaso de recetas de verdad, con el recetario real y sin guardar (ruta /dev/repaso).
+const RepasoHarness = import.meta.env.DEV
+  ? pantallaDiferida('RepasoDevHarness', () => import('./components/RepasoDevHarness'))
+  : null;
+// Lo que el repaso deja ver en el menú: tabla del coach y etiquetas del plato (ruta /dev/repaso-en-menu).
+const RepasoEnMenuHarness = import.meta.env.DEV
+  ? pantallaDiferida('RepasoEnMenuDevHarness', () => import('./components/RepasoEnMenuDevHarness'))
+  : null;
 // Banco de pruebas de «Mi menú» del atleta: ración ajustable y caprichos (ruta /dev/mi-menu).
 const MiMenuHarness = import.meta.env.DEV
   ? pantallaDiferida('MiMenuDevHarness', () => import('./components/MiMenuDevHarness'))
@@ -1008,6 +1020,27 @@ function AppContent() {
     return (
       <Suspense fallback={<div className="min-h-screen bg-bg" />}>
         <PlanSemanaHarness />
+      </Suspense>
+    );
+  }
+  if (RepasoAltaHarness && location.pathname === '/dev/repaso-alta') {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-bg" />}>
+        <RepasoAltaHarness />
+      </Suspense>
+    );
+  }
+  if (RepasoHarness && location.pathname === '/dev/repaso') {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-bg" />}>
+        <RepasoHarness />
+      </Suspense>
+    );
+  }
+  if (RepasoEnMenuHarness && location.pathname === '/dev/repaso-en-menu') {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-bg" />}>
+        <RepasoEnMenuHarness />
       </Suspense>
     );
   }

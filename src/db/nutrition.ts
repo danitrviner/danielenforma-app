@@ -421,6 +421,22 @@ export async function guardarGustosDePlato(
   await setDoc(doc(db, 'athleteNutritionConfigs', athleteEmail), { athleteId: athleteEmail, ...campos }, { merge: true });
 }
 
+/** Lo que acepta de «Dani te recomienda» (repaso de recetas, 12-2026). Solo
+ *  ese campo y con merge, por lo mismo que `guardarGustosDePlato`. */
+export async function guardarRecomendaciones(
+  athleteEmail: string,
+  recomendaciones: NonNullable<AthleteNutritionConfig['recomendaciones']>,
+): Promise<void> {
+  const localKey = `enforma_nutri_config_${athleteEmail}`;
+  try {
+    const raw = localStorage.getItem(localKey);
+    const local: AthleteNutritionConfig = raw ? JSON.parse(raw) as AthleteNutritionConfig : { athleteId: athleteEmail, enabledModes: ['OMNIVORO'] };
+    escribirLocal(localKey, JSON.stringify({ ...local, recomendaciones }));
+  } catch { /* sin copia local */ }
+  if (forceLocalOnly) return;
+  await setDoc(doc(db, 'athleteNutritionConfigs', athleteEmail), { athleteId: athleteEmail, recomendaciones }, { merge: true });
+}
+
 export async function guardarRacionPropia(athleteEmail: string, clave: string, gramos: number | null): Promise<void> {
   const localKey = `enforma_nutri_config_${athleteEmail}`;
   try {

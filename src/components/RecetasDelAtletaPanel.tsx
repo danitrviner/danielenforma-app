@@ -29,6 +29,7 @@ import EditorDePaquete from './EditorDePaquete';
 import { RecipeDetail } from './RecipesScreen';
 import RecetasDelGeneradorPanel from './RecetasDelGeneradorPanel';
 import ReglasDeRecetasPanel from './ReglasDeRecetasPanel';
+import ResumenDelRepaso from './nutrition/repaso/ResumenDelRepaso';
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Dietas › Información › Recetas del atleta (10-2026)
@@ -558,6 +559,9 @@ export default function RecetasDelAtletaPanel({ athleteEmail, athleteUid, diets,
           </div>
         )}
       </div>
+
+      {/* Lo que dijo en su repaso de platos: lo que le toca hacer al coach, primero */}
+      <ResumenDelRepaso favoritos={favoritos} recomendaciones={nutritionConfig?.recomendaciones} caprichos={onboarding?.caprichos} />
 
       {/* El tablero */}
       <div className="grid gap-4 lg:grid-cols-2 items-start">

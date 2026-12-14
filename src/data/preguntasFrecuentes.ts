@@ -462,27 +462,43 @@ export const PREGUNTAS_FRECUENTES: TemaFrecuente[] = [
         id: 'ensename-gustos',
         pregunta: '¿Cómo le enseño a la app qué platos me gustan?',
         respuesta: [
-          'Con «Enséñame qué te gusta», en Nutrición › Mi Menú. Es lo primero que te recomiendo hacer cuando tengas el plan, porque tu menú sale de ahí.',
+          'Con «Personalizar mi menú», en Nutrición › Mi Menú. La primera vez te pide empezar por 40 platos; es lo primero que te recomiendo hacer cuando tengas el plan, porque tu menú sale de ahí.',
           { lista: [
             'Te enseña 40 recetas, una a una, con su foto.',
-            'A cada una le dices «Me la comería» o «No es para mí». No pienses mucho: lo primero que te salga.',
+            'A cada una le das a «Siempre» (te encanta), «Vale» (te la comerías) o «No la quiero» (no te vuelve a salir). No pienses mucho: lo primero que te salga.',
             'Si te cansas, «Seguir luego» y lo retomas donde lo dejaste.',
             'Al final te hace un par de preguntas para confirmar lo que ha visto claro (por ejemplo, si no te gusta un alimento que se repite en las que has rechazado).',
           ] },
-          'Cuando lo terminas, la tarjeta pasa a llamarse «Tus gustos». Desde ahí ves lo que has contestado, lo cambias y puedes pedir «Ver 10 más» para seguir afinando. Lo que guardes, tu próximo menú ya lo tiene en cuenta.',
+          'Cuando lo terminas, «Personalizar mi menú» te abre ya la lista de recetas de cada comida, donde cambias lo que has marcado y sigues afinando cuando quieras. Lo que guardes, tu próximo menú ya lo tiene en cuenta.',
+        ],
+      },
+      {
+        id: 'repaso-de-platos',
+        pregunta: '¿Qué es el repaso de platos que me pide Mi menú?',
+        respuesta: [
+          'Es la forma de que tu menú salga a tu gusto desde el primer día. Ves unos 80 platos, repartidos por las comidas que haces, y a cada uno le dices:',
+          { lista: [
+            'No: no te lo comerías de ninguna forma.',
+            'Con cambios: te vale quitándole algo, y marcas qué le quitarías.',
+            'Vale: te lo comerías.',
+            'Siempre: te encanta y quieres que salga a menudo.',
+          ] },
+          'No busques la receta perfecta: después, en tu menú, puedes cambiar un ingrediente, cambiar la comida entera o quitar un alimento para siempre. Si dices que no a muchos seguidos, la app para y te pregunta qué no te cuadra para enseñarte otros.',
+          'Al terminar eliges tu fruta y tus caprichos, y ves las recomendaciones de Dani (más legumbre, fruta, verdura…) con dos ritmos: «para empezar» y «objetivo». Tú decides qué entra y lo puedes cambiar cuando quieras.',
+          'Son unos diez minutos y se guarda solo: si lo dejas a medias, sigues donde lo dejaste.',
         ],
       },
       {
         id: 'personalizar-menu',
         pregunta: '¿Puedo elegir yo las recetas de mi menú?',
         respuesta: [
-          'Sí. En Nutrición › Mi Menú, justo debajo de «Tus gustos», tienes «Personalizar mi menú». Ahí ves las recetas que te pueden salir en cada comida (desayuno, comida, cena…), cada una con tres botones:',
+          'Sí. En Nutrición › Mi Menú tienes «Personalizar mi menú». Ahí ves las recetas que te pueden salir en cada comida (desayuno, comida, cena…), cada una con tres botones:',
           { lista: [
             'Siempre (corazón): te gusta mucho y quieres que salga a menudo.',
             'Vale: te parece bien que salga de vez en cuando.',
             'No la quiero: no te vuelve a salir.',
           ] },
-          'Arriba eliges la comida, y tienes un buscador para encontrar una receta concreta. Si prefieres ir rápido, «Una a una» te las enseña de una en una con tres botones grandes, como en «Tus gustos». En «Te pueden gustar» te propone recetas parecidas a las que ya has marcado.',
+          'Arriba eliges la comida, y tienes un buscador para encontrar una receta concreta. Si prefieres ir rápido, «Una a una» te las enseña de una en una con tres botones grandes. En «Te pueden gustar» te propone recetas parecidas a las que ya has marcado.',
           'Nada se cambia hasta que le das a «Guardar».',
         ],
       },

@@ -29,6 +29,13 @@ import { gustoPorTipo, sustitucionesPara, type SenalesDeCambios } from './gustos
 import type { IngredienteEscalable } from './escalarIngrediente.js';
 import { alimentosParaExtras, elegirExtras, esExtraDelCatalogo, recortarExtra, type CandidatoAExtra } from './extrasDelCatalogo.js';
 import type { AlimentoCatalogo } from './catalogoAlimentos.js';
+import { normalizeStr } from './foodPrefs.js';
+import type { RecomendacionesDelAtleta } from './recomendacionesDeDani.js';
+import {
+  ajustesPorDensidad, alimentoVetadoEnLaComida, anotarExtras, anotarReceta, bonoDeCuotas, cambioAIntegral, cambiosDePlato,
+  crearSeguimiento, densidadDeReceta, empezarDia, esLegumbre, faltaFrutaHoy, perfilDeReceta, pideMasEstaSemana, terminarDia, vetadaEnLaComida,
+  PARTE_DE_LEGUMBRE_EN_VOLUMEN, type FaseDeMenu, type PorComida, type SeguimientoDeCuotas,
+} from './repasoEnElMenu.js';
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Generador de menús semanales por recetas, en kcal y gramos (10-2026)
@@ -259,8 +266,24 @@ export interface GeneratorPrefs {
   /** Mes (1-12) para el que se genera; por defecto el de hoy. Lo fijan los
    *  tests, para que la fruta de temporada no dependa del día que corran. */
   mes?: number;
-  /** Lo que contestó en el arranque de gustos (`RecipeFavorites.arranque`). */
-  arranque?: { si: readonly string[]; no: readonly string[] };
+  /** Lo que contestó en el arranque de gustos y en el repaso del alta
+   *  (`RecipeFavorites.arranque`). `si`/`no` son pista suave; del repaso salen
+   *  `cambios` (receta → ingredientes que le quitaría), `porComida` (lo que no
+   *  quiere solo en una franja) y `comeSiempre` (comidas que monta el coach a
+   *  mano: el motor no las toca, las avisa `avisosDelRepaso`). */
+  arranque?: {
+    si: readonly string[];
+    no: readonly string[];
+    cambios?: Readonly<Record<string, readonly string[]>>;
+    porComida?: PorComida;
+    comeSiempre?: Readonly<Record<string, string>>;
+  };
+  /** Las recomendaciones de Dani que aceptó (`AthleteNutritionConfig.recomendaciones`):
+   *  de aquí salen las cuotas de la semana (repasoEnElMenu.ts). Con «no», nada. */
+  recomendaciones?: RecomendacionesDelAtleta | Partial<Record<string, 'no' | 'empezar' | 'objetivo'>>;
+  /** Fase del Road map para la que se genera (`faseDelMenu`): en volumen, platos
+   *  más densos y la legumbre a media ración; en definición, menos densos. */
+  fase?: FaseDeMenu;
   /** Franjas en las que el ATLETA quiere solo sus favoritas
    *  (`RecipeFavorites.soloFavoritasEn`). Lo que cierre el coach manda. */
   soloFavoritasEn?: readonly number[];
@@ -371,6 +394,9 @@ export interface MenuCandidate {
   /** kcal y gramos del plato a esa escala. */
   macros: Macros;
   score: number; // lower is better
+  /** Plato de legumbre en volumen: va a media ración (elegido para la mitad de
+   *  lo que pide la comida; el resto lo cubren las demás). */
+  mediaRacion?: boolean;
 }
 
 // ─── Vectores ────────────────────────────────────────────────────────────────
@@ -604,6 +630,14 @@ export interface RankOptions {
   soloEstas?: ReadonlySet<string>;
   /** Veces que ha salido ya cada receta cerrada esta semana: así rotan. */
   veces?: ReadonlyMap<string, number>;
+  /** Franja (1-5) para la que se elige: aplica lo que el atleta no quiere SOLO
+   *  en esa comida (`arranque.porComida`) y las cuotas que van por franja. */
+  franja?: number;
+  /** Cuotas de la semana (recomendaciones de Dani): empujan los platos que faltan. */
+  cuotas?: SeguimientoDeCuotas | null;
+  /** Es la última comida del día: lo que este plato deje sin cubrir ya no lo
+   *  recoge ninguna otra (ver la media ración de legumbre en volumen). */
+  ultimaDelDia?: boolean;
 }
 
 /**
@@ -731,18 +765,30 @@ export function rankCandidates(
     !violatesDietType(r, prefs.dietType) &&
     !superaElTiempo(r, conTiempo ? undefined : prefs.cookingMaxTime),
   );
+  // «No en esta comida» (repaso del alta): lo que no quiere de cena aunque sí
+  // de comida. Con la misma reserva que los alimentos «no me gusta».
+  const porComida = prefs.arranque?.porComida;
+  const sinVetadas = porComida ? permitidas.filter(r => !vetadaEnLaComida(r, porComida, opts.franja)) : permitidas;
+  const deLaComida = sinVetadas.length >= MIN_RECETAS_PARA_EXCLUIR ? sinVetadas : permitidas;
   // Los alimentos «no me gusta» se EXCLUYEN; solo si dejaran la franja casi
   // vacía se vuelven a admitir, al final de la lista.
-  const sinNoDeseados = permitidas.filter(r => !prefs.disliked.some(f => ingredientMatch(r, f)));
-  const safe = sinNoDeseados.length >= MIN_RECETAS_PARA_EXCLUIR ? sinNoDeseados : permitidas;
+  const sinNoDeseados = deLaComida.filter(r => !prefs.disliked.some(f => ingredientMatch(r, f)));
+  const safe = sinNoDeseados.length >= MIN_RECETAS_PARA_EXCLUIR ? sinNoDeseados : deLaComida;
 
   // Primero el encaje puro de cada receta, sin preferencias: una receta que ni
   // a su ración máxima llega queda eliminada (no se estira el comodín).
-  type ConEncaje = { recipe: Recipe; fit: NonNullable<ReturnType<typeof bestScaleFit>> };
+  // En volumen la legumbre va a media ración. Solo al generar (un cambio de
+  // plato del atleta sustituye una comida entera) y solo si después quedan
+  // comidas que se repartan la otra mitad: en la última del día no habría quién.
+  const mediaLegumbre = prefs.fase === 'volumen' && (opts.ambito ?? 'menu') === 'menu' && !opts.ultimaDelDia;
+  type ConEncaje = { recipe: Recipe; fit: NonNullable<ReturnType<typeof bestScaleFit>>; mediaRacion: boolean };
   const conEncaje: ConEncaje[] = safe
-    .map(recipe => ({ recipe, fit: bestScaleFit(recipe, target, mode) }))
+    .map(recipe => encajeDelPlato(recipe, target, mode, mediaLegumbre))
     .filter((c): c is ConEncaje => c.fit != null);
   if (conEncaje.length === 0) return [];
+  const porDensidad = prefs.fase
+    ? ajustesPorDensidad(conEncaje.map(c => ({ id: c.recipe.id, densidad: densidadDeReceta(c.recipe, macrosBaseDeReceta(c.recipe, mode)?.kcal) })), prefs.fase)
+    : null;
 
   // La banda se mide desde la mejor receta AÚN NO USADA: si se midiera desde
   // una ya servida (p. ej. una receta base que se ajusta y clava el objetivo),
@@ -753,8 +799,14 @@ export function rankCandidates(
   const limite = mejorEncaje + Math.max(BANDA_MINIMA_KCAL, target.kcal * BANDA_PCT);
 
   const scored: MenuCandidate[] = [];
-  for (const { recipe, fit } of conEncaje) {
+  for (const { recipe, fit, mediaRacion } of conEncaje) {
     let score = fit.score;
+    if (porDensidad) {
+      const d = porDensidad.get(recipe.id) ?? 0;
+      // En volumen la legumbre no se quita: no se la castiga por poco densa.
+      score += d > 0 && prefs.fase === 'volumen' && perfilDeReceta(recipe).legumbre ? 0 : d;
+    }
+    if (opts.cuotas) score -= bonoDeCuotas(opts.cuotas, perfilDeReceta(recipe), opts.franja);
     const dt = dishType(recipe);
     if (favorites.has(recipe.id)) score -= BONO_FAVORITA;
     if (delCoach.has(recipe.id)) score -= BONO_FAVORITA_COACH;
@@ -764,7 +816,10 @@ export function rankCandidates(
     score -= BONO_ELEGIDA * Math.min(MAX_VECES_ELEGIDA, elegidas[recipe.id] ?? 0);
     if (arranqueSi.has(recipe.id)) score -= BONO_ARRANQUE_SI;
     if (arranqueNo.has(recipe.id)) score += CASTIGO_ARRANQUE_NO;
-    score += CASTIGO_POR_PASO_DE_ESCALA * Math.round(Math.abs(fit.scale - 1) / 0.25);
+    // La media ración (legumbre en volumen) paga la fidelidad como si fuera
+    // entera: servirse a la mitad no la hace «más fiel» que a los demás platos.
+    const escalaDeComida = mediaRacion ? fit.scale / PARTE_DE_LEGUMBRE_EN_VOLUMEN : fit.scale;
+    score += CASTIGO_POR_PASO_DE_ESCALA * Math.round(Math.abs(escalaDeComida - 1) / 0.25);
     if (prefs.disliked.some(f => ingredientMatch(recipe, f))) score += CASTIGO_NO_GUSTA;
     if (prefs.liked.some(f => ingredientMatch(recipe, f))) score -= BONO_GUSTA;
     if (opts.needsTupper && recipe.tupper) score -= BONO_TUPPER;
@@ -772,12 +827,29 @@ export function rankCandidates(
     if (opts.batch && !recipe.tupper) score += CASTIGO_BATCH_SIN_TUPPER;
     if (usedIds.has(recipe.id)) score += CASTIGO_REPETIDA;
     const dishReuse = opts.usedDishTypes?.get(dt) ?? 0;
-    if (dishReuse > 0) score += CASTIGO_TIPO_REPETIDO * dishReuse;
+    // «Otra vez legumbre» no se castiga mientras la cuota de la semana la pida.
+    if (dishReuse > 0 && !(dt === 'legumbre' && pideMasEstaSemana(opts.cuotas, 'legumbre'))) score += CASTIGO_TIPO_REPETIDO * dishReuse;
     if (fit.score > limite) score += FUERA_DE_BANDA;
     else if (prefs.azar) score += AZAR_EN_BANDA * prefs.azar();
-    scored.push({ recipe, scale: fit.scale, macros: fit.macros, score, ...(fit.ajuste ? { ajuste: fit.ajuste } : {}) });
+    scored.push({ recipe, scale: fit.scale, macros: fit.macros, score, ...(fit.ajuste ? { ajuste: fit.ajuste } : {}), ...(mediaRacion ? { mediaRacion: true } : {}) });
   }
   return scored.sort((a, b) => a.score - b.score);
+}
+
+/** El encaje de un plato en una comida. Con `mediaLegumbre` (volumen), un plato
+ *  de legumbre se encaja en la MITAD de lo que pide la comida: llena mucho para
+ *  las kcal que da, y en volumen lo que cuesta es comer. Si ni así cabe (comida
+ *  pequeña), se encaja entero como cualquier otro. */
+function encajeDelPlato(recipe: Recipe, target: Macros, mode: DietMode, mediaLegumbre: boolean): { recipe: Recipe; fit: ReturnType<typeof bestScaleFit>; mediaRacion: boolean } {
+  if (mediaLegumbre && perfilDeReceta(recipe).legumbre) {
+    const mitad = conKcal({ p: target.p * PARTE_DE_LEGUMBRE_EN_VOLUMEN, hc: target.hc * PARTE_DE_LEGUMBRE_EN_VOLUMEN, g: target.g * PARTE_DE_LEGUMBRE_EN_VOLUMEN });
+    const fit = bestScaleFit(recipe, mitad, mode);
+    // El error se mide contra media comida: se pasa a la escala de la comida
+    // entera para compararlo con los demás platos (si no, la legumbre «cuadra»
+    // siempre mejor y sale el triple).
+    if (fit) return { recipe, fit: { ...fit, score: round2(fit.score / PARTE_DE_LEGUMBRE_EN_VOLUMEN) }, mediaRacion: true };
+  }
+  return { recipe, fit: bestScaleFit(recipe, target, mode), mediaRacion: false };
 }
 
 // ─── Raciones y acompañamientos ──────────────────────────────────────────────
@@ -1075,20 +1147,37 @@ function conPostre(meal: MenuMeal, postre: MenuComplement[]): MenuMeal {
   return meal;
 }
 
+/** Lo que el plato necesita saber del atleta para salir «a su manera». */
+type PrefsDePlato = Pick<GeneratorPrefs, 'cambios' | 'arranque' | 'liked' | 'disliked' | 'allergies'>;
+
 function buildMeal(
-  id: string, slot: MealSlotSpec, recipe: Recipe, scale: number, macros: Macros, ajuste?: AjusteDeReceta,
-  sustituciones?: SenalesDeCambios['sustituciones'],
+  id: string, slot: MealSlotSpec, recipe: Recipe, scale: number, macrosDelFit: Macros, ajuste?: AjusteDeReceta,
+  prefs?: PrefsDePlato,
+  extra: { mediaRacion?: boolean; integral?: { from: string; to: string }[] | null } = {},
 ): MenuMeal {
   // Los alimentos que el atleta cambia siempre (leche → bebida de avena) ya
   // van cambiados: equivalencia aproximada, los macros no se tocan.
-  const ingredientSwaps = sustitucionesPara(recipe, sustituciones);
+  const deSiempre = sustitucionesPara(recipe, prefs?.cambios?.sustituciones) ?? [];
+  // «Con cambios» del repaso: esta receta le vale sin esos ingredientes. Lo
+  // gordo sale con sustituto; lo que se quita sin más resta sus macros (si la
+  // receta los trae), y el cierre del día lo compensa.
+  const delRepaso = cambiosDePlato(recipe, prefs?.arranque?.cambios?.[recipe.id], prefs);
+  const quitados = new Set((delRepaso?.sin ?? []).map(normalizeStr));
+  // Manda lo que dijo de ESTA receta; después, lo que cambia siempre; lo integral, al final.
+  const ingredientSwaps: { from: string; to: string }[] = [];
+  for (const s of [...(delRepaso?.swaps ?? []), ...deSiempre, ...(extra.integral ?? [])]) {
+    if (!quitados.has(normalizeStr(s.from)) && !ingredientSwaps.some(x => x.from === s.from)) ingredientSwaps.push(s);
+  }
+  const macros = delRepaso?.menos ? redondearMacros(sinNegativos(restarMacros(macrosDelFit, escalarMacros(delRepaso.menos, scale)))) : macrosDelFit;
   const meal: MenuMeal = {
     id, slot: slot.slot, name: slot.name,
     recipeId: recipe.id, recipeName: recipe.name,
     recipeImage: fotoDeReceta(recipe),
     scale, macros, exch: intercambiosDe(macros), kcal: 0, complements: [],
     ...(ajuste ? { ajuste } : {}),
-    ...(ingredientSwaps ? { ingredientSwaps } : {}),
+    ...(ingredientSwaps.length > 0 ? { ingredientSwaps } : {}),
+    ...(delRepaso?.sin.length ? { sinIngredientes: delRepaso.sin } : {}),
+    ...(extra.mediaRacion ? { mediaRacion: true } : {}),
   };
   meal.kcal = kcalDeLaComida(meal);
   return meal;
@@ -1123,6 +1212,9 @@ function finalizeDay(
   /** Comidas de tanda (batch): su ración es la misma toda la semana, así que
    *  ni se les sube la ración ni llevan extras. Lo que falte lo cubren las demás. */
   fijas?: readonly boolean[],
+  /** Lo del repaso que toca a los extras: la fruta que falta hoy (cuotas) y lo
+   *  que no quiere en una comida concreta. */
+  repaso: { cuotas?: SeguimientoDeCuotas | null; porComida?: PorComida } = {},
 ): MenuDay {
   const puesto = sumarMacros(...meals.map(macrosDeLaComida));
   const restanteDelDia = sinNegativos(restarMacros(target, puesto));
@@ -1132,7 +1224,13 @@ function finalizeDay(
   const escalables: IngredienteEscalable[][] = meals.map((meal, i) => {
     if (fijas?.[i]) return [];
     const receta = recetasPorId?.get(meal.recipeId) ?? null;
-    return receta && admitePalancas(receta) ? ingredientesEscalables(receta.ingredientsText, foods, mode) : [];
+    const todos = receta && admitePalancas(receta) ? ingredientesEscalables(receta.ingredientsText, foods, mode) : [];
+    // No se sube lo que el atleta le quita al plato, ni la legumbre que va a
+    // media ración (volumen): lo que falte va en lo demás.
+    const quitados = meal.sinIngredientes;
+    return quitados?.length || meal.mediaRacion
+      ? todos.filter(c => !quitados?.includes(c.nombreEnReceta) && !(meal.mediaRacion && esLegumbre(c.nombreEnReceta)))
+      : todos;
   });
   const paraRaciones = meals.map(cero);
   for (const m of MACROS) {
@@ -1159,6 +1257,17 @@ function finalizeDay(
 
   let kcalAcompDia = 0;
   const conExtras = !sinExtrasPorLaSemana(balanceSemanaKcal);
+  // Los extras que valen para ESA comida: sin lo que no quiere en ella y, si
+  // al día le falta fruta (cuota), sin pan mientras haya fruta que ofrecer.
+  const candidatosDe = (meal: MenuMeal): CandidatoAExtra[] => {
+    let c = extras?.candidatos ?? [];
+    if (repaso.porComida) {
+      const sinVetados = c.filter(x => !alimentoVetadoEnLaComida(x.a.nombre, repaso.porComida, meal.slot));
+      if (sinVetados.length > 0) c = sinVetados;
+    }
+    if (faltaFrutaHoy(repaso.cuotas) && c.some(x => x.familia === 'fruta' && !x.fuera)) c = c.filter(x => x.familia !== 'pan');
+    return c;
+  };
   // Lo que una comida no llega a cubrir con sus piezas pasa a la siguiente.
   let arrastre: Macros = { ...VACIO };
   meals.forEach((meal, i) => {
@@ -1173,10 +1282,11 @@ function finalizeDay(
     let puesto: Macros = { ...VACIO };
     if (conExtras) {
       const propuestos = extras
-        ? elegirExtras(quiere, extras.candidatos, MAX_ACOMPANAMIENTOS_POR_COMIDA, { veces: extras.veces, topeDeFrutas: extras.topeDeFrutas })
+        ? elegirExtras(quiere, candidatosDe(meal), MAX_ACOMPANAMIENTOS_POR_COMIDA, { veces: extras.veces, topeDeFrutas: extras.topeDeFrutas })
         : fillComplements(quiere, foods, mode, conditions);
       const nuevos = acotarAcompanamientos(propuestos, MAX_KCAL_ACOMPANAMIENTOS_DIA - kcalAcompDia);
       meal.complements.push(...nuevos);
+      if (repaso.cuotas) anotarExtras(repaso.cuotas, nuevos);
       puesto = macrosDeAcompanamientos(nuevos);
       kcalAcompDia += puesto.kcal;
     }
@@ -1252,6 +1362,9 @@ export interface GenerateDayArgs {
   vecesCerradas?: Map<string, number>;
   /** Se muta: veces que lleva servido cada extra del catálogo esta semana. */
   vecesExtras?: Map<string, number>;
+  /** Se muta: lo que lleva la semana de cada cuota (recomendaciones de Dani).
+   *  Quien llama abre y cierra el día (`empezarDia` / `terminarDia`). */
+  cuotas?: SeguimientoDeCuotas | null;
 }
 
 function bumpDishType(map: Map<DishType, number>, dt: DishType): void {
@@ -1271,21 +1384,25 @@ export function generateDay(args: GenerateDayArgs): MenuDay {
   // comida (la escala va de 0,25 en 0,25) lo absorbe la siguiente en vez de
   // sumarse. Nunca por debajo de cero.
   const extras = prepararExtras(args.catalogo, prefs, args.vecesExtras);
+  const cuotas = args.cuotas ?? null;
   let restante: Macros = { ...target };
   const meals: MenuMeal[] = slots.map((slot, i) => {
     const disponible = sinNegativos(restante);
     const objetivoFranja = slotTargets(conKcal(disponible), slots.slice(i))[0] ?? targets[i];
     const id = `${day}_m${i + 1}`;
+    if (cuotas) cuotas.pendientesHoy = slots.slice(i).map(s => s.slot);
     if (slot.fruta === 'solo') {
       const meal = comidaDeFruta(id, slot, frutaParaComida(objetivoFranja, MAX_FRUTAS_SOLO, extras, foods, mode, prefs.conditions, slot.frutas));
+      if (cuotas) anotarExtras(cuotas, meal.complements);
       restante = restarMacros(restante, macrosDeLaComida(meal));
       return meal;
     }
     const postre = fijosDeLaIngesta(slot, day, objetivoFranja, extras, foods, mode, prefs.conditions);
+    if (cuotas) anotarExtras(cuotas, postre);
     const soloEstas = cerradasDe(slot, prefs);
     const ranked = rankCandidates(pools[slot.slot] ?? [], sinLaFruta(objetivoFranja, postre), prefs, usedIds, {
       needsTupper: slot.needsTupper, mode, usedDishTypes: dishTypes, dias: [day], dietId: diet.id,
-      soloEstas, veces: args.vecesCerradas,
+      soloEstas, veces: args.vecesCerradas, franja: slot.slot, cuotas, ultimaDelDia: i === slots.length - 1,
     });
     const pick = ranked[0];
     restante = restarMacros(restante, macrosDeAcompanamientos(postre));
@@ -1293,13 +1410,29 @@ export function generateDay(args: GenerateDayArgs): MenuDay {
     usedIds.add(pick.recipe.id);
     if (soloEstas?.has(pick.recipe.id)) args.vecesCerradas?.set(pick.recipe.id, (args.vecesCerradas.get(pick.recipe.id) ?? 0) + 1);
     bumpDishType(dishTypes, dishType(pick.recipe));
-    restante = restarMacros(restante, pick.macros);
-    return conPostre(buildMeal(id, slot, pick.recipe, pick.scale, pick.macros, pick.ajuste, prefs.cambios?.sustituciones), postre);
+    const meal = platoConCuotas(id, slot, pick, prefs, cuotas);
+    // Lo que de verdad suma el plato (puede llevar un ingrediente de menos).
+    restante = restarMacros(restante, macrosDelPlato(meal));
+    return conPostre(meal, postre);
   });
 
   // La ingesta de solo fruta no lleva ración extra ni más acompañamientos.
   const cerradas = slots.map(sl => sl.fruta === 'solo');
-  return finalizeDay(day, diet, target, targets, meals, foods, mode, recetasDe(pools), prefs.conditions, args.balanceSemana ?? 0, extras, cerradas);
+  return finalizeDay(day, diet, target, targets, meals, foods, mode, recetasDe(pools), prefs.conditions, args.balanceSemana ?? 0, extras, cerradas,
+    { cuotas, porComida: prefs.arranque?.porComida });
+}
+
+/** Monta el plato elegido y lo apunta en las cuotas: si al día le falta lo
+ *  integral y el plato lleva pan, arroz o pasta blancos, salen integrales. */
+function platoConCuotas(id: string, slot: MealSlotSpec, pick: MenuCandidate, prefs: GeneratorPrefs, cuotas: SeguimientoDeCuotas | null): MenuMeal {
+  const perfil = cuotas ? perfilDeReceta(pick.recipe) : null;
+  const integral = perfil ? cambioAIntegral(cuotas, perfil, [...prefs.disliked, ...prefs.allergies]) : null;
+  const meal = buildMeal(id, slot, pick.recipe, pick.scale, pick.macros, pick.ajuste, prefs, { mediaRacion: pick.mediaRacion, integral });
+  if (cuotas && perfil) {
+    const integralPorCambio = !!integral && (meal.ingredientSwaps ?? []).some(s => integral.some(c => c.from === s.from && c.to === s.to));
+    anotarReceta(cuotas, perfil, slot.slot, { integralPorCambio });
+  }
+  return meal;
 }
 
 // ─── Semana ──────────────────────────────────────────────────────────────────
@@ -1350,17 +1483,29 @@ function generateWeekBatch(args: GenerateWeekArgs): MenuDay[] {
 
   const repTargets = slots.map((_, i) => media(scheduledDiets.map(d => slotTargets(objetivoDeDieta(d), slots)[i])));
   const usedAcrossSlots = new Set<string>();
+  // Cuotas: la tanda es UN día que se repite toda la semana, así que cada
+  // plato elegido cuenta por todos los días de la tanda.
+  const cuotas = crearSeguimiento(prefs.recomendaciones, { dias: diasDeLaTanda.length, dietType: prefs.dietType });
+  if (cuotas) empezarDia(cuotas, diasDeLaTanda.length);
+  /** Cómo sale el plato de cada franja: a media ración (legumbre en volumen) y con qué cambios a integral. */
+  const delPlato: { mediaRacion?: boolean; integral?: { from: string; to: string }[] | null }[] = slots.map(() => ({}));
   const slotRecipe: (Recipe | null)[] = slots.map((slot, i) => {
     if (slot.fruta === 'solo') return null;
-    const ranked = rankCandidates(pools[slot.slot] ?? [], repTargets[i], prefs, usedAcrossSlots, { needsTupper: slot.needsTupper, batch: true, mode, dias: diasDeLaTanda, dietId: dietaDeLaTanda, soloEstas: cerradasDe(slot, prefs) });
-    const pick = ranked[0]?.recipe ?? null;
-    if (pick) usedAcrossSlots.add(pick.id);
-    return pick;
+    if (cuotas) cuotas.pendientesHoy = slots.slice(i).map(s => s.slot);
+    const ranked = rankCandidates(pools[slot.slot] ?? [], repTargets[i], prefs, usedAcrossSlots, { needsTupper: slot.needsTupper, batch: true, mode, dias: diasDeLaTanda, dietId: dietaDeLaTanda, soloEstas: cerradasDe(slot, prefs), franja: slot.slot, cuotas, ultimaDelDia: i === slots.length - 1 });
+    const pick = ranked[0] ?? null;
+    if (!pick) return null;
+    usedAcrossSlots.add(pick.recipe.id);
+    const perfil = cuotas ? perfilDeReceta(pick.recipe) : null;
+    const integral = perfil ? cambioAIntegral(cuotas, perfil, [...prefs.disliked, ...prefs.allergies]) : null;
+    delPlato[i] = { mediaRacion: pick.mediaRacion, integral };
+    if (cuotas && perfil) anotarReceta(cuotas, perfil, slot.slot, { integralPorCambio: !!integral });
+    return pick.recipe;
   });
-  const racionFija = slots.map((slot, i) => {
-    const r = slotRecipe[i];
-    return r && esFranjaDeTanda(slot) ? bestScaleFit(r, repTargets[i], mode) : null;
-  });
+  if (cuotas) terminarDia(cuotas);
+  /** El encaje del plato fijo de la franja `i` en `objetivo`, con su media ración si le toca. */
+  const encajar = (i: number, objetivo: Macros) => encajeDelPlato(slotRecipe[i]!, objetivo, mode, !!delPlato[i].mediaRacion).fit;
+  const racionFija = slots.map((slot, i) => (slotRecipe[i] && esFranjaDeTanda(slot) ? encajar(i, repTargets[i]) : null));
   const fijas = racionFija.map(f => f != null);
   const flexibles = slots.filter((_, i) => !fijas[i]);
   const extras = prepararExtras(args.catalogo, prefs);
@@ -1378,7 +1523,7 @@ function generateWeekBatch(args: GenerateWeekArgs): MenuDay[] {
     // Primero lo fijo; lo que queda del día, entre las franjas que se ajustan.
     const fijasDelDia: (MenuMeal | null)[] = slots.map((slot, i) => {
       const fit = racionFija[i];
-      return fit ? buildMeal(`${day}_m${i + 1}`, slot, slotRecipe[i]!, fit.scale, fit.macros, fit.ajuste, prefs.cambios?.sustituciones) : null;
+      return fit ? buildMeal(`${day}_m${i + 1}`, slot, slotRecipe[i]!, fit.scale, fit.macros, fit.ajuste, prefs, delPlato[i]) : null;
     });
     const puestoFijo = sumarMacros(...fijasDelDia.filter((m): m is MenuMeal => m != null).map(macrosDeLaComida));
     const paraFlexibles = flexibles.length > 0 ? slotTargets(sinNegativos(restarMacros(target, puestoFijo)), flexibles) : [];
@@ -1395,14 +1540,15 @@ function generateWeekBatch(args: GenerateWeekArgs): MenuDay[] {
       const paraElPlato = sinLaFruta(targets[i], postre);
       const fixed = slotRecipe[i];
       if (fixed) {
-        const fit = bestScaleFit(fixed, paraElPlato, mode);
-        if (fit) return conPostre(buildMeal(id, slot, fixed, fit.scale, fit.macros, fit.ajuste, prefs.cambios?.sustituciones), postre);
+        const fit = encajar(i, paraElPlato);
+        if (fit) return conPostre(buildMeal(id, slot, fixed, fit.scale, fit.macros, fit.ajuste, prefs, delPlato[i]), postre);
       }
-      const ranked = rankCandidates(pools[slot.slot] ?? [], paraElPlato, prefs, new Set(), { needsTupper: slot.needsTupper, batch: true, mode, dias: [day], dietId: diet.id, soloEstas: cerradasDe(slot, prefs) });
+      const ranked = rankCandidates(pools[slot.slot] ?? [], paraElPlato, prefs, new Set(), { needsTupper: slot.needsTupper, batch: true, mode, dias: [day], dietId: diet.id, soloEstas: cerradasDe(slot, prefs), franja: slot.slot });
       const pick = ranked[0];
-      return conPostre(pick ? buildMeal(id, slot, pick.recipe, pick.scale, pick.macros, pick.ajuste, prefs.cambios?.sustituciones) : emptyMeal(id, slot), postre);
+      return conPostre(pick ? buildMeal(id, slot, pick.recipe, pick.scale, pick.macros, pick.ajuste, prefs, { mediaRacion: pick.mediaRacion }) : emptyMeal(id, slot), postre);
     });
-    const generado = finalizeDay(day, diet, target, targets, meals, foods, mode, recetasDe(pools), prefs.conditions, balanceSemana, extras, cerradas);
+    const generado = finalizeDay(day, diet, target, targets, meals, foods, mode, recetasDe(pools), prefs.conditions, balanceSemana, extras, cerradas,
+      { porComida: prefs.arranque?.porComida });
     balanceSemana += desviacionDelDia(generado);
     return generado;
   });
@@ -1434,6 +1580,20 @@ export function generateWeek(args: GenerateWeekArgs): MenuDay[] {
   // El balance de la semana decide si un día lleva acompañamientos.
   let balanceSemana = 0;
   const conBalance = (dia: MenuDay): MenuDay => { balanceSemana += desviacionDelDia(dia); return dia; };
+  // Cuotas de la semana (recomendaciones de Dani que aceptó en el repaso).
+  const diasDe = (dietId: string) => WEEK_DAYS.filter(d => schedule[d] === dietId).length;
+  const cuotas = crearSeguimiento(prefs.recomendaciones, {
+    dias: WEEK_DAYS.filter(d => !!schedule[d] && dietsById.has(schedule[d]!)).length, dietType: prefs.dietType,
+  });
+  /** Genera un día apuntándolo en las cuotas. `peso` = días a los que sirve
+   *  (una plantilla que se repite cuenta por todos los suyos). */
+  const conCuotas = (peso: number, generar: () => MenuDay): MenuDay => {
+    if (!cuotas) return generar();
+    empezarDia(cuotas, peso);
+    const dia = generar();
+    terminarDia(cuotas);
+    return dia;
+  };
 
   return WEEK_DAYS.map(day => {
     const dietId = schedule[day] ?? null;
@@ -1446,7 +1606,7 @@ export function generateWeek(args: GenerateWeekArgs): MenuDay[] {
         // demás se les rellena lo que el extra deja libre; al revés habría que
         // quitarle plato a un día ya hecho.
         const modelo = WEEK_DAYS.filter(d => schedule[d] === diet.id).reduce((mejor, d) => (cuantosFijos(d) > cuantosFijos(mejor) ? d : mejor), day);
-        template = generateDay({ day: modelo, diet, slots, pools, foods, prefs, usedIds: new Set(), mode, balanceSemana, catalogo: args.catalogo, vecesCerradas, vecesExtras });
+        template = conCuotas(diasDe(diet.id), () => generateDay({ day: modelo, diet, slots, pools, foods, prefs, usedIds: new Set(), mode, balanceSemana, catalogo: args.catalogo, vecesCerradas, vecesExtras, cuotas }));
         perDietTemplate.set(diet.id, template);
       }
       const clon: MenuDay = { ...template, day, meals: template.meals.map((m, i) => ({ ...m, id: `${day}_m${i + 1}` })) };
@@ -1463,9 +1623,9 @@ export function generateWeek(args: GenerateWeekArgs): MenuDay[] {
       perDietUsed.set(diet.id, usedIds);
       const usedDishTypes = perDietDishTypes.get(diet.id) ?? new Map<DishType, number>();
       perDietDishTypes.set(diet.id, usedDishTypes);
-      return conBalance(generateDay({ day, diet, slots, pools, foods, prefs, usedIds, usedDishTypes, mode, balanceSemana, catalogo: args.catalogo, vecesCerradas, vecesExtras }));
+      return conBalance(conCuotas(1, () => generateDay({ day, diet, slots, pools, foods, prefs, usedIds, usedDishTypes, mode, balanceSemana, catalogo: args.catalogo, vecesCerradas, vecesExtras, cuotas })));
     }
-    return conBalance(generateDay({ day, diet, slots, pools, foods, prefs, usedIds: globalUsed, usedDishTypes: globalDishTypes, mode, balanceSemana, catalogo: args.catalogo, vecesCerradas, vecesExtras }));
+    return conBalance(conCuotas(1, () => generateDay({ day, diet, slots, pools, foods, prefs, usedIds: globalUsed, usedDishTypes: globalDishTypes, mode, balanceSemana, catalogo: args.catalogo, vecesCerradas, vecesExtras, cuotas })));
   });
 }
 
@@ -1554,7 +1714,7 @@ export function findSwapAlternatives(
     valor >= 0 ? Math.max(0, valor - Math.max(0, yaHabia)) : Math.max(0, -valor - Math.max(0, -yaHabia));
 
   const graded: SwapCandidate[] = [];
-  for (const c of rankCandidates(pool, objetivoPlato, prefs, usedIds, { mode, dias: [day.day], ambito: 'cambios', dietId: day.dietId, soloEstas })) {
+  for (const c of rankCandidates(pool, objetivoPlato, prefs, usedIds, { mode, dias: [day.day], ambito: 'cambios', dietId: day.dietId, soloEstas, franja: meal.slot })) {
     const hueco = sinNegativos(restarMacros(objetivoDeLaComidaAhora, sumarMacros(c.macros, acompanamientos)));
     const escalables = admitePalancas(c.recipe) ? ingredientesEscalables(c.recipe.ingredientsText, foods, mode) : [];
     const { raciones } = subirRaciones(escalables, hueco);
