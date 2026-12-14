@@ -1,6 +1,9 @@
 # Propuesta: tareas del atleta, resumen técnico por ejercicio y notas de revisión (08-12-2026)
 
-Fase de diseño. **Nada construido en la app.** Pendiente de que Dani elija.
+Fase de diseño. **Nada construido en la app.**
+
+**Elegido por Dani (14-12-2026): A1, B2 y N1.** Siguen abiertas: recorte (enlazar o exportar),
+marca hablada «técnica de…» y aviso la mañana del día. Construir espera su OK explícito.
 
 - Informe con las maquetas: `index.html` (abre las maquetas `a1`…`b3` en marcos de móvil y `n1`…`n3` en marcos de escritorio).
   Publicado en privado: https://claude.ai/artifact/J2u9t86xan5Reh6W5m3Hyc
