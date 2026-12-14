@@ -1,5 +1,5 @@
-import type { TaskItem } from '../types';
-import { diasEntreFechas } from './trainingWeek';
+import type { TaskItem } from '../types.js';
+import { diasEntreFechas } from './trainingWeek.js';
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Qué tareas se le enseñan al atleta (28-10-2026)
@@ -34,7 +34,12 @@ export function tareasVigentes(tareas: readonly TaskItem[], hoy: string): TaskIt
    podía marcarlas: la fila solo navegaba.
    ═══════════════════════════════════════════════════════════════════════════ */
 
-export const esPedidaPorDani = (t: TaskItem): boolean => t.createdBy === 'coach';
+/** Lo que Dani le pide de palabra, no lo que el plan genera con `createdBy:
+ *  'coach'`: las revisiones, cuestionarios y fotos del bloque (tipos de ciclo,
+ *  con su propio flujo) y los días señalados (llevan `linkTab`). Esas siguen
+ *  en «Tareas pendientes», donde la fila navega. */
+export const esPedidaPorDani = (t: Pick<TaskItem, 'createdBy' | 'type' | 'linkTab'>): boolean =>
+  t.createdBy === 'coach' && !DE_CICLO.has(t.type) && !t.linkTab;
 
 /** Día local (YYYY-MM-DD) de un instante ISO. */
 function diaLocal(iso: string): string {
