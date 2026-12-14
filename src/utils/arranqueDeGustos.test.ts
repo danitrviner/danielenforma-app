@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { Recipe } from '../types';
 import { dishType } from './dishTypes';
 import {
-  elegirRecetasDeArranque, motivoDeGusto, patronesDeArranque, resultadoDeArranque,
+  elegirRecetasDeArranque, marcasDeArranque, motivoDeGusto, patronesDeArranque, resultadoDeArranque,
   type RecetaDeArranque, type RespuestaDeArranque,
 } from './arranqueDeGustos';
 
@@ -142,5 +142,20 @@ describe('arranque de gustos: resultado', () => {
     expect(r.preferredDishTypes).toEqual([]);
     expect(r.quiereRapidas).toBe(true);
     expect(r.cambiaConfig).toBe(true);
+  });
+});
+
+describe('marcasDeArranque', () => {
+  it('«Siempre» va a favoritas, «No la quiero» a descartadas y «Vale» sale de las dos', () => {
+    const m = marcasDeArranque(
+      [{ recipeId: 'a', gusta: true, siempre: true }, { recipeId: 'b', gusta: false }, { recipeId: 'c', gusta: true }, { recipeId: 'd', gusta: false }],
+      { recipeIds: ['c', 'd', 'z'], dislikedIds: ['a', 'y'] },
+    );
+    expect(m.recipeIds).toEqual(['z', 'a']);
+    expect(m.dislikedIds).toEqual(['y', 'b', 'd']);
+  });
+
+  it('sin respuestas no toca nada', () => {
+    expect(marcasDeArranque([], { recipeIds: ['z'] })).toEqual({ recipeIds: ['z'], dislikedIds: [] });
   });
 });

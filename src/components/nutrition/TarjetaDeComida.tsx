@@ -4,6 +4,7 @@ import { macrosDelPlato } from '../../utils/menuMacros';
 import { racionDe } from '../../utils/reajusteDelAtleta';
 import FotoDeReceta from '../FotoDeReceta';
 import { Icon } from '../ui';
+import { EtiquetasDelPlato } from './repaso/RepasoEnElPlato';
 
 /* ═══════════════════════════════════════════════════════════════════════════
    La tarjeta de una comida en «Mi menú».
@@ -69,6 +70,8 @@ export default function TarjetaDeComida({
             fallback={<div className="absolute inset-0 flex items-center justify-center"><Icon name={meal.soloFruta ? 'nutrition' : 'skillet'} size="xl" className="text-ink-3" /></div>}
           />
           <div className="absolute inset-0 bg-gradient-to-t from-veil/85 via-veil/15 to-transparent" />
+          {/* Lo que el repaso le hace al plato: «sin fresa», media ración. */}
+          <EtiquetasDelPlato meal={meal} />
           <div className="absolute bottom-0 left-0 right-0 p-3 pr-16 text-left">
             <span className="font-sans text-caption text-on-veil-2 uppercase tracking-wider">
               {meal.name}{racion !== 1 ? ` · ×${String(racion).replace('.', ',')}` : ''}

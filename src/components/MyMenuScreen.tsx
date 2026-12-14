@@ -16,8 +16,10 @@ import {
   updateWeeklyMenu, getMenuCompletionLog, saveMenuCompletionLog,
   queryRecetasForGenerator, getRecipes, getRecipeById,
   getRecipeFavorites, saveRecipeFavorites, getFoodItems, seedFoodItemsIfEmpty, getCatalogoAlimentos,
-  getDietCompletionLog, saveDietCompletionLog,
+  getDietCompletionLog, saveDietCompletionLog, getNutritionProgram,
 } from '../dbService';
+import { faseDelMenu } from '../utils/repasoEnElMenu';
+import { hoyIsoLocal } from '../utils/trainingWeek';
 import { findSwapAlternatives, cerradasDe, recipeMatchesSlot, buildBatchPlan, totalConExtras, topeDeExtra, huecoParaExtra, GeneratorPrefs, SwapCandidate } from '../utils/menuEngine';
 import { normalizeStr } from '../utils/foodPrefs';
 import { athleteConditions } from '../utils/dietaryRestrictions';
@@ -44,11 +46,13 @@ import { estructuraDeDia } from './nutrition/dietHelpers';
 import FotoDeReceta from './FotoDeReceta';
 import RacionDelMenu, { ReajusteDelDia } from './nutrition/RacionDelMenu';
 import TarjetaDeComida from './nutrition/TarjetaDeComida';
+import { NotaDeMediaRacion } from './nutrition/repaso/RepasoEnElPlato';
 import ScannerSheet from './nutrition/ScannerSheet';
 import ProductoEscaneadoSheet from './nutrition/ProductoEscaneadoSheet';
 import { extraDeProducto } from '../utils/caprichoEscaneado';
-import { TarjetaDeArranque } from './nutrition/TusGustos';
-import PersonalizarMiMenu, { FilaDePersonalizar, type ResultadoDeRehacer } from './nutrition/PersonalizarMiMenu';
+import { EntradaAPersonalizar, type ResultadoDeRehacer } from './nutrition/PersonalizarMiMenu';
+import RepasoObligatorio from './nutrition/repaso/RepasoObligatorio';
+import { repasoHecho, type ResultadoDelRepaso } from '../utils/repasoDeRecetas';
 import type { ComidaQueNoEncaja, Personalizacion } from '../utils/personalizarMenu';
 import type { ResultadoDeArranque } from '../utils/arranqueDeGustos';
 import {
@@ -101,9 +105,13 @@ interface Props {
   guardarMenu?: typeof updateWeeklyMenu;
   /** Solo para el banco de pruebas: guardar «Personalizar mi menú» sin Firestore. */
   guardarPersonalizacion?: (p: Personalizacion) => Promise<void>;
+  /** Solo para el banco de pruebas: guardar el repaso de recetas sin Firestore. */
+  guardarRepaso?: (r: ResultadoDelRepaso) => Promise<void>;
+  /** Solo para el banco de pruebas: no pedir el repaso obligatorio. */
+  sinRepaso?: boolean;
 }
 
-export default function MyMenuScreen({ profile, onAddToPlan, guardarArranque, guardarMenu = updateWeeklyMenu, guardarPersonalizacion }: Props) {
+export default function MyMenuScreen({ profile, onAddToPlan, guardarArranque, guardarMenu = updateWeeklyMenu, guardarPersonalizacion, guardarRepaso, sinRepaso = false }: Props) {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -123,6 +131,8 @@ export default function MyMenuScreen({ profile, onAddToPlan, guardarArranque, gu
   });
   const { fecha: hoyFecha, diaSemana: hoyWD } = useDiaActual();
   const [selectedDay, setSelectedDay] = useState<WeekDay>(hoyWD);
+  /** «Ahora no puedo»: esta vez se le deja ver el menú sin el repaso de recetas. */
+  const [repasoPospuesto, setRepasoPospuesto] = useState(false);
   const completionLogKey = ['menuCompletionLog', profile.email, hoyFecha] as const;
   const { data: completionLog, isPending: loadingCompletionLog } = useQuery({
     queryKey: completionLogKey,
@@ -183,7 +193,6 @@ export default function MyMenuScreen({ profile, onAddToPlan, guardarArranque, gu
    *  un ingrediente), antes de guardar. */
   const [platoDePrueba, setPlatoDePrueba] = useState<MenuMeal | null>(null);
   const [shoppingOpen, setShoppingOpen] = useState(false);
-  const [personalizando, setPersonalizando] = useState(false);
   const [anadiendoId, setAnadiendoId] = useState<string | null>(null);
   const [shoppingLoading, setShoppingLoading] = useState(false);
   const [shoppingItems, setShoppingItems] = useState<ShoppingListItem[] | null>(null);
@@ -196,6 +205,17 @@ export default function MyMenuScreen({ profile, onAddToPlan, guardarArranque, gu
   const libertad = useLibertad(profile.email);
   const permisos = useMemo(() => permisosDe(libertad), [libertad]);
   const limites = useMemo(() => limitesDe(libertad), [libertad]);
+  // La fase de la semana del menú: en volumen las alternativas tiran a platos
+  // más densos y en definición a los que llenan más (como al generarlo).
+  const { data: programa = null } = useQuery({
+    queryKey: ['nutritionProgram', profile.email],
+    queryFn: () => getNutritionProgram(profile.email).catch(() => null),
+    staleTime: 10 * 60_000,
+  });
+  const fase = useMemo(
+    () => faseDelMenu(programa, { semana: menu?.semanaPrograma, hoy: hoyIsoLocal() }),
+    [programa, menu?.semanaPrograma],
+  );
   const prefs: GeneratorPrefs = useMemo(() => ({
     allergies: onboarding?.allergies ?? [],
     conditions: athleteConditions(onboarding),
@@ -210,6 +230,7 @@ export default function MyMenuScreen({ profile, onAddToPlan, guardarArranque, gu
     variety: nutritionConfig?.menuVariety ?? onboarding?.menuVariety ?? 3,
     favoriteRecipeIds: favorites.recipeIds,
     arranque: favorites.arranque,
+    fase,
     soloFavoritasEn: favorites.soloFavoritasEn,
     dislikedRecipeIds: favorites.dislikedIds ?? [],
     preferredDishTypes: (nutritionConfig?.preferredDishTypes ?? onboarding?.preferredDishTypes ?? []) as DishType[],
@@ -221,7 +242,7 @@ export default function MyMenuScreen({ profile, onAddToPlan, guardarArranque, gu
     favoritasDelCoach,
     // Lo que ya ha cambiado en este menú pesa al proponerle alternativas.
     cambios: menu ? senalesDeCambios([menu]) : undefined,
-  }), [onboarding, nutritionConfig, favorites, recetasOcultas, listaMenu, seleccion, paquetes, favoritasDelCoach]);
+  }), [onboarding, nutritionConfig, favorites, recetasOcultas, listaMenu, seleccion, paquetes, favoritasDelCoach, fase]);
 
   const swapFiltradas = useMemo(() => {
     const q = normalizeStr(swapQuery.trim());
@@ -731,16 +752,32 @@ export default function MyMenuScreen({ profile, onAddToPlan, guardarArranque, gu
     return { cambiadas, sinAlternativa: comidas.length - cambiadas };
   }
 
-  const personalizar = personalizando && (
-    <PersonalizarMiMenu
+  /* La única entrada a sus gustos: los 40 platos la primera vez y, después,
+     las recetas de cada comida. Antes del primer menú es cuando más sirve. */
+  /* Pospuso el repaso: en vez de los 40 platos de antes, la entrada lo lleva
+     de vuelta al repaso, que es lo que le falta. */
+  const repasoPendiente = !sinRepaso && repasoPospuesto && !repasoHecho(favorites.arranque);
+  const personalizar = repasoPendiente ? (
+    <div className="flex items-center gap-3 p-4 rounded-surface border bg-accent-bg border-accent-line">
+      <span className="flex-shrink-0 w-10 h-10 rounded-full bg-accent/15 flex items-center justify-center">
+        <Icon name="restaurant_menu" size="m" className="text-accent-ink" />
+      </span>
+      <div className="flex-1 min-w-0">
+        <p className="font-sans font-bold text-body-s text-ink">Te falta elegir tus platos</p>
+        <p className="font-sans text-caption text-ink-2">Hasta que lo hagas, tu menú sale sin tus gustos.</p>
+      </div>
+      <Button size="s" variant="primary" onClick={() => setRepasoPospuesto(false)}>Hacerlo</Button>
+    </div>
+  ) : (
+    <EntradaAPersonalizar
       email={profile.email}
-      onCerrar={() => setPersonalizando(false)}
       menu={menu}
       hoy={hoyWD}
       hechas={doneKeys}
       cambios={prefs.cambios}
       onRehacer={rehacerLoQueQueda}
       guardar={guardarPersonalizacion}
+      guardarArranque={guardarArranque}
     />
   );
 
@@ -748,12 +785,26 @@ export default function MyMenuScreen({ profile, onAddToPlan, guardarArranque, gu
     return <ScreenSkeleton />;
   }
 
+  /* El repaso de recetas (12-2026, Dani): quien no lo hizo en el alta lo hace
+     aquí antes de ver su menú. Sus comidas salen del menú que tenga; si aún no
+     tiene, de las que marcó en el alta. */
+  if (!sinRepaso && !repasoPospuesto && !repasoHecho(favorites.arranque)) {
+    const delMenu = [...new Set((menu?.days ?? []).flatMap(d => d.meals.map(m => m.slot)))];
+    const franjas = delMenu.length > 0 ? delMenu : (onboarding?.meals ?? []).map(m => m.intakeType);
+    return (
+      <RepasoObligatorio
+        email={profile.email}
+        franjas={franjas}
+        onHecho={() => { /* la caché ya lleva el repaso hecho: la pantalla se pinta sola */ }}
+        onAhoraNo={() => setRepasoPospuesto(true)}
+        guardar={guardarRepaso}
+      />
+    );
+  }
+
   if (!menu) {
     return (
       <div className="space-y-4">
-        {/* Antes del primer menú es cuando más sirve saber qué le gusta. */}
-        <TarjetaDeArranque email={profile.email} enMiMenu guardar={guardarArranque} />
-        <FilaDePersonalizar email={profile.email} onAbrir={() => setPersonalizando(true)} />
         {personalizar}
         <div className="bg-surface border border-hairline rounded-surface">
           <EmptyState
@@ -768,9 +819,6 @@ export default function MyMenuScreen({ profile, onAddToPlan, guardarArranque, gu
 
   return (
     <div className="pantalla space-y-6">
-      <TarjetaDeArranque email={profile.email} enMiMenu guardar={guardarArranque} />
-      {/* Qué recetas quiere en cada comida (12-2026): las ve todas y elige. */}
-      <FilaDePersonalizar email={profile.email} onAbrir={() => setPersonalizando(true)} />
       {personalizar}
       {/* Week strip */}
       <div className="grid grid-cols-7 gap-2">
@@ -1469,6 +1517,7 @@ export default function MyMenuScreen({ profile, onAddToPlan, guardarArranque, gu
                     Cantidades para ×{detailMeal!.scale} de la receta
                   </p>
                 )}
+                {detailMeal?.mediaRacion && <NotaDeMediaRacion />}
                 {/* El ajuste por ingredientes (`detailMeal.ajuste`) ya va metido
                     en las cantidades de abajo. No se le cuenta al atleta qué se
                     ha tocado ni por qué (Dani, 27-10-2026: «quítalos, no hace
@@ -1486,13 +1535,20 @@ export default function MyMenuScreen({ profile, onAddToPlan, guardarArranque, gu
                       ).map((ing, idx) => {
                         const v = ing.variable;
                         const swappedTo = detailSwaps.get(ing.label);
+                        // «Con cambios» del repaso: este plato va sin ese ingrediente.
+                        const quitado = (detailMeal?.sinIngredientes ?? []).includes(ing.label);
                         const subs = detailMealId ? substitutesFor(ing.label) : [];
                         const open = subForIngredient === ing.label;
                         return (
                           <li key={idx} className="py-1 border-b border-hairline last:border-0">
                             <div className="flex items-center justify-between gap-2">
                               <span className="text-label font-sans flex-1 pr-2">
-                                {swappedTo ? (
+                                {quitado ? (
+                                  <>
+                                    <span className="text-ink-3 line-through">{ing.label}</span>{' '}
+                                    <span className="text-accent-ink">· lo quitaste tú</span>
+                                  </>
+                                ) : swappedTo ? (
                                   <>
                                     <span className="text-ink-2 line-through">{ing.label}</span>{' '}
                                     <span className="text-accent-ink">→ {swappedTo}</span>
@@ -1501,7 +1557,7 @@ export default function MyMenuScreen({ profile, onAddToPlan, guardarArranque, gu
                                   <span className="text-ink">{ing.label}</span>
                                 )}
                               </span>
-                              {v ? (
+                              {quitado ? null : v ? (
                                 <span className="flex items-center gap-1 shrink-0">
                                   <button
                                     onClick={() => moverIngrediente(v, -1)} disabled={v.gramos <= v.min} title={`${v.paso} g menos`}
@@ -1516,7 +1572,7 @@ export default function MyMenuScreen({ profile, onAddToPlan, guardarArranque, gu
                               ) : (
                                 <span className="font-mono text-caption text-ink-2 shrink-0">{ing.qty}</span>
                               )}
-                              {subs.length > 0 && (
+                              {subs.length > 0 && !quitado && (
                                 <button
                                   onClick={() => setSubForIngredient(open ? null : ing.label)}
                                   title="Cambiar por un alimento parecido"

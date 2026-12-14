@@ -436,6 +436,9 @@ export interface BancoPersonal {
 
 export interface AthleteNutritionConfig {
   athleteId: string; // email
+  /** Lo que el atleta acepta de «Dani te recomienda» (12-2026): nivel por
+   *  recomendación, o «no». Ver utils/recomendacionesDeDani.ts. */
+  recomendaciones?: Partial<Record<string, 'no' | 'empezar' | 'objetivo'>>;
   enabledModes: DietMode[];
   stepGoal?: number;      // daily step target set by the coach
   kcalPerStep?: number;   // configurable conversion rate; falls back to DEFAULT_KCAL_PER_STEP when unset
@@ -2392,6 +2395,15 @@ export interface MenuMeal {
   ingredientSwaps?: { from: string; to: string }[];
   /** Ingesta de «solo fruta» (11-2026): sin receta, la fruta va en `complements`. */
   soloFruta?: boolean;
+  /** «Con cambios» del repaso del alta (12-2026): ingredientes de la receta que
+   *  este atleta no quiere y que no tienen sustituto; el plato se sirve sin
+   *  ellos (sus macros ya están restados de `macros` cuando la receta los trae).
+   *  Ver `cambiosDePlato` en utils/repasoEnElMenu.ts. */
+  sinIngredientes?: string[];
+  /** Plato de legumbre en fase de volumen: va a media ración a propósito (el
+   *  resto de la comida lo cubren las demás). El cierre del día no le sube la
+   *  legumbre. */
+  mediaRacion?: boolean;
   /** Ver `PautadoDeComida`. Ausente = nadie ha tocado la ración. */
   pautado?: PautadoDeComida;
   /** Ver `MezclaDelPlato`. Ausente = los ingredientes van como en lo pautado. */

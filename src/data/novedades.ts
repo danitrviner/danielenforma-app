@@ -23,6 +23,31 @@ export interface Novedad {
 
 export const NOVEDADES: Novedad[] = [
   {
+    id: '2026-12-repaso-de-platos',
+    fecha: '2026-12-10',
+    titulo: 'Tus platos, antes de tu menú',
+    puntos: [
+      {
+        titulo: 'Un repaso, comida a comida',
+        texto:
+          'Al abrir Mi menú te pide repasar tus platos: unos diez minutos, uno a uno, de cada comida que haces. ' +
+          'A cada uno le dices «No», «Con cambios», «Vale» o «Siempre». Puedes dejarlo a medias y seguir luego.',
+      },
+      {
+        titulo: 'No busques la receta perfecta',
+        texto:
+          'Di que vale a lo que te comerías aunque le cambiases algo: después, en tu menú, puedes cambiar un ' +
+          'ingrediente, cambiar la comida entera o quitar un alimento para siempre.',
+      },
+      {
+        titulo: 'Fruta, caprichos y lo que te recomienda Dani',
+        texto:
+          'Al final eliges tu fruta y tus caprichos (los puedes buscar o escanear) y ves lo que Dani pondría en ' +
+          'tu menú, con dos ritmos: para empezar y el objetivo. Tú decides qué entra.',
+      },
+    ],
+  },
+  {
     id: '2026-11-clase-nutricion-nevera',
     fecha: '2026-11-20',
     titulo: 'Nueva clase de nutrición en el Training Lab',
@@ -56,7 +81,7 @@ export const NOVEDADES: Novedad[] = [
       {
         titulo: 'Enséñame qué te gusta',
         texto:
-          '40 platos, sí o no, en dos minutos, y tu próximo menú acierta más. Después lo tienes en «Tus gustos», ' +
+          '40 platos, uno a uno, en dos minutos, y tu próximo menú acierta más. Lo tienes en «Personalizar mi menú», ' +
           'arriba de Mi menú, para ver más platos o cambiar lo que dijiste.',
       },
       {

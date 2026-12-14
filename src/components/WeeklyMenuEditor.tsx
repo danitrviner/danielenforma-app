@@ -25,6 +25,9 @@ import { athleteConditions } from '../utils/dietaryRestrictions';
 import { dietTypeVigente } from '../utils/foodPrefs';
 import { intercambiosDeMacros } from '../utils/macrosLegado';
 import { macrosDelPlato, objetivoDelDiaDeMenu } from '../utils/menuMacros';
+import { faseDelMenu, comidasPorMontar, cumplimientoDeCuotas, ingestaMontada } from '../utils/repasoEnElMenu';
+import CuotasDelRepaso from './nutrition/repaso/CuotasDelRepaso';
+import { textoSin } from './nutrition/repaso/RepasoEnElPlato';
 import { macrosDeReceta } from '../utils/macrosDeReceta';
 import { coincideBusqueda } from '../utils/busqueda';
 import { esExtraDelCatalogo, textoDeExtra } from '../utils/extrasDelCatalogo';
@@ -37,7 +40,6 @@ import { fotoDeReceta } from '../utils/fotoDeReceta';
 import FotoDeReceta from './FotoDeReceta';
 import PaquetesDelGenerador from './PaquetesDelGenerador';
 import IngestasDelMenu from './IngestasDelMenu';
-
 const WEEK_DAYS: WeekDay[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const WEEK_DAY_FULL: Record<WeekDay, string> = {
   mon: 'Lunes', tue: 'Martes', wed: 'Miércoles', thu: 'Jueves', fri: 'Viernes', sat: 'Sábado', sun: 'Domingo',
@@ -226,6 +228,9 @@ export default function WeeklyMenuEditor({ athleteEmail, athleteUid, coachId, on
     // Las que se ha creado él cuentan como favoritas y siempre en su plan.
     favoriteRecipeIds: favoritasConLasSuyas(favorites.recipeIds, recetasDelAtleta),
     arranque: favorites.arranque,
+    // Lo que aceptó de las recomendaciones de Dani y la fase de la semana (densidad).
+    recomendaciones: nutritionConfig?.recomendaciones,
+    fase: faseDelMenu(programa, { semana: semanaElegida, hoy: hoyIsoLocal() }),
     soloFavoritasEn: favorites.soloFavoritasEn,
     dislikedRecipeIds: favorites.dislikedIds ?? [],
     preferredDishTypes: preferredDish as DishType[],
@@ -239,7 +244,7 @@ export default function WeeklyMenuEditor({ athleteEmail, athleteUid, coachId, on
     azar: Math.random,
     cambios,
     ...(topeDeFrutas ? { topeDeFrutas } : {}),
-  }), [onboarding, nutritionConfig, variety, favorites, preferredDish, excludedDish, recetasOcultas, listaMenu, seleccion, paquetes, favoritasDelCoach, cambios, topeDeFrutas, recetasDelAtleta]);
+  }), [onboarding, nutritionConfig, variety, favorites, preferredDish, excludedDish, recetasOcultas, listaMenu, seleccion, paquetes, favoritasDelCoach, cambios, topeDeFrutas, recetasDelAtleta, programa, semanaElegida]);
   // Lo que no le gusta o no puede comer: al elegir recetas a mano salen en rojo.
   const gustosParaMarcar: GustosParaMarcar = useMemo(() => ({
     noGustan: prefs.disliked, alergias: prefs.allergies, condiciones: prefs.conditions,
@@ -284,6 +289,16 @@ export default function WeeklyMenuEditor({ athleteEmail, athleteUid, coachId, on
     for (const r of recetasEnteras ?? []) map.set(r.id, r);
     return map;
   }, [pools, builderRecipes, recetasEnteras]);
+
+  // Lo que el repaso pedía y este menú no da. Hasta que no están todas sus
+  // recetas no se cuenta nada: faltando una, saldría «0 de 2» sin ser verdad.
+  const delRepaso = useMemo(() => {
+    if (!menu || idsDelMenu.some(id => !recipesById.has(id))) return null;
+    return {
+      porMontar: comidasPorMontar<MealSlotSpec>(favorites.arranque?.comeSiempre, slots, sl => ingestaMontada(sl)),
+      cuotas: cumplimientoDeCuotas(menu.days, recipesById, nutritionConfig?.recomendaciones, prefs.dietType),
+    };
+  }, [menu, idsDelMenu, recipesById, favorites.arranque, slots, nutritionConfig?.recomendaciones, prefs.dietType]);
 
   const batchPlan = useMemo(() => (menu ? buildBatchPlan(menu.days) : []), [menu]);
   const shoppingList = useMemo(() => (menu ? buildShoppingList(menu.days, recipesById) : []), [menu, recipesById]);
@@ -882,6 +897,8 @@ export default function WeeklyMenuEditor({ athleteEmail, athleteUid, coachId, on
         )}
       </div>
 
+      {delRepaso && <CuotasDelRepaso cuotas={delRepaso.cuotas} porMontar={delRepaso.porMontar} />}
+
       {avisoAMedida !== 'cerrado' && fueraDeAMedida.length > 0 && (
         <AvisoAMedida
           texto={textoDeFueraDeAMedida(fueraDeAMedida)}
@@ -943,6 +960,13 @@ export default function WeeklyMenuEditor({ athleteEmail, athleteUid, coachId, on
                               </div>
                               <p className="font-sans font-bold text-body-s text-ink leading-tight truncate">{meal.recipeName}</p>
                               <p className="font-mono text-caption text-ink-2 ">{meal.soloFruta ? 'Solo fruta' : fmtMacros(macrosDelPlato(meal))} · {meal.kcal} kcal</p>
+                              {/* Lo que el repaso le hace al plato: que el coach no lo tome por un error. */}
+                              {(textoSin(meal) || meal.mediaRacion) && (
+                                <div className="flex flex-wrap gap-1 mt-2">
+                                  {textoSin(meal) && <span className="text-caption font-mono text-ink-2 bg-raised border border-hairline px-2 rounded-control">{textoSin(meal)}</span>}
+                                  {meal.mediaRacion && <span className="text-caption font-mono text-ink-2 bg-raised border border-hairline px-2 rounded-control">Media ración (volumen)</span>}
+                                </div>
+                              )}
                               {meal.complements.length > 0 && (
                                 <div className="flex flex-wrap gap-1 mt-2">
                                   {meal.complements.map((c, ci) => (
