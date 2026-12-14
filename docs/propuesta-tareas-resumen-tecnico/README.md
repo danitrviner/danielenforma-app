@@ -2,8 +2,9 @@
 
 Fase de diseño. **Nada construido en la app.**
 
-**Elegido por Dani (14-12-2026): A1, B2 y N1.** Siguen abiertas: recorte (enlazar o exportar),
-marca hablada «técnica de…» y aviso la mañana del día. Construir espera su OK explícito.
+**Elegido por Dani (14-12-2026): A1, B2 y N1.** Recorte: enlazar el tramo. Aviso la mañana del día: sí.
+Marca hablada: Dani dice el ejercicio en alto. **Fase 1 (tareas en la app) con OK de Dani el 14-12-2026**;
+las demás fases esperan su OK.
 
 **Transcripción: en el Mac local (Dani, 14-12-2026).** Nada de API de pago para transcribir ni para
 resumir el clip. Consecuencias: el minuto sigue siendo aproximado (trozos de ~20 s; el tramo empieza
