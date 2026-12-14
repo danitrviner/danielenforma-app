@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PlanSemanal, UserProfile, Workout, WorkoutAssignment, WorkoutLog, WorkoutEntryLog, WorkoutExercise } from '../types';
-import { cambiarEjercicio, cambiosRepetidos, reaplicarCambios, sustitutoOfrecido, AVISO_CAMBIOS } from '../utils/cambioDeEjercicio';
+import { cambiarEjercicio, cambiosRepetidos, reaplicarCambios, sustitutosOfrecidos, AVISO_CAMBIOS } from '../utils/cambioDeEjercicio';
 import { createNotificationDeduped } from '../db/notifications';
 import { COACH_EMAIL } from '../utils/coach';
 import LoadHistoryPanel from './LoadHistoryPanel';
@@ -732,7 +732,7 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
     return tipoDeSemana(meso, mesocycleWeekNumber(meso.startDate, activeAssignment.date, cicloDiasDeMeso(meso)));
   }, [activeAssignment, mesocycles]);
 
-  // Cambiar un ejercicio por el sustituto que dejó el coach (08-12-2026): solo
+  // Cambiar un ejercicio por una de las variantes del coach (08-12-2026): solo
   // en esta sesión, con la misma pauta, y la tabla se rellena con lo último
   // que hizo de ESE ejercicio. Solo antes de marcar ninguna serie.
   const ponerEjercicio = (exIdx: number, nuevo: WorkoutExercise, original: WorkoutExercise | undefined) => {
@@ -748,9 +748,9 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
     setReferenciasNuevas(prev => { const next = [...prev]; next[exIdx] = false; return next; });
   };
 
-  const cambiarPorSustituto = (exIdx: number) => {
+  const cambiarPorSustituto = (exIdx: number, id: string) => {
     const we = activeWorkout?.exercises.slice().sort((a, b) => a.order - b.order)[exIdx];
-    const sustituto = we && sustitutoOfrecido(we, exercises);
+    const sustituto = we && sustitutosOfrecidos(we, exercises).find(e => e.id === id);
     if (!we || !sustituto || originales[exIdx]) return;
     ponerEjercicio(exIdx, cambiarEjercicio(we, sustituto), we);
     void haptics.light();

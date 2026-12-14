@@ -25,9 +25,9 @@ interface Props {
   marcas?: Partial<Record<string, string>>;
   /** Recordatorio del alcance en la técnica al editar una semana (14-e). */
   alcanceTecnica?: string;
-  /** Catálogo de ejercicios: con él se ofrece el chip «Cambio» (sustituto
-   *  fijo para la sesión). Ausente = no se ofrece (p. ej. al editar una
-   *  semana concreta del mesociclo: el sustituto es de la base). */
+  /** Catálogo de ejercicios: con él se ofrece el chip «Variantes» (por las
+   *  que el atleta puede cambiarlo en la sesión). Ausente = no se ofrece (p. ej. al editar una
+   *  semana concreta del mesociclo: las variantes son de la base). */
   ejercicios?: readonly Exercise[];
   /** Atleta del mesociclo: los sugeridos se filtran por su material. */
   athleteEmail?: string;
@@ -161,7 +161,7 @@ const ETIQUETA_SECCION: Record<Seccion, string> = {
   calentamiento: 'Calentam.',
   progresion:    'Progresión',
   video:         'Vídeo',
-  cambio:        'Cambio',
+  cambio:        'Variantes',
 };
 
 function ChipSeccion({ etiqueta, valor, activa, abierta, onClick, discreto }: {
@@ -308,8 +308,10 @@ export default function ExerciseConfigEditor({ we, onChange, mesoWeeks, disposic
       valor: we.recordVideoSet === 'all' ? 'todas' : we.recordVideoSet ? `serie ${we.recordVideoSet}` : undefined,
     },
     cambio:        {
-      activa: !!we.sustituto,
-      valor: we.sustituto ? recortar(ejercicios?.find(e => e.id === we.sustituto)?.name ?? '1', 22) : undefined,
+      activa: !!we.sustitutos?.length,
+      valor: we.sustitutos?.length
+        ? (we.sustitutos.length === 1 ? recortar(ejercicios?.find(e => e.id === we.sustitutos![0])?.name ?? '1', 22) : String(we.sustitutos.length))
+        : undefined,
     },
   };
 

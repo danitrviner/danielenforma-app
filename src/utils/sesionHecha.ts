@@ -48,7 +48,7 @@ export function ejerciciosDeSesionHecha(
   const ordenada = rutina.slice().sort((a, b) => a.order - b.order).map(we => {
     const cambiado = log.entries.find(e => e.cambioDe === we.exerciseId && e.exerciseId !== we.exerciseId);
     if (!cambiado) return we;
-    const { sustituto: _, ...pauta } = we;
+    const { sustitutos: _, ...pauta } = we;
     return { ...pauta, exerciseId: cambiado.exerciseId };
   });
   const enRutina = new Set(ordenada.map(we => we.exerciseId));

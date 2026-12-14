@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { Exercise, WorkoutExercise, WorkoutLog } from '../types';
 import {
   AVISO_CAMBIOS, cambiarEjercicio, cambiosRepetidos, detalleDelSustituto, entradaDelPautado,
-  reaplicarCambios, sustitutoOfrecido,
+  reaplicarCambios, sustitutosOfrecidos, alternarSustituto, MAX_SUSTITUTOS,
 } from './cambioDeEjercicio';
 import { ejerciciosDeSesionHecha } from './sesionHecha';
 import { resolverEjercicioDelMeso } from './progression';
@@ -15,7 +15,7 @@ const ejercicios = [
 
 const remo: WorkoutExercise = {
   exerciseId: 'remo-maq', order: 2, sets: 4, reps: '8-10', rir: 2, restSeconds: 120,
-  technique: 'dropset', sustituto: 'remo-manc', recordVideoSet: 'all',
+  technique: 'dropset', sustitutos: ['remo-manc'], recordVideoSet: 'all',
 };
 
 describe('cambiarEjercicio', () => {
@@ -23,16 +23,31 @@ describe('cambiarEjercicio', () => {
     const r = cambiarEjercicio({ ...remo, muscleGroup: 'trapecio' }, ejercicios[1]);
     expect(r).toMatchObject({ exerciseId: 'remo-manc', muscleGroup: 'dorsal', order: 2, sets: 4, reps: '8-10', rir: 2, restSeconds: 120, technique: 'dropset' });
     // El sustituto no se encadena: el cambiado no ofrece otro.
-    expect(r.sustituto).toBeUndefined();
+    expect(r.sustitutos).toBeUndefined();
   });
 });
 
-describe('sustitutoOfrecido', () => {
-  it('solo si existe en el catálogo y no es el mismo ejercicio', () => {
-    expect(sustitutoOfrecido(remo, ejercicios)?.id).toBe('remo-manc');
-    expect(sustitutoOfrecido({ ...remo, sustituto: 'no-existe' }, ejercicios)).toBeUndefined();
-    expect(sustitutoOfrecido({ ...remo, sustituto: 'remo-maq' }, ejercicios)).toBeUndefined();
-    expect(sustitutoOfrecido({ ...remo, sustituto: undefined }, ejercicios)).toBeUndefined();
+describe('sustitutosOfrecidos', () => {
+  it('en el orden del coach, solo los que existen, sin repetir ni el propio', () => {
+    const r = sustitutosOfrecidos({ ...remo, sustitutos: ['no-existe', 'press', 'remo-maq', 'remo-manc', 'press'] }, ejercicios);
+    expect(r.map(e => e.id)).toEqual(['press', 'remo-manc']);
+    expect(sustitutosOfrecidos({ ...remo, sustitutos: undefined }, ejercicios)).toEqual([]);
+  });
+  it('como mucho MAX_SUSTITUTOS', () => {
+    const muchos = Array.from({ length: 6 }, (_, i) => ({ id: `e${i}` })) as unknown as Exercise[];
+    expect(sustitutosOfrecidos({ ...remo, sustitutos: muchos.map(e => e.id) }, muchos)).toHaveLength(MAX_SUSTITUTOS);
+  });
+});
+
+describe('alternarSustituto', () => {
+  it('añade al final, quita si ya está y vacía = sin campo', () => {
+    expect(alternarSustituto(remo, 'press').sustitutos).toEqual(['remo-manc', 'press']);
+    expect(alternarSustituto(remo, 'remo-manc').sustitutos).toBeUndefined();
+    expect(alternarSustituto(remo, 'remo-maq').sustitutos).toEqual(['remo-manc']);
+  });
+  it('no pasa del tope', () => {
+    const lleno = { ...remo, sustitutos: ['a', 'b', 'c'] };
+    expect(alternarSustituto(lleno, 'd').sustitutos).toEqual(['a', 'b', 'c']);
   });
 });
 
@@ -44,8 +59,12 @@ describe('reaplicarCambios (borrador)', () => {
     expect(r.originales[1]?.exerciseId).toBe('remo-maq');
     expect(r.originales[0]).toBeUndefined();
   });
-  it('descarta un cambio que ya no encaja (el coach cambió el sustituto)', () => {
-    const r = reaplicarCambios([press, { ...remo, sustituto: 'press' }], [null, { de: 'remo-maq', a: 'remo-manc' }], ejercicios);
+  it('vale cualquiera de las variantes, no solo la primera', () => {
+    const r = reaplicarCambios([press, { ...remo, sustitutos: ['press', 'remo-manc'] }], [null, { de: 'remo-maq', a: 'remo-manc' }], ejercicios);
+    expect(r.ejercicios[1].exerciseId).toBe('remo-manc');
+  });
+  it('descarta un cambio que ya no encaja (el coach quitó esa variante)', () => {
+    const r = reaplicarCambios([press, { ...remo, sustitutos: ['press'] }], [null, { de: 'remo-maq', a: 'remo-manc' }], ejercicios);
     expect(r.ejercicios[1].exerciseId).toBe('remo-maq');
     expect(r.originales[1]).toBeUndefined();
   });
@@ -107,14 +126,14 @@ describe('sesión hecha con un cambio', () => {
     ] });
     expect(r.map(e => e.exerciseId)).toEqual(['press', 'remo-manc']);
     expect(r[1]).toMatchObject({ sets: 4, reps: '8-10', technique: 'dropset' });
-    expect(r[1].sustituto).toBeUndefined();
+    expect(r[1].sustitutos).toBeUndefined();
   });
 });
 
 describe('el sustituto en el mesociclo', () => {
   it('se cae si una semana cambia el ejercicio', () => {
     const conCambio: WorkoutExercise = { ...remo, weeklyProgression: [{ atWeek: 3, cambios: { exerciseId: 'press' } }] };
-    expect(resolverEjercicioDelMeso(conCambio, {}, 2).sustituto).toBe('remo-manc');
-    expect(resolverEjercicioDelMeso(conCambio, {}, 3).sustituto).toBeUndefined();
+    expect(resolverEjercicioDelMeso(conCambio, {}, 2).sustitutos).toEqual(['remo-manc']);
+    expect(resolverEjercicioDelMeso(conCambio, {}, 3).sustitutos).toBeUndefined();
   });
 });

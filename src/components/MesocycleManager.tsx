@@ -3227,8 +3227,8 @@ export default function MesocycleManager({
       const rampa = datosDeRampa(registros, editing);
       const updated = group.exercises.map((e, i) => {
         if (i !== exIdx) return e;
-        // El sustituto era del ejercicio que sale.
-        const { sustituto: _sinSustituto, ...resto } = e;
+        // Las variantes eran del ejercicio que sale.
+        const { sustitutos: _sinSustitutos, ...resto } = e;
         const cambiado = { ...resto, exerciseId: ex.id, muscleGroup: ex.muscleGroup ?? e.muscleGroup };
         return registros ? conRampaSiEsNuevo(quitarRampaDeEntrada(cambiado), rampa) : cambiado;
       });

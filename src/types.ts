@@ -739,12 +739,13 @@ export interface WorkoutExercise {
    *  que la comparten se hacen por turnos (A1, B1, A2, B2…). Una clave suelta
    *  no significa nada. Ver src/utils/seriesAlternas.ts. */
   alterna?: string;
-  /** Ejercicio (id del catálogo) por el que el atleta puede cambiar este en la
-   *  sesión, p. ej. si la máquina está ocupada (08-12-2026, decisión de Dani:
-   *  uno fijo por ejercicio). El cambio es de un día: el plan no se toca y el
-   *  registro guarda el hecho con `WorkoutEntryLog.cambioDe`. Ver
-   *  utils/cambioDeEjercicio.ts. */
-  sustituto?: string;
+  /** Variantes (ids del catálogo, en el orden en que se ofrecen; hasta
+   *  `MAX_SUSTITUTOS`) por las que el atleta puede cambiar este en la sesión,
+   *  p. ej. si la máquina está ocupada o no la tiene (08-12-2026; varias desde
+   *  el 14-12, Dani: «si no tiene remo en T, que haga un remo…»). El cambio es
+   *  de un día: el plan no se toca y el registro guarda el hecho con
+   *  `WorkoutEntryLog.cambioDe`. Ver utils/cambioDeEjercicio.ts. */
+  sustitutos?: string[];
   // Progresión automática por semana del mesociclo (periodización) — cada regla es un
   // escalón que entra en `atWeek` y se mantiene hasta que una regla posterior lo
   // sustituye (acumulativo, no un delta de una sola semana). Se aplica en el momento de

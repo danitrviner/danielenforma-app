@@ -6,11 +6,12 @@ import { Icon, SearchField } from './ui';
 import { useMotorCdg } from '../hooks/useMotorCdg';
 import { alternativasDeEjercicio } from '../utils/alternativasDeEjercicio';
 import { normalizarTexto } from '../utils/busqueda';
-import { AVISO_CAMBIOS } from '../utils/cambioDeEjercicio';
+import { AVISO_CAMBIOS, MAX_SUSTITUTOS, alternarSustituto, sustitutosOfrecidos } from '../utils/cambioDeEjercicio';
 
-/* Chip «Cambio» del editor de rutinas (08-12-2026): el ejercicio por el que el
-   atleta puede cambiar este en la sesión si, por ejemplo, la máquina está
-   ocupada. Uno fijo por ejercicio (decisión de Dani). Los sugeridos salen de
+/* Chip «Variantes» del editor de rutinas (08-12-2026; varias desde el 14-12):
+   los ejercicios por los que el atleta puede cambiar este en la sesión si,
+   por ejemplo, la máquina está ocupada o no la tiene. Hasta MAX_SUSTITUTOS,
+   en el orden en que se eligen (es el orden en que se le ofrecen). Los sugeridos salen de
    la misma lógica que la tool del asistente `get_alternativas_ejercicio`:
    mismo grupo, material del atleta y, con el catálogo CDG, ordenados por el
    estímulo que dan a la zona. */
@@ -34,7 +35,8 @@ export default function SustitutoEditor({ we, ejercicios, athleteEmail, onChange
   const material = alta?.equipment;
   const [busqueda, setBusqueda] = useState('');
   const original = ejercicios.find(e => e.id === we.exerciseId);
-  const elegido = we.sustituto ? ejercicios.find(e => e.id === we.sustituto) : undefined;
+  const elegidos = sustitutosOfrecidos(we, ejercicios);
+  const lleno = elegidos.length >= MAX_SUSTITUTOS;
 
   const { original: fOriginal, alternativas } = useMemo(
     () => (original
@@ -51,13 +53,13 @@ export default function SustitutoEditor({ we, ejercicios, athleteEmail, onChange
       .slice(0, 6);
   }, [busqueda, ejercicios, we.exerciseId]);
 
-  const elegir = (id: string | undefined) => onChange({ sustituto: id });
+  const alternar = (id: string) => onChange(alternarSustituto(we, id));
   // % del estímulo del original que da a la zona (solo con catálogo CDG).
   const pct = (iem: number | undefined) =>
     fOriginal && fOriginal.iemZona > 0 && iem != null ? Math.round((iem / fOriginal.iemZona) * 100) : null;
 
   const fila = (e: Exercise, extra?: React.ReactNode) => {
-    const esElegido = e.id === we.sustituto;
+    const esElegido = elegidos.some(x => x.id === e.id);
     return (
       <li key={e.id} className="flex items-center gap-3 py-1.5 border-b border-hairline last:border-b-0">
         <div className="flex-1 min-w-0">
@@ -66,10 +68,12 @@ export default function SustitutoEditor({ we, ejercicios, athleteEmail, onChange
         </div>
         {extra}
         {esElegido ? (
-          <span className="w-20 flex items-center justify-end gap-1 font-mono text-caption text-accent-ink"><Icon name="check" size="s" />Elegido</span>
+          <button type="button" onClick={() => alternar(e.id)} className="zona-tactil relative w-20 flex items-center justify-end gap-1 font-mono text-caption text-accent-ink" title="Quitar">
+            <Icon name="check" size="s" />Puesta
+          </button>
         ) : (
-          <button type="button" onClick={() => { elegir(e.id); setBusqueda(''); }} className="zona-tactil w-20 text-right font-sans text-caption font-bold text-ink-2 hover:text-accent-ink">
-            Elegir
+          <button type="button" disabled={lleno} onClick={() => { alternar(e.id); setBusqueda(''); }} className="zona-tactil relative w-20 text-right font-sans text-caption font-bold text-ink-2 hover:text-accent-ink disabled:opacity-40 disabled:hover:text-ink-2">
+            Añadir
           </button>
         )}
       </li>
@@ -79,16 +83,21 @@ export default function SustitutoEditor({ we, ejercicios, athleteEmail, onChange
   return (
     <div className="bg-bg border border-hairline rounded-surface px-3 py-3 space-y-3 animate-fade-up">
       <div>
-        <p className="font-mono text-caption text-ink-2 uppercase tracking-wider mb-2">Puede cambiarlo por</p>
-        {elegido ? (
-          <span className="inline-flex items-center gap-1 rounded-chip border border-accent-line bg-accent/10 px-2.5 py-1 font-sans text-caption text-accent-ink">
-            {elegido.name}
-            <button type="button" onClick={() => elegir(undefined)} aria-label="Quitar el sustituto" className="opacity-70 hover:opacity-100">
-              <Icon name="close" size="s" />
-            </button>
-          </span>
+        <p className="font-mono text-caption text-ink-2 uppercase tracking-wider mb-2">Puede cambiarlo por · {elegidos.length}/{MAX_SUSTITUTOS}</p>
+        {elegidos.length > 0 ? (
+          <div className="flex flex-wrap gap-1.5">
+            {elegidos.map((e, i) => (
+              <span key={e.id} className="inline-flex items-center gap-1 rounded-chip border border-accent-line bg-accent/10 px-2.5 py-1 font-sans text-caption text-accent-ink">
+                <span className="font-mono text-ink-3">{i + 1}</span>
+                {e.name}
+                <button type="button" onClick={() => alternar(e.id)} aria-label={`Quitar ${e.name}`} className="opacity-70 hover:opacity-100">
+                  <Icon name="close" size="s" />
+                </button>
+              </span>
+            ))}
+          </div>
         ) : (
-          <p className="font-sans text-caption text-ink-3">Nada: hoy no puede cambiarlo. Elige uno abajo.</p>
+          <p className="font-sans text-caption text-ink-3">Ninguna: hoy no puede cambiarlo. Añade hasta {MAX_SUSTITUTOS} abajo, por orden de preferencia.</p>
         )}
       </div>
 
@@ -115,7 +124,7 @@ export default function SustitutoEditor({ we, ejercicios, athleteEmail, onChange
       )}
 
       <div className="space-y-1">
-        <SearchField value={busqueda} onChange={setBusqueda} placeholder="Buscar otro en la biblioteca" label="Buscar sustituto" />
+        <SearchField value={busqueda} onChange={setBusqueda} placeholder="Buscar otro en la biblioteca" label="Buscar variante" />
         {encontrados.length > 0 && <ul>{encontrados.map(e => fila(e))}</ul>}
       </div>
 

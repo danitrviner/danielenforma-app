@@ -6,8 +6,9 @@ import { addDays } from './trainingWeek.js';
 
    Idea de Dani: «que el cliente pueda cambiar un ejercicio por otro (p. ej. un
    remo cuando la máquina está ocupada) y que yo lo configure desde
-   entrenamiento». Decisión suya: UN sustituto fijo por ejercicio
-   (`WorkoutExercise.sustituto`), el atleta no elige entre varios.
+   entrenamiento». Primero uno fijo por ejercicio; desde el 14-12-2026 varias
+   variantes en orden (`WorkoutExercise.sustitutos`, hasta `MAX_SUSTITUTOS`):
+   «si no tiene remo en T, que haga un remo…». El atleta elige entre ellas.
 
    · El cambio es de un día: solo vive en la sesión abierta (y en su
      borrador). La rutina y el mesociclo no se tocan.
@@ -24,14 +25,49 @@ export interface CambioEnSesion {
   a: string;
 }
 
-/** El sustituto que se le ofrece al atleta para este ejercicio, si lo hay y
- *  existe en el catálogo. */
-export function sustitutoOfrecido<E extends Pick<Exercise, 'id'>>(
-  we: Pick<WorkoutExercise, 'exerciseId' | 'sustituto'>,
+/** Lo que la tarjeta del atleta enseña de cada variante. */
+export interface VarianteOfrecida {
+  id: string;
+  nombre: string;
+  detalle?: string;
+}
+
+/** Cómo se ofrece el cambio en la tarjeta (variantes visuales, 14-12-2026). */
+export type EstiloCambio = 'chip' | 'icono' | 'linea';
+
+/** Cuántas variantes puede dejar el coach por ejercicio. */
+export const MAX_SUSTITUTOS = 3;
+
+/** Las variantes que se le ofrecen al atleta para este ejercicio, en el
+ *  orden del coach: solo las que existen en el catálogo, sin repetir y nunca
+ *  el propio ejercicio. */
+export function sustitutosOfrecidos<E extends Pick<Exercise, 'id'>>(
+  we: Pick<WorkoutExercise, 'exerciseId' | 'sustitutos'>,
   ejercicios: readonly E[],
-): E | undefined {
-  if (!we.sustituto || we.sustituto === we.exerciseId) return undefined;
-  return ejercicios.find(e => e.id === we.sustituto);
+): E[] {
+  const vistos = new Set<string>([we.exerciseId]);
+  const out: E[] = [];
+  for (const id of we.sustitutos ?? []) {
+    if (vistos.has(id)) continue;
+    vistos.add(id);
+    const e = ejercicios.find(x => x.id === id);
+    if (e) out.push(e);
+    if (out.length >= MAX_SUSTITUTOS) break;
+  }
+  return out;
+}
+
+/** Pone o quita una variante de la lista del coach (al final; tope
+ *  `MAX_SUSTITUTOS`). Lista vacía = sin campo. */
+export function alternarSustituto(
+  we: Pick<WorkoutExercise, 'exerciseId' | 'sustitutos'>,
+  id: string,
+): Pick<WorkoutExercise, 'sustitutos'> {
+  const lista = (we.sustitutos ?? []).filter(x => x !== we.exerciseId);
+  const nueva = lista.includes(id)
+    ? lista.filter(x => x !== id)
+    : id === we.exerciseId || lista.length >= MAX_SUSTITUTOS ? lista : [...lista, id];
+  return { sustitutos: nueva.length ? nueva : undefined };
 }
 
 /** Lo que se enseña bajo el nombre del sustituto: su material y lo que hizo
@@ -55,7 +91,7 @@ export function cambiarEjercicio(
   we: WorkoutExercise,
   sustituto: Pick<Exercise, 'id' | 'muscleGroup'>,
 ): WorkoutExercise {
-  const { sustituto: _quitado, ...pauta } = we;
+  const { sustitutos: _quitadas, ...pauta } = we;
   return {
     ...pauta,
     exerciseId: sustituto.id,
@@ -67,7 +103,7 @@ export function cambiarEjercicio(
 /**
  * Vuelve a aplicar los cambios de un borrador sobre la sesión recién
  * resuelta (por índice). Un cambio que ya no encaja —el coach cambió el
- * ejercicio o su sustituto entre medias— se descarta: mejor volver a lo
+ * ejercicio o sus variantes entre medias— se descarta: mejor volver a lo
  * pautado que dejar un ejercicio que nadie ha permitido.
  */
 export function reaplicarCambios(
@@ -78,7 +114,7 @@ export function reaplicarCambios(
   const originales: (WorkoutExercise | undefined)[] = [];
   const resultado = ordenados.map((we, i) => {
     const c = cambios?.[i];
-    if (!c || we.exerciseId !== c.de || we.sustituto !== c.a) return we;
+    if (!c || we.exerciseId !== c.de || !we.sustitutos?.includes(c.a)) return we;
     const sustituto = ejercicios.find(e => e.id === c.a);
     if (!sustituto) return we;
     originales[i] = we;

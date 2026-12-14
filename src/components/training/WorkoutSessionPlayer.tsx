@@ -20,7 +20,7 @@ import { tonelajeMaximoAntesDe, type Logro } from '../../utils/logrosDelEjercici
 import { logrosDelCierre, mensajeTrasCerrar, comprobacionDelRir } from './cierreDeEjercicio';
 import { recordDeReps } from '../../utils/planDeLaSemana';
 import ExerciseCard from './ExerciseCard';
-import { detalleDelSustituto } from '../../utils/cambioDeEjercicio';
+import { detalleDelSustituto, sustitutosOfrecidos, type EstiloCambio, type VarianteOfrecida } from '../../utils/cambioDeEjercicio';
 import type { MotivoDeParada } from '../../utils/queTeParo';
 import ExerciseCloseCard from './ExerciseCloseCard';
 import ParejaAlternaCard, { type LadoDePareja } from './ParejaAlternaCard';
@@ -63,7 +63,9 @@ interface Props {
    *  (utils/cambioDeEjercicio.ts). */
   originales?: (WorkoutExercise | undefined)[];
   /** Ausentes = no se ofrece cambiar (p. ej. al corregir una sesión hecha). */
-  onCambiarEjercicio?: (exIdx: number) => void;
+  onCambiarEjercicio?: (exIdx: number, id: string) => void;
+  /** Cómo se ofrece el cambio en la tarjeta (banco de variantes). */
+  estiloCambio?: EstiloCambio;
   onDeshacerCambio?: (exIdx: number) => void;
   /** D2: por ejercicio, qué paró la última serie y en cuáles se pregunta. */
   quePararon?: (string | undefined)[];
@@ -133,7 +135,7 @@ export default function WorkoutSessionPlayer({
   profile, activeAssignment, activeWorkout, playerSets, updateSet, addSetRow, prevEntries,
   exerciseNoteInputs, updateExerciseNote,
   referenciasNuevas, marcarReferenciaNueva,
-  originales, onCambiarEjercicio, onDeshacerCambio,
+  originales, onCambiarEjercicio, onDeshacerCambio, estiloCambio,
   quePararon, marcarQueParo, preguntarQueParo,
   molestias, marcarMolestia, comoLlega, onComoLlega,
   getExercise, getPersonalNote, logs, exerciseProgressById, handleFinish, isFinishing,
@@ -478,7 +480,7 @@ export default function WorkoutSessionPlayer({
   const marcarReferenciaNuevaStable = useEstable((exIdx: number, marcada: boolean) => marcarReferenciaNueva?.(exIdx, marcada));
   const marcarQueParoStable = useEstable((exIdx: number, motivo: MotivoDeParada | undefined) => marcarQueParo?.(exIdx, motivo));
   const handleMarkDoneStable = useEstable(handleMarkDone);
-  const cambiarStable = useEstable((exIdx: number) => onCambiarEjercicio?.(exIdx));
+  const cambiarStable = useEstable((exIdx: number, id: string) => onCambiarEjercicio?.(exIdx, id));
   const deshacerCambioStable = useEstable((exIdx: number) => onDeshacerCambio?.(exIdx));
   // `EMPEZAR YA` / `SIGUIENTE`: el descanso termina AHORA, no desaparece.
   // La actividad sigue viva en «a por la serie N» (§3.2).
@@ -516,7 +518,7 @@ export default function WorkoutSessionPlayer({
       onToggleReferencia: (marcada: boolean) => marcarReferenciaNuevaStable(exIdx, marcada),
       onQueParo: (motivo: MotivoDeParada | undefined) => marcarQueParoStable(exIdx, motivo),
       onCerrarEjercicio: () => cerrarConTecnicaPendiente(exIdx),
-      onCambiar: () => cambiarStable(exIdx),
+      onCambiar: (id: string) => cambiarStable(exIdx, id),
       onDeshacerCambio: () => deshacerCambioStable(exIdx),
     }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -623,16 +625,25 @@ export default function WorkoutSessionPlayer({
     }, { aTuRir: 0, hechas: 0 })
     : null;
 
-  // Cambio por el sustituto: qué se ofrece (con su última marca) o de cuál
-  // viene. Textos sueltos y no un objeto: no rompen el React.memo de la tarjeta.
-  const cambioDe = (exIdx: number): { sustitutoNombre?: string; sustitutoDetalle?: string; cambiadoDe?: string } => {
+  // Cambio por una variante: cuáles se ofrecen (con su última marca) o de
+  // cuál viene. Memorizado por ejercicio: no rompe el React.memo de la tarjeta.
+  const variantesPorEjercicio = useMemo<(readonly VarianteOfrecida[] | undefined)[]>(
+    () => activeWorkout.exercises.slice().sort((a, b) => a.order - b.order).map(we => {
+      if (!onCambiarEjercicio) return undefined;
+      const catalogo = (we.sustitutos ?? []).map(id => getExercise(id)).filter((e): e is Exercise => !!e);
+      const lista = sustitutosOfrecidos(we, catalogo);
+      return lista.length
+        ? lista.map(e => ({ id: e.id, nombre: e.name, detalle: detalleDelSustituto(e, prevEntries.find(p => p.exerciseId === e.id)) }))
+        : undefined;
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeWorkout.exercises, prevEntries, !!onCambiarEjercicio, getExercise],
+  );
+  const cambioDe = (exIdx: number): { variantes?: readonly VarianteOfrecida[]; cambiadoDe?: string } => {
     const original = originales?.[exIdx];
     if (original) return { cambiadoDe: getExercise(original.exerciseId)?.name ?? 'el ejercicio pautado' };
-    const we = orderedExercises[exIdx];
-    if (!onCambiarEjercicio || !we?.sustituto || we.sustituto === we.exerciseId) return {};
-    const sust = getExercise(we.sustituto);
-    if (!sust) return {};
-    return { sustitutoNombre: sust.name, sustitutoDetalle: detalleDelSustituto(sust, prevEntries.find(e => e.exerciseId === sust.id)) };
+    const variantes = variantesPorEjercicio[exIdx];
+    return variantes ? { variantes } : {};
   };
 
   const nombreDePagina = (pg: number[] | undefined) => pg?.map(i => getExercise(orderedExercises[i]?.exerciseId)?.name).filter(Boolean).join(' + ') || undefined;
@@ -720,7 +731,8 @@ export default function WorkoutSessionPlayer({
         onCerrarEjercicio={estadoDelEjercicio(exSets) === 'tecnica-pendiente' ? cb.onCerrarEjercicio : undefined}
         fuera={fuera}
         {...cambioDe(exIdx)}
-        onCambiar={cambioDe(exIdx).sustitutoNombre ? cb.onCambiar : undefined}
+        estiloCambio={estiloCambio}
+        onCambiar={cambioDe(exIdx).variantes ? cb.onCambiar : undefined}
         onDeshacerCambio={cambioDe(exIdx).cambiadoDe && onDeshacerCambio ? cb.onDeshacerCambio : undefined}
       />
       </div>

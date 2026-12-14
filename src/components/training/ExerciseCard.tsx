@@ -21,6 +21,7 @@ import { sugerirCarga, consejoEnVivo } from '../../utils/cargaSugerida';
 import { consejoDeDiaMalo } from '../../utils/diaMalo';
 import type { TipoDeSemana } from '../../utils/tipoDeSemana';
 import MarcaDeReferencia from './MarcaDeReferencia';
+import type { EstiloCambio, VarianteOfrecida } from '../../utils/cambioDeEjercicio';
 import PistaDePesoFuera from './PistaDePesoFuera';
 
 /** Tamaños del nombre del ejercicio (px): ver useTamanoQueCabe. */
@@ -67,12 +68,14 @@ interface Props {
   /** Sesión fuera de su gimnasio (utils/sesionFuera.ts): el peso llega vacío
    *  con una pista, sin lo de la última vez, sin subidas ni «día malo». */
   fuera?: boolean;
-  /** Sustituto que el coach dejó para este ejercicio (utils/cambioDeEjercicio.ts)
-   *  y lo que se enseña de él. Con `onCambiar`, la cabecera ofrece «Cambiar»
-   *  mientras no haya ninguna serie marcada. */
-  sustitutoNombre?: string;
-  sustitutoDetalle?: string;
-  onCambiar?: () => void;
+  /** Variantes que el coach dejó para este ejercicio (utils/cambioDeEjercicio.ts),
+   *  en su orden, con lo que se enseña de cada una. Con `onCambiar`, la
+   *  cabecera ofrece el cambio mientras no haya ninguna serie marcada. */
+  variantes?: readonly VarianteOfrecida[];
+  onCambiar?: (id: string) => void;
+  /** Cómo se ofrece el cambio (14-12-2026, para que Dani elija): chip junto a
+   *  Historial, botón redondo junto al contador o línea bajo los chips. */
+  estiloCambio?: EstiloCambio;
   /** Hoy se hace en lugar de este (nombre del pautado). */
   cambiadoDe?: string;
   onDeshacerCambio?: () => void;
@@ -99,7 +102,7 @@ export default React.memo(function ExerciseCard({
   restTimer, onSkipRest, onAddRestSeconds,
   videoTargetRef, setEditorTargetRef, firstSetRowTargetRef, cambios,
   onCerrarEjercicio, nuevaReferencia = false, onToggleReferencia, saltoKg, esNuevo = false, tipoSemana,
-  fuera = false, sustitutoNombre, sustitutoDetalle, onCambiar, cambiadoDe, onDeshacerCambio,
+  fuera = false, variantes, onCambiar, cambiadoDe, onDeshacerCambio, estiloCambio = 'chip',
 }: Props) {
   const [hojaCambio, setHojaCambio] = React.useState(false);
   const expanded = expandSetGroups(we);
@@ -114,6 +117,7 @@ export default React.memo(function ExerciseCard({
   // Las bajadas y miniseries no son series: no cuentan en «2/3».
   const totalSets = exSets.filter(s => !s.segmento).length;
   const doneSets = exSets.filter(s => !s.segmento && s.done).length;
+  const puedeCambiar = !!onCambiar && !!variantes?.length && doneSets === 0;
   const set1Weight = parseFloat(exSets[0]?.weight || '') || 0;
   const warmup = generateWarmup({
     mode: we.warmupMode,
@@ -232,7 +236,7 @@ export default React.memo(function ExerciseCard({
               <Icon name="trending_up" size="s" />
               Historial
             </button>
-            {onCambiar && sustitutoNombre && doneSets === 0 && (
+            {puedeCambiar && estiloCambio === 'chip' && (
               <button
                 type="button"
                 onClick={() => setHojaCambio(true)}
@@ -267,12 +271,37 @@ export default React.memo(function ExerciseCard({
             )}
           </div>
         </div>
-        <div className="flex-shrink-0">
+        <div className="flex-shrink-0 flex items-center gap-1.5">
+          {puedeCambiar && estiloCambio === 'icono' && (
+            <button
+              type="button"
+              onClick={() => setHojaCambio(true)}
+              aria-label={`Cambiar ${nombreEjercicio} por otro`}
+              title="Cambiar por otro"
+              className="zona-tactil relative h-8 w-8 flex items-center justify-center rounded-full border border-hairline text-ink-2 hover:text-accent-ink hover:border-accent-line active:scale-95 transition-[color,border-color,transform]"
+            >
+              <Icon name="swap_horiz" size="s" />
+            </button>
+          )}
           <span className="font-mono text-caption font-bold px-2 py-1 rounded-control bg-inset text-ink-2">
             {doneSets}/{totalSets}
           </span>
         </div>
       </div>
+
+      {puedeCambiar && estiloCambio === 'linea' && (
+        <button
+          type="button"
+          onClick={() => setHojaCambio(true)}
+          className="w-full flex items-center gap-2 px-4 py-2 border-b border-hairline text-left hover:bg-hairline/50 transition-colors"
+        >
+          <Icon name="swap_horiz" size="s" className="text-accent-ink flex-shrink-0" />
+          <span className="flex-1 min-w-0 font-sans text-caption text-ink-2 truncate">
+            ¿Ocupado? <span className="font-bold text-ink">Cambiar por {variantes![0].nombre}{variantes!.length > 1 ? ` u otro` : ''}</span>
+          </span>
+          <Icon name="chevron_right" size="s" className="text-ink-3 flex-shrink-0" />
+        </button>
+      )}
 
       {cambiadoDe && (
         <div className="mx-4 mt-2 flex items-center gap-2 rounded-control border border-accent-line bg-accent/10 px-3 py-2">
@@ -281,31 +310,38 @@ export default React.memo(function ExerciseCard({
             <span className="font-bold">Solo hoy</span>, en lugar de {cambiadoDe}. Tu plan no cambia.
           </p>
           {onDeshacerCambio && doneSets === 0 && (
-            <button type="button" onClick={onDeshacerCambio} className="zona-tactil font-sans text-caption font-bold text-accent-ink underline underline-offset-2 flex-shrink-0">
+            <button type="button" onClick={onDeshacerCambio} className="zona-tactil relative font-sans text-caption font-bold text-accent-ink underline underline-offset-2 flex-shrink-0">
               Deshacer
             </button>
           )}
         </div>
       )}
 
-      {onCambiar && sustitutoNombre && (
+      {puedeCambiar && (
         <Sheet open={hojaCambio} onClose={() => setHojaCambio(false)} title={`Cambiar ${nombreEjercicio} por…`} size="s">
           <div className="space-y-3">
             <p className="font-sans text-caption text-ink-3">
               Mantienes lo pautado: <span className="font-mono text-ink-2">{totalSets} series{resumenRangosPautados(expanded) ? ` · ${resumenRangosPautados(expanded)}` : ''}{rirPautado ? ` · ${rirPautado}` : ''}</span>. Es solo para hoy.
             </p>
-            <button
-              type="button"
-              onClick={() => { setHojaCambio(false); onCambiar(); }}
-              className="fila-pulsable w-full text-left flex items-center gap-3 rounded-control border border-hairline bg-surface px-3 py-3 hover:border-accent-line active:scale-[.98] transition-[border-color,transform]"
-            >
-              <div className="flex-1 min-w-0">
-                <p className="font-sans text-title-s font-semibold text-ink">{sustitutoNombre}</p>
-                {sustitutoDetalle && <p className="font-mono text-caption text-ink-3">{sustitutoDetalle}</p>}
-              </div>
-              <Icon name="chevron_right" size="s" className="text-ink-3" />
-            </button>
-            <p className="font-sans text-caption text-ink-3">Es el que te ha dejado tu entrenador para este ejercicio.</p>
+            <div className="space-y-2">
+              {variantes!.map(v => (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => { setHojaCambio(false); onCambiar!(v.id); }}
+                  className="fila-pulsable w-full text-left flex items-center gap-3 rounded-control border border-hairline bg-surface px-3 py-3 hover:border-accent-line active:scale-[.98] transition-[border-color,transform]"
+                >
+                  <div className="flex-1 min-w-0">
+                    <p className="font-sans text-title-s font-semibold text-ink">{v.nombre}</p>
+                    {v.detalle && <p className="font-mono text-caption text-ink-3">{v.detalle}</p>}
+                  </div>
+                  <Icon name="chevron_right" size="s" className="text-ink-3" />
+                </button>
+              ))}
+            </div>
+            <p className="font-sans text-caption text-ink-3">
+              {variantes!.length > 1 ? 'Son las que te ha dejado tu entrenador, por orden de preferencia.' : 'Es la que te ha dejado tu entrenador para este ejercicio.'}
+            </p>
           </div>
         </Sheet>
       )}
