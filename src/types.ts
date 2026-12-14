@@ -708,7 +708,20 @@ export interface WorkoutSetGroup {
   sets: number;
   reps: string;        // "8-10", "AMRAP", "12", etc.
   rir: number;
+  /** Estas series van al fallo (24-11-2026): `rir` queda en 0 para lo que
+   *  solo lee el número. Ver src/utils/seriesPorSerie.ts. */
+  alFallo?: boolean;
+  /** Tipo de serie (14-12-2026, Dani: «serie normal, le daría clic y pondría
+   *  top set o back-off»). Sin campo = normal. Ver src/utils/topSet.ts. */
+  tipo?: TipoDeSerie;
+  /** Back-off: cuánto menos peso que la top set de ese día, en %. Sin campo =
+   *  `BAJADA_BACKOFF_POR_DEFECTO`. */
+  bajadaPct?: number;
 }
+
+/** Top set: la serie pesada (menos reps, más carga). Back-off: las de después,
+ *  con un % menos de peso que la top set. */
+export type TipoDeSerie = 'top' | 'backoff';
 
 export interface WorkoutExercise {
   exerciseId: string;

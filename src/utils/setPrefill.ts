@@ -116,17 +116,18 @@ export function prefillWorkoutSets(
 /**
  * Las series (índice, 0 = la primera) que se hacen AL MÁXIMO (D5): las que
  * llevan la técnica AMRAP o «al fallo» —la última, o las que haya marcado el
- * coach—, y las que tienen «AMRAP» escrito como repeticiones. En la semana de
- * test `resolverEjercicioDelMeso` ya pone la técnica AMRAP, así que salen aquí.
+ * coach—, las que tienen «AMRAP» escrito como repeticiones y las que el coach
+ * puso al fallo serie a serie (`alFallo` del bloque, 24-11-2026). En la semana
+ * de test `resolverEjercicioDelMeso` ya pone la técnica AMRAP, así que salen aquí.
  */
 export function seriesAlMaximo(
-  we: Pick<WorkoutExercise, 'technique' | 'tecnicaAjustes'>, filas: readonly Pick<ExpandedSet, 'reps'>[],
+  we: Pick<WorkoutExercise, 'technique' | 'tecnicaAjustes'>, filas: readonly Pick<ExpandedSet, 'reps' | 'alFallo'>[],
 ): Set<number> {
   const out = new Set<number>();
   if (we.technique === 'amrap' || we.technique === 'fallo') {
     for (const n of seriesConTecnica(we, filas.length)) out.add(n - 1);
   }
-  filas.forEach((f, i) => { if (/amrap/i.test(f.reps ?? '')) out.add(i); });
+  filas.forEach((f, i) => { if (f.alFallo || /amrap/i.test(f.reps ?? '')) out.add(i); });
   return out;
 }
 

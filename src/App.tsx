@@ -199,6 +199,11 @@ const PlantillaHarness = import.meta.env.DEV
   ? pantallaDiferida('PlantillaDevHarness', () => import('./components/mesociclo/PlantillaDevHarness'))
   : null;
 
+// Banco de pruebas de las series distintas dentro de un ejercicio (ruta /dev/series).
+const SeriesHarness = import.meta.env.DEV
+  ? pantallaDiferida('SeriesDevHarness', () => import('./components/mesociclo/SeriesDevHarness'))
+  : null;
+
 // Banco de pruebas de las fichas «Hipótesis del bloque» del mesociclo (ruta /dev/hipotesis-bloque).
 const HipotesisBloqueHarness = import.meta.env.DEV
   ? pantallaDiferida('HipotesisBloqueDevHarness', () => import('./components/mesociclo/HipotesisBloqueDevHarness'))
@@ -1006,6 +1011,13 @@ function AppContent() {
     return (
       <Suspense fallback={<div className="min-h-screen bg-bg" />}>
         <PlantillaHarness />
+      </Suspense>
+    );
+  }
+  if (SeriesHarness && location.pathname === '/dev/series') {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-bg" />}>
+        <SeriesHarness />
       </Suspense>
     );
   }

@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
-import { WorkoutExercise, WorkoutTechnique, WarmupMode, WarmupSet, WorkoutSetGroup, WeeklyProgressionRule } from '../types';
+import { WorkoutExercise, WorkoutTechnique, WarmupMode, WarmupSet, WeeklyProgressionRule } from '../types';
 import { TECHNIQUE_EMOJI, TECHNIQUE_LABEL, TECHNIQUE_COLOR, TECHNIQUE_DESCRIPTION } from '../utils/workoutTechniques';
 import { TECNICAS_ELEGIBLES } from '../utils/tecnicaDeSerie';
+import { BAJADA_BACKOFF_POR_DEFECTO, NOMBRE_TIPO, siguienteBajada, siguienteTipo } from '../utils/topSet';
 import AjustesDeTecnicaEditor from './AjustesDeTecnicaEditor';
-import { syncAggregateFromGroups, newSetGroup } from '../utils/setGroups';
+import {
+  seriesDe, seriesDistintas, guardarSeries, cambiarSerie, cambiarNumeroDeSeries, tecnicaEnSerie, type Serie,
+} from '../utils/seriesPorSerie';
 import { Icon, SegmentedControl } from './ui';
 
 interface Props {
@@ -30,12 +33,20 @@ interface Props {
  *  descanso · RIR · acciones. La cabecera de cada día usa la misma. */
 export const COLUMNAS_FILA = 'grid-cols-[20px_24px_minmax(160px,1fr)_88px_64px_92px_136px_112px]';
 
-// T11.b (18-08). "Top set / back-off" no es un concepto del modelo de datos
-// —WorkoutSetGroup ya hacía exactamente lo que Dani pedía: rangos de reps
-// distintos dentro de un mismo ejercicio— era jerga metida en la interfaz que
-// obligaba a etiquetar algo que no hacía falta etiquetar. Estas cuatro son
-// sugerencias, no la lista cerrada: "Escribir..." abre un campo libre.
-const ETIQUETAS_SUGERIDAS = ['Pesado', 'Ligero', 'Al fallo'];
+/** Técnicas que se eligen serie a serie. «Al fallo» no está: ahora es la F
+ *  del RIR (lo que ya la llevaba se sigue leyendo y se puede quitar). */
+const TECNICAS_POR_SERIE: WorkoutTechnique[] = TECNICAS_ELEGIBLES;
+
+/** «2×0 · 2×F»: el RIR de cada serie, juntando las seguidas iguales. */
+function resumenRirSeries(series: readonly Serie[]): string {
+  const g: { t: string; n: number }[] = [];
+  for (const s of series) {
+    const t = s.alFallo ? 'F' : String(s.rir);
+    const u = g[g.length - 1];
+    if (u && u.t === t) u.n++; else g.push({ t, n: 1 });
+  }
+  return g.length === 1 ? (g[0].t === 'F' ? 'Fallo' : `RIR ${g[0].t}`) : g.map(x => `${x.n}×${x.t}`).join(' · ');
+}
 
 function formatRest(seconds: number): string {
   if (seconds < 60) return `${seconds}s`;
@@ -79,24 +90,37 @@ function BlockStepper({ value, min = 0, max = 99, step = 1, format, onChange, fi
 }
 
 // Fila compacta de RIR — misma fórmula de color que `ui/RirScale` (oro pleno
-// en 0-1, al 45% en 2-3, al 25% en 4-5) pero sin el segmento FALLO: el RIR
-// objetivo de una prescripción es siempre un número (`WorkoutExercise.rir`/
-// `WorkoutSetGroup.rir: number`), no la unión con 'fallo' que sí existe en
-// el LOG real de una serie (`WorkoutSetLog`). No es el mismo dato, así que
-// no reutiliza el componente compartido.
-function RirRow({ value, onChange, fila }: { value: number; onChange: (v: number) => void; fila?: boolean }) {
+// en 0-1, al 45% en 2-3, al 25% en 4-5). El RIR pautado es un número
+// (`WorkoutExercise.rir`/`WorkoutSetGroup.rir`); «al fallo» va aparte
+// (`WorkoutSetGroup.alFallo`, 24-11-2026) y sale como la «F» de delante, en
+// rojo como FALLO en la escala del atleta.
+function RirRow({ value, onChange, fila, alFallo, onFallo }: {
+  value: number; onChange: (v: number) => void; fila?: boolean;
+  /** Con `onFallo` sale «F» delante (como FALLO en la escala del atleta). */
+  alFallo?: boolean; onFallo?: () => void;
+}) {
   const tono = (v: number) => v <= 1 ? 'bg-accent border-accent text-on-accent'
     : v <= 3 ? 'bg-accent/45 border-accent text-on-accent'
     : 'bg-accent/25 border-accent-line text-accent-ink';
+  const alto = fila ? 'h-7 fila-rir' : 'h-6';
   return (
     <div className="flex gap-1" role="radiogroup" aria-label="RIR">
+      {onFallo && (
+        <button
+          type="button" role="radio" aria-checked={!!alFallo} aria-label="Al fallo" title="Al fallo"
+          onClick={onFallo}
+          className={`flex-1 ${alto} rounded-control border font-mono text-caption font-bold transition-colors ${
+            alFallo ? 'bg-danger/16 border-danger text-danger' : 'border-hairline bg-inset text-ink-3 hover:border-strong'
+          }`}
+        >F</button>
+      )}
       {[0, 1, 2, 3, 4, 5].map(v => {
-        const activo = value === v;
+        const activo = !alFallo && value === v;
         return (
           <button
             key={v} type="button" role="radio" aria-checked={activo}
             onClick={() => onChange(v)}
-            className={`flex-1 ${fila ? 'h-7 fila-rir' : 'h-6'} rounded-control border font-mono text-caption font-bold transition-colors ${
+            className={`flex-1 ${alto} rounded-control border font-mono text-caption font-bold transition-colors ${
               activo ? tono(v) : 'border-hairline bg-inset text-ink-3 hover:border-strong'
             }`}
           >{v}</button>
@@ -112,7 +136,8 @@ function RirRow({ value, onChange, fila }: { value: number; onChange: (v: number
 // 15 s, formateado mm:ss a partir de 60 s).
 function ConfigCells({ sets, reps, rest, onSets, onReps, onRest }: {
   sets: number; reps: string; rest: number;
-  onSets: (v: number) => void; onReps: (v: string) => void; onRest: (v: number) => void;
+  /** Sin `onReps` las reps se leen, no se escriben (van serie a serie). */
+  onSets: (v: number) => void; onReps?: (v: string) => void; onRest: (v: number) => void;
 }) {
   return (
     <div className="flex gap-2">
@@ -122,13 +147,18 @@ function ConfigCells({ sets, reps, rest, onSets, onReps, onRest }: {
       </div>
       <div className="flex-1 min-w-[62px] bg-inset rounded-control px-2 py-1.5 flex flex-col gap-0.5">
         <span className="font-mono text-caption text-ink-2 uppercase tracking-wider">Reps</span>
-        <input
-          type="text"
-          value={reps}
-          onChange={e => onReps(e.target.value)}
-          placeholder="8-10"
-          className="w-full bg-transparent border-none p-0 text-center text-ink font-mono text-body-s font-bold focus:outline-none focus:ring-0"
-        />
+        {onReps ? (
+          <input
+            type="text"
+            value={reps}
+            onChange={e => onReps(e.target.value)}
+            placeholder="8-10"
+            aria-label="Repeticiones"
+            className="w-full bg-transparent border-none p-0 text-center text-ink font-mono text-body-s font-bold focus:outline-none focus:ring-0"
+          />
+        ) : (
+          <span className="text-center text-ink-2 font-mono text-body-s font-bold truncate" title="Cada serie lleva las suyas">{reps}</span>
+        )}
       </div>
       <div className="flex-1 min-w-[62px] bg-inset rounded-control px-2 py-1.5 flex flex-col gap-0.5">
         <span className="font-mono text-caption text-ink-2 uppercase tracking-wider">Descanso</span>
@@ -192,7 +222,6 @@ function ChipSeccion({ etiqueta, valor, activa, abierta, onClick, discreto }: {
 // so a coach configures an exercise the same way no matter which screen they're on.
 export default function ExerciseConfigEditor({ we, onChange, mesoWeeks, disposicion = 'tarjeta', inicio, acciones, marcas = {}, alcanceTecnica }: Props) {
   const enFila = disposicion === 'fila';
-  const hasGroups = (we.setGroups?.length ?? 0) > 0;
 
   const progresion = we.weeklyProgression ?? [];
   const addProgressionRule = () => {
@@ -215,39 +244,6 @@ export default function ExerciseConfigEditor({ we, onChange, mesoWeeks, disposic
     const rules = progresion.filter((_, i) => i !== idx);
     onChange({ weeklyProgression: rules.length > 0 ? rules : undefined });
   };
-  // Qué bloques muestran el campo de texto libre en vez del selector de
-  // sugerencias — estado de interfaz, no del ejercicio: una etiqueta
-  // personalizada sigue siendo solo texto en WorkoutSetGroup.label.
-  const [etiquetaLibre, setEtiquetaLibre] = useState<Set<number>>(new Set());
-
-  const enableGroups = () => {
-    // Label vacío al crear el primer bloque — antes se rellenaba con "Top
-    // set" sin que nadie lo hubiera pedido; ahora es opcional de verdad.
-    const seed: WorkoutSetGroup = { label: '', sets: we.sets, reps: we.reps, rir: we.rir };
-    onChange(syncAggregateFromGroups({ ...we, setGroups: [seed] }));
-  };
-
-  const disableGroups = () => {
-    onChange({ setGroups: undefined });
-    setEtiquetaLibre(new Set());
-  };
-
-  const updateGroup = (gIdx: number, field: keyof WorkoutSetGroup, value: string | number) => {
-    const groups = (we.setGroups || []).map((g, i) => i === gIdx ? { ...g, [field]: value } : g);
-    onChange(syncAggregateFromGroups({ ...we, setGroups: groups }));
-  };
-
-  const addGroup = () => {
-    const groups = [...(we.setGroups || []), newSetGroup()];
-    onChange(syncAggregateFromGroups({ ...we, setGroups: groups }));
-  };
-
-  const removeGroup = (gIdx: number) => {
-    const groups = (we.setGroups || []).filter((_, i) => i !== gIdx);
-    if (groups.length === 0) { disableGroups(); return; }
-    onChange(syncAggregateFromGroups({ ...we, setGroups: groups }));
-  };
-
   const setWarmupMode = (mode: WarmupMode) => {
     if (mode === 'none') { onChange({ warmupMode: undefined, manualWarmupSets: undefined }); return; }
     if (mode === 'manual' && !we.manualWarmupSets?.length) {
@@ -299,43 +295,90 @@ export default function ExerciseConfigEditor({ we, onChange, mesoWeeks, disposic
     },
   };
 
-  const totalSets = hasGroups ? (we.setGroups || []).reduce((s, g) => s + Math.max(1, g.sets || 1), 0) : we.sets;
+  /* ── Series distintas dentro del ejercicio (24-11-2026) ──────────────
+     Dani: «4 series: 2 a RIR 0 y las 2 últimas al fallo». «Serie a serie»
+     abre una línea por serie con sus reps, su RIR (o F, al fallo) y su
+     técnica. Lo que se guarda son los bloques de siempre (seriesPorSerie):
+     lo guardado antes se lee igual. */
+  const [porSerie, setPorSerie] = useState(false);
+  const series = seriesDe(we);
+  const distintas = seriesDistintas(we);
+  const verPorSerie = porSerie || distintas;
+  const primera = series[0];
+  const repsIguales = series.every(s => s.reps === primera.reps);
+  const todas = (cambio: Partial<Serie>) => onChange(guardarSeries(we, series.map(s => ({ ...s, ...cambio }))));
+  const igualar = () => {
+    onChange(guardarSeries(we, series.map(s => ({ ...primera, tecnica: s.tecnica }))));
+    setPorSerie(false);
+  };
+  const chipSeries = distintas
+    ? <ChipSeccion etiqueta="Igualar series" activa={false} abierta={false} discreto onClick={igualar} />
+    : <ChipSeccion etiqueta="Serie a serie" activa={false} abierta={porSerie} discreto onClick={() => setPorSerie(v => !v)} />;
 
-  // Selector de etiqueta de un bloque (sugerencias o texto libre). Lo usan la
-  // tarjeta y la fila.
-  const etiquetaBloque = (g: WorkoutSetGroup, gIdx: number) => {
-    const esSugerida = !g.label || ETIQUETAS_SUGERIDAS.includes(g.label);
-    const mostrarLibre = etiquetaLibre.has(gIdx) || !esSugerida;
-    return mostrarLibre ? (
-      <input
-        type="text"
-        autoFocus={etiquetaLibre.has(gIdx)}
-        value={g.label || ''}
-        onChange={e => updateGroup(gIdx, 'label', e.target.value)}
-        placeholder="Etiqueta del bloque"
-        className="min-w-0 flex-1 bg-accent/12 border border-accent-line rounded-control px-2 py-1 text-accent-ink font-mono text-caption font-bold uppercase tracking-wider focus:outline-none focus:ring-1 focus:ring-accent"
-      />
-    ) : (
-      <div className="relative flex-1 min-w-0">
-        <select
-          value={g.label || ''}
-          onChange={e => {
-            if (e.target.value === '__libre__') {
-              setEtiquetaLibre(prev => new Set(prev).add(gIdx));
-              return;
-            }
-            updateGroup(gIdx, 'label', e.target.value);
-          }}
-          className="w-full appearance-none bg-accent/12 border border-accent-line rounded-control pl-2 pr-6 py-1 text-accent-ink font-mono text-caption font-bold uppercase tracking-wider focus:outline-none focus:ring-1 focus:ring-accent cursor-pointer"
-        >
-          <option value="">Sin etiqueta</option>
-          {ETIQUETAS_SUGERIDAS.map(l => <option key={l} value={l}>{l}</option>)}
-          <option value="__libre__">Escribir...</option>
-        </select>
-        <span className="ui-icon pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 text-accent-ink" style={{ fontSize: '14px' }} aria-hidden>expand_more</span>
-      </div>
+  // Técnica de una serie: un desplegable pequeño. Hay una por ejercicio;
+  // elegir otra en una serie la cambia para todo el ejercicio.
+  const opcionesTecnica = [...TECNICAS_POR_SERIE, ...(we.technique && !TECNICAS_POR_SERIE.includes(we.technique) ? [we.technique] : [])];
+  const selectTecnica = (n: number, activa: boolean) => {
+    const t = activa ? we.technique : undefined;
+    return (
+      <select
+        value={t ?? ''}
+        onChange={e => onChange(tecnicaEnSerie(we, n, (e.target.value || undefined) as WorkoutTechnique | undefined))}
+        aria-label={`Técnica de la serie ${n}`}
+        className={`w-full min-w-0 appearance-none rounded-control border h-7 px-1.5 font-mono text-caption font-bold cursor-pointer focus:outline-none focus:ring-1 focus:ring-accent ${
+          t ? TECHNIQUE_COLOR[t] : `${enFila ? 'fila-oculta ' : ''}border-hairline bg-surface text-ink-3`
+        }`}
+      >
+        <option value="">Sin técnica</option>
+        {opcionesTecnica.map(o => <option key={o} value={o}>{TECHNIQUE_EMOJI[o]} {TECHNIQUE_LABEL[o]}</option>)}
+      </select>
     );
   };
+  // «Serie n» + su tipo: Normal → Top set → Back-off con un clic (14-12-2026).
+  // En una back-off, el % menos que la top set va al lado y también se pulsa.
+  const rotuloSerie = (s: Serie, n: number) => {
+    const tipo = s.tipo ?? 'normal';
+    const cambiarTipo = () => {
+      const t = siguienteTipo(tipo);
+      onChange(cambiarSerie(we, n, { tipo: t === 'normal' ? undefined : t, bajadaPct: undefined }));
+    };
+    return (
+      <span className="flex items-center gap-1.5 min-w-0">
+        <span className="font-mono text-caption font-bold uppercase tracking-wider text-ink-3 whitespace-nowrap">
+          Serie {n}{s.label ? <span className="normal-case font-normal"> · {s.label}</span> : null}
+        </span>
+        <button
+          type="button"
+          onClick={cambiarTipo}
+          title="Normal → Top set → Back-off"
+          aria-label={`Tipo de la serie ${n}: ${NOMBRE_TIPO[tipo]}. Pulsa para cambiarlo`}
+          className={`h-6 px-2 rounded-chip border font-mono text-caption font-bold whitespace-nowrap transition-colors ${
+            tipo === 'top' ? 'border-accent bg-accent text-on-accent'
+            : tipo === 'backoff' ? 'border-accent-line bg-accent/10 text-accent-ink'
+            : `${enFila ? 'fila-oculta ' : ''}border-hairline bg-surface text-ink-3 hover:text-ink-2`
+          }`}
+        >
+          {NOMBRE_TIPO[tipo]}
+        </button>
+        {tipo === 'backoff' && (
+          <button
+            type="button"
+            onClick={() => onChange(cambiarSerie(we, n, { bajadaPct: siguienteBajada(s.bajadaPct) }))}
+            title="Cuánto menos peso que la top set de ese día"
+            aria-label={`Back-off de la serie ${n}: ${s.bajadaPct ?? BAJADA_BACKOFF_POR_DEFECTO} % menos que la top set. Pulsa para cambiarlo`}
+            className="h-6 px-1.5 rounded-chip border border-accent-line font-mono text-caption text-accent-ink whitespace-nowrap tabular-nums"
+          >
+            −{s.bajadaPct ?? BAJADA_BACKOFF_POR_DEFECTO}%
+          </button>
+        )}
+      </span>
+    );
+  };
+  const rirDeLaSerie = (s: Serie, n: number, fila?: boolean) => (
+    <RirRow fila={fila} value={s.rir} alFallo={s.alFallo}
+      onChange={v => onChange(cambiarSerie(we, n, { rir: v, alFallo: false }))}
+      onFallo={() => onChange(cambiarSerie(we, n, { alFallo: true }))} />
+  );
 
   /* ── Ajustes finos: chips que se despliegan ──────────────────────────
      Antes eran cuatro desplegables apilados (nota, técnica, calentamiento,
@@ -358,12 +401,7 @@ export default function ExerciseConfigEditor({ we, onChange, mesoWeeks, disposic
             discreto={enFila}
           />
         ))}
-        {enFila && (
-          <ChipSeccion etiqueta="+ Bloque" activa={false} abierta={false} discreto onClick={hasGroups ? addGroup : enableGroups} />
-        )}
-        {enFila && hasGroups && (
-          <ChipSeccion etiqueta="Un solo rango" activa={false} abierta={false} discreto onClick={disableGroups} />
-        )}
+        {enFila && chipSeries}
       </div>
 
       {abierta === 'nota' && (
@@ -393,7 +431,7 @@ export default function ExerciseConfigEditor({ we, onChange, mesoWeeks, disposic
             >Normal</button>
             {/* Rest-pause ya no se ofrece; si un ejercicio antiguo la lleva, sale
                 para que se vea y se pueda quitar. */}
-            {[...TECNICAS_ELEGIBLES, ...(we.technique === 'restpause' ? ['restpause' as const] : [])].map(t => (
+            {[...TECNICAS_ELEGIBLES, ...(we.technique === 'restpause' || we.technique === 'fallo' ? [we.technique] : [])].map(t => (
               <button
                 key={t}
                 type="button"
@@ -410,7 +448,7 @@ export default function ExerciseConfigEditor({ we, onChange, mesoWeeks, disposic
           {we.technique && (
             <p className="font-sans text-caption text-ink-2 leading-relaxed">{TECHNIQUE_DESCRIPTION[we.technique]}</p>
           )}
-          <AjustesDeTecnicaEditor we={we} totalSets={totalSets} onChange={onChange} alcance={alcanceTecnica} />
+          <AjustesDeTecnicaEditor we={we} totalSets={series.length} onChange={onChange} alcance={alcanceTecnica} />
         </div>
       )}
 
@@ -560,7 +598,7 @@ export default function ExerciseConfigEditor({ we, onChange, mesoWeeks, disposic
   if (enFila) {
     // Una línea por ejercicio. Las celdas no llevan rótulo: la cabecera de
     // columnas va una vez por día (la pinta quien llama, con COLUMNAS_FILA).
-    const celdaBase = 'fila-celda relative bg-inset rounded-control h-8 px-1 flex items-center';
+    const celda = 'fila-celda relative bg-inset rounded-control h-8 px-1 flex items-center';
     // Marca en oro lo que difiere de la base esta semana, con la semana de la
     // que viene. Anillo (no fondo): el fondo lo gobierna el hover de la fila.
     const marca = (campo: string) => marcas[campo];
@@ -568,55 +606,51 @@ export default function ExerciseConfigEditor({ we, onChange, mesoWeeks, disposic
     const etiqueta = (campo: string) => marca(campo) ? (
       <span className="absolute -top-2 right-1 px-1 rounded-[5px] bg-accent text-on-accent font-mono text-caption leading-[12px] font-bold pointer-events-none">{marca(campo)}</span>
     ) : null;
-    const celda = celdaBase;
-    const inputReps = (valor: string, cambiar: (v: string) => void) => (
+    const inputReps = (valor: string, cambiar: (v: string) => void, rotulo = 'Repeticiones') => (
       <input
         type="text"
         value={valor}
         onChange={e => cambiar(e.target.value)}
         placeholder="8-10"
-        aria-label="Repeticiones"
+        aria-label={rotulo}
         className="w-full bg-transparent border-none p-0 text-center text-ink font-mono text-body-s font-bold focus:outline-none focus:ring-0"
       />
     );
+    const resumen = (texto: string, titulo?: string) => (
+      <div className={conMarca('setGroups', celda)} title={titulo}>
+        <span className="w-full text-center font-mono text-caption font-bold text-ink-2 truncate">{texto}</span>
+      </div>
+    );
+
     return (
       <div className="space-y-2">
         <div className={`grid ${COLUMNAS_FILA} gap-x-2 items-center`}>
           {inicio}
-          {hasGroups ? (
-            <><span /><span /></>
-          ) : (
-            <>
-              <div className={conMarca('sets', celda)}>{etiqueta('sets')}<BlockStepper fila value={we.sets} min={1} max={20} onChange={v => onChange({ sets: v })} /></div>
-              <div className={conMarca('reps', celda)}>{etiqueta('reps')}{inputReps(we.reps, v => onChange({ reps: v }))}</div>
-            </>
-          )}
+          <div className={conMarca('sets', celda)}>{etiqueta('sets')}<BlockStepper fila value={series.length} min={1} max={20} onChange={v => onChange(cambiarNumeroDeSeries(we, v))} /></div>
+          {verPorSerie
+            ? resumen(repsIguales ? primera.reps : 'varía', 'Cada serie lleva las suyas')
+            : <div className={conMarca('reps', celda)}>{etiqueta('reps')}{inputReps(primera.reps, v => todas({ reps: v }))}</div>}
           <div className={conMarca('restSeconds', celda)}>{etiqueta('restSeconds')}<BlockStepper fila value={we.restSeconds} min={0} max={600} step={15} format={formatRest} onChange={v => onChange({ restSeconds: v })} /></div>
-          {hasGroups ? <span /> : (
-            <div className={marca('rir') ? 'relative rounded-control ring-1 ring-accent-line' : 'relative'}>{etiqueta('rir')}<RirRow fila value={we.rir} onChange={v => onChange({ rir: v })} /></div>
+          {verPorSerie ? resumen(resumenRirSeries(series), 'RIR de cada serie') : (
+            <div className={marca('rir') ? 'relative rounded-control ring-1 ring-accent-line' : 'relative'}>
+              {etiqueta('rir')}
+              <RirRow fila value={primera.rir} alFallo={primera.alFallo}
+                onChange={v => todas({ rir: v, alFallo: false })} onFallo={() => todas({ alFallo: true })} />
+            </div>
           )}
           <div className="flex items-center justify-end gap-1">{acciones}</div>
         </div>
-        {hasGroups && (we.setGroups || []).map((g, gIdx) => (
-          <div key={gIdx} className={`grid ${COLUMNAS_FILA} gap-x-2 items-center`}>
+        {/* Una línea por serie, alineada con las columnas del ejercicio. */}
+        {verPorSerie && series.map((s, i) => (
+          <div key={i} className={`grid ${COLUMNAS_FILA} gap-x-2 items-center`}>
             <span />
             <span />
-            <div className="flex max-w-[12rem]">{etiquetaBloque(g, gIdx)}</div>
-            <div className={conMarca('setGroups', celda)}>{gIdx === 0 && etiqueta('setGroups')}<BlockStepper fila value={g.sets} min={1} max={20} onChange={v => updateGroup(gIdx, 'sets', v)} /></div>
-            <div className={conMarca('setGroups', celda)}>{inputReps(g.reps, v => updateGroup(gIdx, 'reps', v))}</div>
+            <div className="pl-3 border-l-2 border-hairline h-7 flex items-center min-w-0">{rotuloSerie(s, i + 1)}</div>
             <span />
-            <RirRow fila value={g.rir} onChange={v => updateGroup(gIdx, 'rir', v)} />
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => removeGroup(gIdx)}
-                title="Quitar bloque"
-                aria-label="Quitar bloque"
-                className="fila-oculta p-1 text-ink-3 hover:text-danger transition-colors"
-              >
-                <Icon name="close" size="s" />
-              </button>
-            </div>
+            <div className={conMarca('setGroups', celda)}>{i === 0 && etiqueta('setGroups')}{inputReps(s.reps, v => onChange(cambiarSerie(we, i + 1, { reps: v })), `Repeticiones de la serie ${i + 1}`)}</div>
+            <span />
+            {rirDeLaSerie(s, i + 1, true)}
+            {selectTecnica(i + 1, s.tecnica)}
           </div>
         ))}
         {ajustes}
@@ -626,73 +660,55 @@ export default function ExerciseConfigEditor({ we, onChange, mesoWeeks, disposic
 
   return (
     <div className="space-y-2.5">
-      {/* Series / Reps / Descanso / RIR — uniforme o por bloques */}
+      {/* Series / Reps / Descanso / RIR — iguales en todas o serie a serie */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
           <span className="font-mono text-caption text-ink-2 uppercase tracking-wider">
-            {totalSets} series{hasGroups ? ` · ${(we.setGroups || []).length} bloques` : ''}
+            {series.length} series{distintas ? ' distintas' : ''}
           </span>
-          {hasGroups && (
-            <button
-              type="button"
-              onClick={disableGroups}
-              className="flex items-center gap-1 font-sans text-caption font-bold text-accent-ink hover:text-ink transition-colors"
-            >
-              <Icon name="undo" size="s" />
-              Volver a un solo rango
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={distintas ? igualar : () => setPorSerie(v => !v)}
+            aria-expanded={distintas ? undefined : porSerie}
+            className="flex items-center gap-1 font-sans text-caption font-bold text-accent-ink hover:text-ink transition-colors"
+          >
+            <Icon name={distintas ? 'undo' : porSerie ? 'expand_less' : 'tune'} size="s" />
+            {distintas ? 'Igualar series' : 'Serie a serie'}
+          </button>
         </div>
 
-        {!hasGroups ? (
-          <div className="space-y-2">
-            <ConfigCells
-              sets={we.sets}
-              reps={we.reps}
-              rest={we.restSeconds}
-              onSets={v => onChange({ sets: v })}
-              onReps={v => onChange({ reps: v })}
-              onRest={v => onChange({ restSeconds: v })}
-            />
-            <RirRow value={we.rir} onChange={v => onChange({ rir: v })} />
-          </div>
+        <ConfigCells
+          sets={series.length}
+          reps={verPorSerie && !repsIguales ? 'varía' : primera.reps}
+          rest={we.restSeconds}
+          onSets={v => onChange(cambiarNumeroDeSeries(we, v))}
+          onReps={verPorSerie ? undefined : v => todas({ reps: v })}
+          onRest={v => onChange({ restSeconds: v })}
+        />
+        {!verPorSerie ? (
+          <RirRow value={primera.rir} alFallo={primera.alFallo}
+            onChange={v => todas({ rir: v, alFallo: false })} onFallo={() => todas({ alFallo: true })} />
         ) : (
-          <div className="space-y-2">
-            {(we.setGroups || []).map((g, gIdx) => {
-              return (
-                <div key={gIdx} className="bg-raised border border-hairline rounded-surface p-2 space-y-1.5">
-                  <div className="flex items-center gap-2">
-                    {etiquetaBloque(g, gIdx)}
-                    <button
-                      onClick={() => removeGroup(gIdx)}
-                      className="font-mono text-caption font-bold text-ink-3 hover:text-danger uppercase tracking-wider transition-colors flex-shrink-0"
-                    >
-                      Quitar
-                    </button>
-                  </div>
-
-                  <ConfigCells
-                    sets={g.sets}
-                    reps={g.reps}
-                    rest={we.restSeconds}
-                    onSets={v => updateGroup(gIdx, 'sets', v)}
-                    onReps={v => updateGroup(gIdx, 'reps', v)}
-                    onRest={v => onChange({ restSeconds: v })}
+          <div className="space-y-1.5">
+            {series.map((s, i) => (
+              <div key={i} className="bg-raised border border-hairline rounded-surface p-2 space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <div className="flex-shrink-0 min-w-0 flex">{rotuloSerie(s, i + 1)}</div>
+                  <input
+                    type="text"
+                    value={s.reps}
+                    onChange={e => onChange(cambiarSerie(we, i + 1, { reps: e.target.value }))}
+                    placeholder="8-10"
+                    aria-label={`Repeticiones de la serie ${i + 1}`}
+                    className="w-16 flex-shrink-0 bg-inset rounded-control h-7 px-1 text-center text-ink font-mono text-body-s font-bold focus:outline-none focus:ring-1 focus:ring-accent"
                   />
-                  <RirRow value={g.rir} onChange={v => updateGroup(gIdx, 'rir', v)} />
+                  <div className="flex-1 min-w-0">{selectTecnica(i + 1, s.tecnica)}</div>
                 </div>
-              );
-            })}
+                {rirDeLaSerie(s, i + 1)}
+              </div>
+            ))}
           </div>
         )}
-
-        <button
-          onClick={hasGroups ? addGroup : enableGroups}
-          className="w-full flex items-center justify-center gap-2 bg-bg border border-dashed border-hairline rounded-control px-3 py-2 text-body-s font-sans text-ink-2 hover:text-accent-ink hover:border-accent/40 transition-[color,background-color,border-color,opacity,transform,box-shadow]"
-        >
-          <Icon name="add" size="s" />
-          Añadir bloque con otra configuración
-        </button>
       </div>
 
       {ajustes}
