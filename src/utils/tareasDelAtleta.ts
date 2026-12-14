@@ -24,3 +24,85 @@ export function tareasVigentes(tareas: readonly TaskItem[], hoy: string): TaskIt
     return diasEntreFechas(t.dueDate, hoy) <= DIAS_CADUCIDAD_TAREA_DE_CICLO;
   });
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Lo que Dani pide en la revisión (14-12-2026)
+
+   Las tareas que crea el coach tienen tarjeta propia en Inicio («Te lo pedí
+   en la revisión») y un sitio fijo en Perfil › Revisión. Hasta ahora iban en
+   la novena tarjeta, mezcladas con los avisos automáticos, y el atleta no
+   podía marcarlas: la fila solo navegaba.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+export const esPedidaPorDani = (t: TaskItem): boolean => t.createdBy === 'coach';
+
+/** Día local (YYYY-MM-DD) de un instante ISO. */
+function diaLocal(iso: string): string {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+export function tareasPedidas(tareas: readonly TaskItem[], hoy: string): { pendientes: TaskItem[]; hechas: TaskItem[] } {
+  const mias = tareas.filter(esPedidaPorDani);
+  const pendientes = tareasVigentes(mias, hoy).sort((a, b) => {
+    if (a.dueDate && b.dueDate) return a.dueDate.localeCompare(b.dueDate);
+    if (a.dueDate) return -1;
+    if (b.dueDate) return 1;
+    return b.createdAt.localeCompare(a.createdAt);
+  });
+  const hechas = mias
+    .filter(t => t.status === 'done')
+    .sort((a, b) => (b.doneAt ?? b.createdAt).localeCompare(a.doneAt ?? a.createdAt));
+  return { pendientes, hechas };
+}
+
+/** Lo que enseña la tarjeta de Inicio: lo pendiente y lo marcado hoy (para
+ *  poder desmarcar un toque en falso). Vacío = la tarjeta no sale. */
+export function tareasDeInicio(tareas: readonly TaskItem[], hoy: string): TaskItem[] {
+  const { pendientes, hechas } = tareasPedidas(tareas, hoy);
+  return [...pendientes, ...hechas.filter(t => !!t.doneAt && diaLocal(t.doneAt) === hoy)];
+}
+
+/** Qué se escribe cuando el atleta toca el círculo de una tarea. Solo toca
+ *  `status`, `doneAt`, `doneBy` y `vecesHechas`: es lo único que la regla de
+ *  Firestore le deja cambiar. */
+export function alMarcar(t: TaskItem, ahoraIso: string): Partial<TaskItem> {
+  const veces = t.veces && t.veces > 1 ? t.veces : 0;
+  if (t.status === 'done') {
+    return veces ? { status: 'pending', vecesHechas: Math.max(0, (t.vecesHechas ?? veces) - 1) } : { status: 'pending' };
+  }
+  if (veces) {
+    const llevas = Math.min(veces, (t.vecesHechas ?? 0) + 1);
+    if (llevas < veces) return { vecesHechas: llevas };
+    return { vecesHechas: veces, status: 'done', doneAt: ahoraIso, doneBy: 'atleta' };
+  }
+  return { status: 'done', doneAt: ahoraIso, doneBy: 'atleta' };
+}
+
+/** «Para hoy» / «Para mañana» / «Se te pasó el lunes», en vez de una fecha de máquina. */
+export function textoVencimiento(fechaIso: string, hoy: string): string {
+  const dias = diasEntreFechas(hoy, fechaIso);
+  if (!Number.isFinite(dias)) return fechaIso;
+  const largo = new Date(`${fechaIso}T12:00:00`).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+  if (dias === 0) return 'Para hoy';
+  if (dias === 1) return 'Para mañana';
+  if (dias > 1) return `Para el ${largo}`;
+  if (dias === -1) return 'Se te pasó ayer';
+  return `Se te pasó el ${largo}`;
+}
+
+/** La segunda línea de la fila. */
+export function subtituloDeTarea(t: TaskItem, hoy: string): string | undefined {
+  if (t.status === 'done') {
+    const dia = t.doneAt ? diaLocal(t.doneAt) : '';
+    if (!dia) return 'Hecha';
+    return `Hecha el ${new Date(`${dia}T12:00:00`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}`;
+  }
+  const partes: string[] = [];
+  if (t.veces && t.veces > 1) partes.push(`Llevas ${t.vecesHechas ?? 0} de ${t.veces}`);
+  if (t.detalle) partes.push(t.detalle);
+  else if (t.dueDate) partes.push(textoVencimiento(t.dueDate, hoy));
+  return partes.length ? partes.join(' · ') : undefined;
+}

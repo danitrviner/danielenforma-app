@@ -2926,6 +2926,23 @@ export interface TaskItem {
   linkTab?: 'checkin' | 'training' | 'nutrition' | 'roadmap';
   createdBy: 'system' | 'coach';
   createdAt: string;      // ISO timestamp
+  // ── Lo que Dani pide en la revisión (14-12-2026) ──────────────────────────
+  // Todo opcional: la web va dentro del binario y los instalados no los conocen.
+  /** Una línea más de contexto bajo el título («de lado, con el móvil a la altura de la cadera»). */
+  detalle?: string;
+  /** De dónde salió: un vídeo de Clips, el asistente por Telegram o Dani a mano. */
+  origen?: 'clips' | 'asistente' | 'coach';
+  /** Revisión en la que se pidió (YYYY-MM-DD). */
+  fechaRevision?: string;
+  /** Dónde lo explica Dani en el vídeo: segundo `t` del clip. */
+  clip?: { videoId: string; t: number };
+  exerciseId?: string;
+  /** «Pésate tres días»: cuántas veces hay que hacerla… */
+  veces?: number;
+  /** …y cuántas lleva. Al llegar a `veces` pasa a hecha. */
+  vecesHechas?: number;
+  doneAt?: string;        // ISO timestamp
+  doneBy?: 'atleta' | 'coach';
 }
 
 // Coach's own private to-do list ("enviar mensaje a X", "cambiar rutina a Y").
