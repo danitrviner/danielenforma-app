@@ -20,7 +20,7 @@ import { tonelajeMaximoAntesDe, type Logro } from '../../utils/logrosDelEjercici
 import { logrosDelCierre, mensajeTrasCerrar, comprobacionDelRir } from './cierreDeEjercicio';
 import { recordDeReps } from '../../utils/planDeLaSemana';
 import ExerciseCard from './ExerciseCard';
-import { detalleDelSustituto, sustitutosOfrecidos, type EstiloCambio, type VarianteOfrecida } from '../../utils/cambioDeEjercicio';
+import { detalleDelSustituto, sustitutosOfrecidos, type VarianteOfrecida } from '../../utils/cambioDeEjercicio';
 import type { MotivoDeParada } from '../../utils/queTeParo';
 import ExerciseCloseCard from './ExerciseCloseCard';
 import ParejaAlternaCard, { type LadoDePareja } from './ParejaAlternaCard';
@@ -64,8 +64,6 @@ interface Props {
   originales?: (WorkoutExercise | undefined)[];
   /** Ausentes = no se ofrece cambiar (p. ej. al corregir una sesión hecha). */
   onCambiarEjercicio?: (exIdx: number, id: string) => void;
-  /** Cómo se ofrece el cambio en la tarjeta (banco de variantes). */
-  estiloCambio?: EstiloCambio;
   onDeshacerCambio?: (exIdx: number) => void;
   /** D2: por ejercicio, qué paró la última serie y en cuáles se pregunta. */
   quePararon?: (string | undefined)[];
@@ -135,7 +133,7 @@ export default function WorkoutSessionPlayer({
   profile, activeAssignment, activeWorkout, playerSets, updateSet, addSetRow, prevEntries,
   exerciseNoteInputs, updateExerciseNote,
   referenciasNuevas, marcarReferenciaNueva,
-  originales, onCambiarEjercicio, onDeshacerCambio, estiloCambio,
+  originales, onCambiarEjercicio, onDeshacerCambio,
   quePararon, marcarQueParo, preguntarQueParo,
   molestias, marcarMolestia, comoLlega, onComoLlega,
   getExercise, getPersonalNote, logs, exerciseProgressById, handleFinish, isFinishing,
@@ -731,7 +729,6 @@ export default function WorkoutSessionPlayer({
         onCerrarEjercicio={estadoDelEjercicio(exSets) === 'tecnica-pendiente' ? cb.onCerrarEjercicio : undefined}
         fuera={fuera}
         {...cambioDe(exIdx)}
-        estiloCambio={estiloCambio}
         onCambiar={cambioDe(exIdx).variantes ? cb.onCambiar : undefined}
         onDeshacerCambio={cambioDe(exIdx).cambiadoDe && onDeshacerCambio ? cb.onDeshacerCambio : undefined}
       />

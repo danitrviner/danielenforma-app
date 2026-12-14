@@ -21,7 +21,7 @@ import { sugerirCarga, consejoEnVivo } from '../../utils/cargaSugerida';
 import { consejoDeDiaMalo } from '../../utils/diaMalo';
 import type { TipoDeSemana } from '../../utils/tipoDeSemana';
 import MarcaDeReferencia from './MarcaDeReferencia';
-import type { EstiloCambio, VarianteOfrecida } from '../../utils/cambioDeEjercicio';
+import type { VarianteOfrecida } from '../../utils/cambioDeEjercicio';
 import PistaDePesoFuera from './PistaDePesoFuera';
 
 /** Tamaños del nombre del ejercicio (px): ver useTamanoQueCabe. */
@@ -73,9 +73,6 @@ interface Props {
    *  cabecera ofrece el cambio mientras no haya ninguna serie marcada. */
   variantes?: readonly VarianteOfrecida[];
   onCambiar?: (id: string) => void;
-  /** Cómo se ofrece el cambio (14-12-2026, para que Dani elija): chip junto a
-   *  Historial, botón redondo junto al contador o línea bajo los chips. */
-  estiloCambio?: EstiloCambio;
   /** Hoy se hace en lugar de este (nombre del pautado). */
   cambiadoDe?: string;
   onDeshacerCambio?: () => void;
@@ -102,7 +99,7 @@ export default React.memo(function ExerciseCard({
   restTimer, onSkipRest, onAddRestSeconds,
   videoTargetRef, setEditorTargetRef, firstSetRowTargetRef, cambios,
   onCerrarEjercicio, nuevaReferencia = false, onToggleReferencia, saltoKg, esNuevo = false, tipoSemana,
-  fuera = false, variantes, onCambiar, cambiadoDe, onDeshacerCambio, estiloCambio = 'chip',
+  fuera = false, variantes, onCambiar, cambiadoDe, onDeshacerCambio,
 }: Props) {
   const [hojaCambio, setHojaCambio] = React.useState(false);
   const expanded = expandSetGroups(we);
@@ -236,16 +233,6 @@ export default React.memo(function ExerciseCard({
               <Icon name="trending_up" size="s" />
               Historial
             </button>
-            {puedeCambiar && estiloCambio === 'chip' && (
-              <button
-                type="button"
-                onClick={() => setHojaCambio(true)}
-                className="inline-flex items-center gap-1 text-caption font-sans font-bold uppercase px-2 rounded-control border text-ink-2 border-hairline hover:text-ink hover:border-strong transition-colors"
-              >
-                <Icon name="swap_horiz" size="s" />
-                Cambiar
-              </button>
-            )}
             {!esDropset && !esMyoreps && resumenRangosPautados(expanded) && (
               <span title="Repeticiones pautadas por tu entrenador" className="text-caption font-mono px-2 rounded-control bg-hairline text-ink-3 whitespace-nowrap">
                 {resumenRangosPautados(expanded)}
@@ -272,7 +259,9 @@ export default React.memo(function ExerciseCard({
           </div>
         </div>
         <div className="flex-shrink-0 flex items-center gap-1.5">
-          {puedeCambiar && estiloCambio === 'icono' && (
+          {/* Cambiar por una variante del coach (14-12-2026, Dani eligió el botón
+              redondo junto al contador). */}
+          {puedeCambiar && (
             <button
               type="button"
               onClick={() => setHojaCambio(true)}
@@ -289,19 +278,6 @@ export default React.memo(function ExerciseCard({
         </div>
       </div>
 
-      {puedeCambiar && estiloCambio === 'linea' && (
-        <button
-          type="button"
-          onClick={() => setHojaCambio(true)}
-          className="w-full flex items-center gap-2 px-4 py-2 border-b border-hairline text-left hover:bg-hairline/50 transition-colors"
-        >
-          <Icon name="swap_horiz" size="s" className="text-accent-ink flex-shrink-0" />
-          <span className="flex-1 min-w-0 font-sans text-caption text-ink-2 truncate">
-            ¿Ocupado? <span className="font-bold text-ink">Cambiar por {variantes![0].nombre}{variantes!.length > 1 ? ` u otro` : ''}</span>
-          </span>
-          <Icon name="chevron_right" size="s" className="text-ink-3 flex-shrink-0" />
-        </button>
-      )}
 
       {cambiadoDe && (
         <div className="mx-4 mt-2 flex items-center gap-2 rounded-control border border-accent-line bg-accent/10 px-3 py-2">

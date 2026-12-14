@@ -5,13 +5,13 @@ import ExerciseCard from './training/ExerciseCard';
 import { nuevaSerieVacia } from './training/setInput';
 import { expandSetGroups } from '../utils/setGroups';
 import {
-  cambiarEjercicio, detalleDelSustituto, sustitutosOfrecidos, type EstiloCambio,
+  cambiarEjercicio, detalleDelSustituto, sustitutosOfrecidos,
 } from '../utils/cambioDeEjercicio';
 
 /* Banco de pruebas de las variantes de un ejercicio (ruta /dev/variantes,
    14-12-2026). Arriba, el chip «Variantes» del coach con el editor de verdad;
-   abajo, la tarjeta del atleta en los tres estilos del botón de cambio para
-   que Dani elija. Datos en memoria: no se guarda nada. */
+   abajo, la tarjeta del atleta con el botón redondo de cambio (el que eligió
+   Dani). Datos en memoria: no se guarda nada. */
 
 const CATALOGO = [
   { id: 'remo-t', name: 'Remo en T', type: 'fuerza', muscleGroup: 'dorsal', equipment: ['Barra T'] },
@@ -29,7 +29,7 @@ const BASE: WorkoutExercise = {
 
 const nombre = (id: string) => CATALOGO.find(e => e.id === id)?.name ?? id;
 
-function TarjetaAtleta({ pautado, estilo }: { pautado: WorkoutExercise; estilo: EstiloCambio; key?: React.Key }) {
+function TarjetaAtleta({ pautado }: { pautado: WorkoutExercise; key?: React.Key }) {
   const [hoy, setHoy] = useState<WorkoutExercise | null>(null);
   const we = hoy ?? pautado;
   const variantes = hoy ? undefined : sustitutosOfrecidos(pautado, CATALOGO).map(e => ({
@@ -56,19 +56,12 @@ function TarjetaAtleta({ pautado, estilo }: { pautado: WorkoutExercise; estilo: 
       onSkipRest={() => {}}
       onAddRestSeconds={() => {}}
       variantes={variantes?.length ? variantes : undefined}
-      estiloCambio={estilo}
       onCambiar={id => { const e = CATALOGO.find(x => x.id === id); if (e) setHoy(cambiarEjercicio(pautado, e)); }}
       cambiadoDe={hoy ? nombre(pautado.exerciseId) : undefined}
       onDeshacerCambio={() => setHoy(null)}
     />
   );
 }
-
-const ESTILOS: { estilo: EstiloCambio; titulo: string; nota: string }[] = [
-  { estilo: 'chip', titulo: 'A · Chip «Cambiar»', nota: 'Junto a Historial, mismo tamaño que los demás chips.' },
-  { estilo: 'icono', titulo: 'B · Botón redondo', nota: 'Solo el icono ⇄, arriba a la derecha junto al 0/4.' },
-  { estilo: 'linea', titulo: 'C · Línea bajo la cabecera', nota: '«¿Ocupado? Cambiar por…» con la primera variante.' },
-];
 
 export default function VariantesDevHarness() {
   const [we, setWe] = useState<WorkoutExercise>(BASE);
@@ -89,16 +82,8 @@ export default function VariantesDevHarness() {
 
       <section className="space-y-2">
         <h2 className="font-mono text-caption text-ink-2 uppercase tracking-wider">Atleta · Entreno (pulsa el botón de cambio)</h2>
-        <div className="grid gap-6 lg:grid-cols-3">
-          {ESTILOS.map(({ estilo, titulo, nota }) => (
-            <div key={estilo} className="min-w-0 space-y-2">
-              <div>
-                <p className="font-sans text-title-s font-bold">{titulo}</p>
-                <p className="font-sans text-caption text-ink-3">{nota}</p>
-              </div>
-              <TarjetaAtleta key={(we.sustitutos ?? []).join()} pautado={we} estilo={estilo} />
-            </div>
-          ))}
+        <div className="max-w-md min-w-0">
+          <TarjetaAtleta key={(we.sustitutos ?? []).join()} pautado={we} />
         </div>
       </section>
     </div>

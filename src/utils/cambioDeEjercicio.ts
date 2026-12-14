@@ -32,9 +32,6 @@ export interface VarianteOfrecida {
   detalle?: string;
 }
 
-/** Cómo se ofrece el cambio en la tarjeta (variantes visuales, 14-12-2026). */
-export type EstiloCambio = 'chip' | 'icono' | 'linea';
-
 /** Cuántas variantes puede dejar el coach por ejercicio. */
 export const MAX_SUSTITUTOS = 3;
 
