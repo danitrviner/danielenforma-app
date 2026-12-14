@@ -31,7 +31,7 @@ Dani dirá en alto el ejercicio al cambiar («ahora sentadilla»). Eso sustituye
   ejercicio: sus correcciones como `claves` y `clip { videoId, start, end }` = el tramo del bloque.
   Con esto el recorte ya no necesita detección aparte.
 - **Cambio al modelo:** `claves` deja de tener tope de 5; se guardan todas las del bloque con su
-  fecha y B2 enseña 3 con «ver todas». Una revisión nueva del mismo ejercicio sustituye a la anterior
+  fecha y B2 enseña 3 con «ver todas» (decidido por Dani, 14-12-2026). Una revisión nueva del mismo ejercicio sustituye a la anterior
   (la anterior queda en el historial de notas de revisión).
 
 ## Qué hay hoy (comprobado en el código)
