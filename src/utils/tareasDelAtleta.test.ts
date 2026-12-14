@@ -40,6 +40,16 @@ describe('tareasPedidas', () => {
     const sistema = tarea({ id: 'b', createdBy: 'system' });
     expect(tareasPedidas([mia, sistema], HOY).pendientes).toEqual([mia]);
   });
+  it('lo que genera el plan no es «pedido en la revisión», aunque lo firme el coach', () => {
+    const mia = tarea({ id: 'a' });
+    const delBloque = tarea({ id: 'b', type: 'revision', title: 'Revisión — bloque #1', dueDate: HOY });
+    const fotos = tarea({ id: 'c', type: 'foto', title: 'Fotos de check-in — bloque #1' });
+    const diaSenalado = tarea({ id: 'd', title: 'Competición', linkTab: 'training' });
+    const hechaDelBloque = tarea({ id: 'e', type: 'cuestionario', status: 'done' });
+    const r = tareasPedidas([mia, delBloque, fotos, diaSenalado, hechaDelBloque], HOY);
+    expect(r.pendientes).toEqual([mia]);
+    expect(r.hechas).toEqual([]);
+  });
   it('las que tienen fecha van primero, por fecha; después las más nuevas', () => {
     const sinFecha = tarea({ id: 'a', createdAt: '2026-10-20T10:00:00Z' });
     const nueva = tarea({ id: 'b', createdAt: '2026-10-27T10:00:00Z' });
