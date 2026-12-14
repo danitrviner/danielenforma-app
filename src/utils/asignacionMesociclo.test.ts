@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Mesocycle, Workout } from '../types';
-import { sesionesDeMesociclo, offsetsDelMesociclo, fechasDelMesociclo, cicloDiasDeMeso } from './asignacionMesociclo';
+import { sesionesDeMesociclo, offsetsDelMesociclo, fechasDelMesociclo, cicloDiasDeMeso, asignacionesQueFaltan } from './asignacionMesociclo';
 
 function w(id: string, name: string, mesocycleId?: string, dayIndex?: number): Workout {
   return { id, ownerId: 'coach', name, exercises: [], mesocycleId, dayIndex };
@@ -139,5 +139,32 @@ describe('fechasDelMesociclo', () => {
     // una cuarta fecha dejaría un hueco apuntando a nada.
     const meso = { ...MESO_BASE, weeks: 1, daysPerWeek: 4 };
     expect(fechasDelMesociclo(meso, 3)).toHaveLength(3);
+  });
+});
+
+describe('asignacionesQueFaltan · lo que publicar crearía ahora', () => {
+  const sesiones = [w('a', 'A', 'm1', 0), w('b', 'B', 'm1', 1), w('c', 'C', 'm1', 2)];
+  const todas = fechasDelMesociclo(MESO_BASE, 3);
+
+  it('sin nada publicado faltan todas: una por sesión y vuelta', () => {
+    const faltan = asignacionesQueFaltan(MESO_BASE, sesiones, []);
+    expect(faltan).toHaveLength(todas.length);
+    expect(faltan[0]).toMatchObject({ workoutId: 'a', date: '2026-09-07', vuelta: 1 });
+  });
+
+  it('con todo publicado no falta ninguna', () => {
+    const ya = todas.map(f => ({ workoutId: sesiones[f.dayIdx].id, date: f.date, mesocycleId: 'm1' }));
+    expect(asignacionesQueFaltan(MESO_BASE, sesiones, ya)).toEqual([]);
+  });
+
+  it('solo cuentan como ocupadas las de ESTE bloque, misma sesión y misma fecha', () => {
+    const ya = [
+      { workoutId: 'a', date: '2026-09-07', mesocycleId: 'm1' },
+      { workoutId: 'b', date: todas[1].date, mesocycleId: 'otro' },
+      { workoutId: 'c', date: '2026-09-08', mesocycleId: 'm1' }, // movida a mano: su fecha original sigue libre
+    ];
+    const faltan = asignacionesQueFaltan(MESO_BASE, sesiones, ya);
+    expect(faltan).toHaveLength(todas.length - 1);
+    expect(faltan.some(f => f.workoutId === 'a' && f.date === '2026-09-07')).toBe(false);
   });
 });

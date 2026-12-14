@@ -1,4 +1,4 @@
-import type { Mesocycle, Workout } from '../types.js';
+import type { Mesocycle, Workout, WorkoutAssignment } from '../types.js';
 import { diasDeCiclo, vueltasDelCiclo, offsetsDeSesiones } from './progression.js';
 import { repartoDelMesociclo, offsetsDeSplit, cicloDeSplit } from './trainingSplits.js';
 import { addDays } from './trainingWeek.js';
@@ -118,4 +118,32 @@ export function fechasDelMesociclo(meso: Mesocycle, nSesiones: number): FechaDeS
     }
   }
   return fechas;
+}
+
+export interface AsignacionQueFalta {
+  workoutId: string;
+  date: string;
+  vuelta: number;
+}
+
+/**
+ * Lo que publicar el bloque crearía AHORA: una asignación por sesión y vuelta,
+ * menos las que ya existen (misma sesión, misma fecha).
+ *
+ * Una sola función para proponer y para aplicar (08-12-2026). Antes la tool
+ * contaba «sesiones × vueltas» y al aprobar se calculaba otra cosa, así que el
+ * resumen decía «48 entrenos» de un bloque ya publicado en el que no se iba a
+ * crear ninguno.
+ */
+export function asignacionesQueFaltan(
+  meso: Mesocycle, sesiones: Workout[], yaAsignadas: Pick<WorkoutAssignment, 'workoutId' | 'date' | 'mesocycleId'>[],
+): AsignacionQueFalta[] {
+  const ocupadas = new Set(yaAsignadas.filter(a => a.mesocycleId === meso.id).map(a => `${a.workoutId}_${a.date}`));
+  const faltan: AsignacionQueFalta[] = [];
+  for (const f of fechasDelMesociclo(meso, sesiones.length)) {
+    const workoutId = sesiones[f.dayIdx]?.id;
+    if (!workoutId || ocupadas.has(`${workoutId}_${f.date}`)) continue;
+    faltan.push({ workoutId, date: f.date, vuelta: f.vuelta });
+  }
+  return faltan;
 }

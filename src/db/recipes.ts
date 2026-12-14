@@ -8,6 +8,7 @@ import { escribirLocal } from '../utils/almacenLocal';
 import { registrarCambio } from './cambios';
 import { resumirReglasDeReceta } from '../utils/cambiosAtleta';
 import { conComidasPorTipo, type TablaDeComidas } from '../utils/comidasPorTipo';
+import { sinRetiradas, conComidasDelCoach, conEdicionesDelCoach, type EdicionDeReceta, type LimpiezaRecetario } from '../utils/recetarioVigente';
 
 export { OWNER_RECETARIO, OWNER_RECETARIO_TODOS };
 export { CAT_BASICAS, encajaCategoria, FILTROS_RAPIDAS } from './recetasHidratacion';
@@ -181,20 +182,7 @@ export function cargarIndiceCompleto(): Promise<Recipe[]> {
    `recipeAccess/limpieza` (la lee cualquier sesión, la escribe el coach — misma
    regla que `recipeAccess/global`), así que se recuperan con un toque.
    `mantenidas` son las revisadas que se quedan: dejan de salir en «Sin revisar». */
-export interface LimpiezaRecetario {
-  /** id → fecha ISO en que se retiró. */
-  retiradas?: Record<string, string>;
-  /** id → fecha ISO en que se revisó y se decidió mantener. */
-  mantenidas?: Record<string, string>;
-  /** id → comidas (1 desayuno … 5 cena) para las que el coach quiere esa receta,
-   *  en lugar de las que trae el recetario (11-2026). Manda en todo: recetario,
-   *  generador de menús y «Encajan en tu…». */
-  comidas?: Record<string, number[]>;
-  /** Qué tipo de plato va en cada comida (utils/comidasPorTipo.ts), la tabla
-   *  entera. Ausente = lo recomendado. `comidas` manda sobre esto. */
-  porTipo?: TablaDeComidas;
-  updatedAt?: string;
-}
+export type { LimpiezaRecetario, EdicionDeReceta } from '../utils/recetarioVigente';
 export type EstadoDeLimpieza = 'retirada' | 'mantenida' | 'sin_revisar';
 
 const refLimpieza = () => doc(db, 'recipeAccess', 'limpieza');
@@ -210,24 +198,20 @@ export async function getLimpiezaRecetario(): Promise<LimpiezaRecetario> {
   }
 }
 
-/** Quita del índice las retiradas. Puro, para poder probarlo sin Firestore. */
-export function sinRetiradas(recetas: Recipe[], limpieza: LimpiezaRecetario): Recipe[] {
-  const fuera = limpieza.retiradas ?? {};
-  return Object.keys(fuera).length ? recetas.filter(r => !(r.id in fuera)) : recetas;
-}
-
-/** Pone las comidas que ha elegido el coach. Puro, para poder probarlo sin Firestore. */
-export function conComidasDelCoach(recetas: Recipe[], limpieza: LimpiezaRecetario): Recipe[] {
-  const comidas = limpieza.comidas ?? {};
-  if (Object.keys(comidas).length === 0) return recetas;
-  return recetas.map(r => (comidas[r.id] ? { ...r, intakeTypes: [...comidas[r.id]] } : r));
-}
+export { sinRetiradas, conComidasDelCoach, conEdicionesDelCoach };
 
 /** Cambia para qué comidas vale una receta del recetario. */
 export async function cambiarComidasDeReceta(id: string, comidas: number[]): Promise<void> {
   if (forceLocalOnly) return;
   const ahora = new Date().toISOString();
   await setDoc(refLimpieza(), { updatedAt: ahora, comidas: { [id]: [...comidas].sort((a, b) => a - b) } }, { merge: true });
+  olvidarIndiceVigente();
+}
+
+/** Guarda lo que el coach ha editado de una receta del recetario: se superpone
+ *  al índice (ver utils/recetarioVigente.ts). Lo escribe la propuesta `receta`. */
+export async function guardarEdicionDeReceta(id: string, edicion: EdicionDeReceta): Promise<void> {
+  await setDoc(refLimpieza(), stripUndefined({ updatedAt: new Date().toISOString(), ediciones: { [id]: edicion } }), { merge: true });
   olvidarIndiceVigente();
 }
 
@@ -258,7 +242,8 @@ export function cargarIndiceRecetas(): Promise<Recipe[]> {
   ]).then(([recetas, limpieza]) => {
     if (recetas.length === 0) indiceVigentePromesa = null;  // que el siguiente intento vuelva a probar
     // Primero el tipo de plato; lo que el coach marque en una receta, encima.
-    return conComidasDelCoach(conComidasPorTipo(sinRetiradas(recetas, limpieza), limpieza.porTipo), limpieza);
+    // Y lo que haya editado de la receta misma (nombre, ingredientes, macros), lo último.
+    return conEdicionesDelCoach(conComidasDelCoach(conComidasPorTipo(sinRetiradas(recetas, limpieza), limpieza.porTipo), limpieza), limpieza);
   });
   return indiceVigentePromesa;
 }

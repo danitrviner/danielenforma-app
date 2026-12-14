@@ -19,7 +19,12 @@ import type * as DB from '../../dbService.js';
 import type * as Dossier from '../../db/dossier.js';
 import type * as Repartos from '../../db/repartos.js';
 import type * as Ajustes from '../../db/coachSettings.js';
+import type { Recipe } from '../../types.js';
+import type { AlimentoCatalogo } from '../../utils/catalogoAlimentos.js';
+import type { LimpiezaRecetario } from '../../utils/recetarioVigente.js';
+import type { CrmContacto, CrmPago, CrmServicio } from '../../features/crm/types.js';
 
+import type { ReglasDeReceta } from '../../utils/reglasDeReceta.js';
 export interface FuenteDeDatos {
   appendDossierFacts: typeof Dossier.appendDossierFacts;
   createAiProposal: typeof DB.createAiProposal;
@@ -53,6 +58,8 @@ export interface FuenteDeDatos {
   getPhotoAssignmentsForAthlete: typeof DB.getPhotoAssignmentsForAthlete;
   getProgressPhotos: typeof DB.getProgressPhotos;
   getQuestionnairesByCoach: typeof DB.getQuestionnairesByCoach;
+  /** Las recetas que el atleta se ha creado él (`recipes.ownerId` = su UID). No el recetario común. */
+  getRecetasDeAtleta(ownerUid: string): Promise<Recipe[]>;
   getRepartosGuardados: typeof Repartos.getRepartosGuardados;
   getResponsesForAthlete: typeof DB.getResponsesForAthlete;
   getRoadmap: typeof DB.getRoadmap;
@@ -68,6 +75,22 @@ export interface FuenteDeDatos {
   getWorkouts: typeof DB.getWorkouts;
   isLocalBypassActive: typeof DB.isLocalBypassActive;
   saveCoachReport: typeof DB.saveCoachReport;
+  /** El recetario común tal y como lo ve la app: el índice sin las retiradas y con lo que el coach ha puesto encima. */
+  getRecetario(): Promise<Recipe[]>;
+  /** Una receta entera (pasos y cantidades), venga de donde venga. */
+  getRecetaPorId(id: string): Promise<Recipe | null>;
+  /** El catálogo de alimentos por 100 g del que salen los macros de las recetas. */
+  getCatalogoAlimentos(): Promise<AlimentoCatalogo[]>;
+  /** Favoritas del coach (`recipeAccess/global`): el generador las adelanta. */
+  getFavoritasDelCoach(): Promise<string[]>;
+  /** Lo que el coach ha puesto encima del recetario (`recipeAccess/limpieza`). */
+  getLimpiezaRecetario(): Promise<LimpiezaRecetario>;
+  /** Las reglas de recetas del atleta (`athleteRecipeRules/{email}`), con sus ingestas a medida. */
+  getReglasDeReceta(email: string): Promise<ReglasDeReceta>;
+  // CRM: cobros y servicios. Son registros del coach, sin pasarela de pago.
+  getCrmContactos(): Promise<CrmContacto[]>;
+  getCrmServicios(): Promise<CrmServicio[]>;
+  getCrmPagos(): Promise<CrmPago[]>;
   /** Quién es el coach en esta ejecución: la sesión en la app, la cuenta fija en el servidor. */
   coachActual(): { uid: string; email: string };
 }
@@ -115,6 +138,16 @@ export const getOnboardingTemplate: FuenteDeDatos['getOnboardingTemplate'] = (..
 export const getPhotoAssignmentsForAthlete: FuenteDeDatos['getPhotoAssignmentsForAthlete'] = (...a) => (datos().getPhotoAssignmentsForAthlete as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['getPhotoAssignmentsForAthlete']>;
 export const getProgressPhotos: FuenteDeDatos['getProgressPhotos'] = (...a) => (datos().getProgressPhotos as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['getProgressPhotos']>;
 export const getQuestionnairesByCoach: FuenteDeDatos['getQuestionnairesByCoach'] = (...a) => (datos().getQuestionnairesByCoach as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['getQuestionnairesByCoach']>;
+export const getRecetasDeAtleta: FuenteDeDatos['getRecetasDeAtleta'] = uid => datos().getRecetasDeAtleta(uid);
+export const getRecetario: FuenteDeDatos['getRecetario'] = () => datos().getRecetario();
+export const getRecetaPorId: FuenteDeDatos['getRecetaPorId'] = id => datos().getRecetaPorId(id);
+export const getCatalogoAlimentos: FuenteDeDatos['getCatalogoAlimentos'] = () => datos().getCatalogoAlimentos();
+export const getFavoritasDelCoach: FuenteDeDatos['getFavoritasDelCoach'] = () => datos().getFavoritasDelCoach();
+export const getLimpiezaRecetario: FuenteDeDatos['getLimpiezaRecetario'] = () => datos().getLimpiezaRecetario();
+export const getReglasDeReceta: FuenteDeDatos['getReglasDeReceta'] = email => datos().getReglasDeReceta(email);
+export const getCrmContactos: FuenteDeDatos['getCrmContactos'] = () => datos().getCrmContactos();
+export const getCrmServicios: FuenteDeDatos['getCrmServicios'] = () => datos().getCrmServicios();
+export const getCrmPagos: FuenteDeDatos['getCrmPagos'] = () => datos().getCrmPagos();
 export const getRepartosGuardados: FuenteDeDatos['getRepartosGuardados'] = (...a) => (datos().getRepartosGuardados as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['getRepartosGuardados']>;
 export const getResponsesForAthlete: FuenteDeDatos['getResponsesForAthlete'] = (...a) => (datos().getResponsesForAthlete as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['getResponsesForAthlete']>;
 export const getRoadmap: FuenteDeDatos['getRoadmap'] = (...a) => (datos().getRoadmap as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['getRoadmap']>;
