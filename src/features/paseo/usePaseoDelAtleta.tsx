@@ -1,6 +1,7 @@
-import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import type { UserProfile } from '../../types';
 import { updateUserProfile } from '../../dbService';
+import { pantallaDiferida } from '../../utils/pantallaDiferida';
 
 /* El paseo, enchufado a un atleta de verdad: qué capítulos lleva vistos y
    dónde se guarda que los ha visto (`user_profiles.paseo`).
@@ -14,7 +15,8 @@ import { updateUserProfile } from '../../dbService';
    suya incluida. El efecto de abajo corre cuando el paseo ya se ha desmontado
    y el freno está quitado. */
 
-const Paseo = lazy(() => import('./Paseo'));
+// Con recarga si el trozo ya no existe tras un despliegue (pantallaDiferida.ts).
+const Paseo = pantallaDiferida('Paseo', () => import('./Paseo'));
 
 type PerfilDelPaseo = Pick<UserProfile, 'userId' | 'paseo'>;
 
