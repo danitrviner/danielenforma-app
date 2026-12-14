@@ -5,6 +5,12 @@ Fase de diseño. **Nada construido en la app.**
 **Elegido por Dani (14-12-2026): A1, B2 y N1.** Siguen abiertas: recorte (enlazar o exportar),
 marca hablada «técnica de…» y aviso la mañana del día. Construir espera su OK explícito.
 
+**Transcripción: en el Mac local (Dani, 14-12-2026).** Nada de API de pago para transcribir ni para
+resumir el clip. Consecuencias: el minuto sigue siendo aproximado (trozos de ~20 s; el tramo empieza
+5 s antes y Dani lo ajusta al confirmar); las notas y propuestas las saca el asistente leyendo esa
+transcripción por el puente, no el resumen automático de Clips; y solo se procesan clips cuando el
+Mac está encendido. Esto es trabajo de la sesión de Clips, no de la app.
+
 - Informe con las maquetas: `index.html` (abre las maquetas `a1`…`b3` en marcos de móvil y `n1`…`n3` en marcos de escritorio).
   Publicado en privado: https://claude.ai/artifact/J2u9t86xan5Reh6W5m3Hyc
 - Las maquetas son el DOM y el CSS reales (`app.css`) capturados de `/dev/paseo?capitulo=inicio`
