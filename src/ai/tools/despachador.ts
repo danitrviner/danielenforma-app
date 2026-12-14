@@ -17,6 +17,7 @@ import { getAlimentosAtleta, getRecetarioInfo, proposeAlimentoAtleta, proposeRec
 import type { AlimentoPropuesto, RecetaPropuesta } from './recetario.js';
 import { getMenuAMedida, proposeMenuOpciones } from './menuAMedida.js';
 import { getCalendarioRevisiones } from './calendario.js';
+import { getTareasAtleta, proposeTareasAtleta } from './tareas.js';
 import { getCobros, proposeBaja, proposeRegistrarCobro, proposeRenovacion } from './crm.js';
 import { addCoachTask, apuntarHecho, draftCheckinFeedback, proposeRespuestaRevision, proposeMensajeAtleta, generateReportDraft, leerExpediente, proposeDietUpdate, proposeDossierUpdate, proposeLevelLadder, proposeMesocycle, proposeMesocycleTemplate, proposeNutritionProgram, proposePeriodizationBlock, proposePublishBlock, proposeRoadmapItems, proposeSetupConfig, proposeSpecialDay, proposeWeekPlan, proposeWeeklyChallenge, proposeWorkoutDays, proposeWorkoutTemplate } from './propuestas.js';
 /* ── Consentimiento: UNA puerta, no una lista ────────────────────────────────
@@ -423,6 +424,12 @@ export async function executeTool(
       case 'propose_alimento_atleta':
         if (!email) return { content: 'Falta athlete_email', isError: true };
         return { content: await proposeAlimentoAtleta(email, input as AlimentoPropuesto, razon, chatId), isError: false };
+      case 'get_tareas_atleta':
+        if (!email) return { content: 'Falta athlete_email', isError: true };
+        return { content: await getTareasAtleta(email), isError: false };
+      case 'propose_tareas_atleta':
+        if (!email) return { content: 'Falta athlete_email', isError: true };
+        return { content: await proposeTareasAtleta(email, input, razon, chatId), isError: false };
       case 'get_calendario_revisiones':
         return { content: await getCalendarioRevisiones(input), isError: false };
       case 'get_cobros':

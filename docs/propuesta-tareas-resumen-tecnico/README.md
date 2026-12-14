@@ -17,6 +17,20 @@ Mac está encendido. Esto es trabajo de la sesión de Clips, no de la app.
 - Las maquetas son el DOM y el CSS reales (`app.css`) capturados de `/dev/paseo?capitulo=inicio`
   `/dev/entreno` y `/dev/revision-coach` (las N), con solo lo nuevo añadido.
 
+## Estado de la construcción
+
+- **Fase 1 (tareas en la app):** PR 105. Corregido el 14-12: «lo pedido» NO incluye lo que genera el
+  plan con `createdBy: 'coach'` (revisiones, cuestionarios y fotos del bloque, días señalados con
+  `linkTab`); eso sigue en «Tareas pendientes».
+- **Fase 2 (tareas desde el asistente + avisos), OK de Dani el 14-12:** rama `claude/tareas-fase2`,
+  montada sobre el PR 98 del puente (lo necesita: registro de tools y aviso al aprobar).
+  - Tools: `get_tareas_atleta` y `propose_tareas_atleta` (`tareas` nuevas y `cerrar` = dar por
+    hechas; propuesta `tareasAtleta`). No hay `cerrar_tarea_atleta` aparte: va dentro de la segunda.
+    Retirar una tarea mal pedida = deshacer la propuesta.
+  - Avisos (`tarea_revision`): al aprobar (puente y botón de la app), al crearla a mano en la ficha,
+    y la mañana del día que vence (`api/recordatorio-tareas.ts`, cron 07:00 UTC, un aviso por atleta).
+  - Sin desplegar: el cron nuevo, la regla de `tasks` de la fase 1 y el enrutado de `puente.sh`.
+
 ## Correcciones por ejercicio desde el clip (Dani, 14-12-2026)
 
 Dani dirá en alto el ejercicio al cambiar («ahora sentadilla»). Eso sustituye a la marca «técnica de…».

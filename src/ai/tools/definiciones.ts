@@ -1260,6 +1260,51 @@ export const TOOL_DEFINITIONS = [
     },
   },
   {
+    name: 'get_tareas_atleta',
+    description:
+      'Lo que Dani le ha PEDIDO al atleta en sus revisiones (las tareas de «Te lo pedí en la revisión» de su Inicio): las pendientes con su id, fecha tope y cuántas veces lleva si es de varias, y las últimas hechas con el día y quién la marcó. No trae los avisos automáticos de la app. Mírala cuando Dani pregunte qué le pidió a alguien o si lo ha hecho, y siempre antes de propose_tareas_atleta.',
+    input_schema: {
+      type: 'object',
+      properties: { athlete_email: { type: 'string' } },
+      required: ['athlete_email'],
+    },
+  },
+  {
+    name: 'propose_tareas_atleta',
+    description:
+      'Crea una PROPUESTA con tareas que Dani le pide al atleta («mándame un vídeo de la sentadilla de lado», «pésate tres días esta semana») y/o da por hechas las que ya tenía. Úsala SOLO cuando Dani lo pida o lo haya dicho en su revisión: no inventes tareas. El título lo lee el atleta: en primera persona y con las palabras de Dani, una cosa concreta por tarea, sin mencionar al asistente. Como mucho 8 de una vez. Al aprobarla le salen las primeras en su Inicio, las marca él y le llega un aviso; con fecha tope le avisa además esa mañana. No es add_coach_task (eso es una nota para Dani) ni propose_mensaje_atleta (un mensaje no se marca como hecho).',
+    input_schema: {
+      type: 'object',
+      properties: {
+        athlete_email: { type: 'string' },
+        tareas: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              titulo: { type: 'string', description: 'Qué tiene que hacer, hasta 90 caracteres: «Mándame un vídeo de la sentadilla de lado»' },
+              detalle: { type: 'string', description: 'Opcional, una línea más: «con el móvil a la altura de la cadera»' },
+              fecha_tope: { type: 'string', description: 'Opcional, YYYY-MM-DD. Solo si Dani dio un día' },
+              veces: { type: 'number', description: 'Opcional: cuántas veces hay que hacerla («pésate tres días» = 3)' },
+              exercise_id: { type: 'string', description: 'Opcional: el ejercicio del que habla (id de get_exercise_library)' },
+              clip: {
+                type: 'object',
+                description: 'Opcional: dónde lo dice Dani en el vídeo de la revisión',
+                properties: { video_id: { type: 'string' }, t: { type: 'number', description: 'Segundo del vídeo' } },
+                required: ['video_id', 't'],
+              },
+            },
+            required: ['titulo'],
+          },
+        },
+        cerrar: { type: 'array', items: { type: 'string' }, description: 'Ids (de get_tareas_atleta) de las pendientes que Dani da por hechas' },
+        fecha_revision: { type: 'string', description: 'Opcional, YYYY-MM-DD: la revisión en la que se pidieron. Por defecto, hoy' },
+        rationale: { type: 'string' },
+      },
+      required: ['athlete_email', 'rationale'],
+    },
+  },
+  {
     name: 'get_calendario_revisiones',
     description:
       'El calendario de revisiones de Dani: qué día de la semana revisa a cada cliente (el que tiene elegido en su ficha; lunes si no se ha elegido) y la fecha de su próxima revisión, con cuándo se le abre, cuándo caduca, si está en pausa y si ya la ha enviado. Sin parámetros: todos los clientes activos o pausados y cuántos hay por día. Con «dia» (lunes…domingo, hoy, mañana o una fecha YYYY-MM-DD): solo los que se revisan ese día. Con «cliente» (nombre o email): la próxima revisión de ese cliente. Úsala para «¿quién tiene revisión el martes?» o «¿cuándo le toca a X?». Solo lectura.',
@@ -1402,6 +1447,8 @@ export function toolStatusLabel(name: string, input: Record<string, unknown>): s
     case 'get_alimentos_atleta': return `Leyendo sus alimentos propios${who}…`;
     case 'propose_alimento_atleta': return `Preparando alimento propio${who}…`;
     case 'get_calendario_revisiones': return 'Consultando el calendario de revisiones…';
+    case 'get_tareas_atleta': return `Mirando lo que le pediste${who}…`;
+    case 'propose_tareas_atleta': return `Preparando sus tareas${who}…`;
     case 'get_cobros': return `Consultando los cobros${who}…`;
     case 'propose_registrar_cobro': return `Preparando el cobro${who}…`;
     case 'propose_renovacion': return `Preparando la renovación${who}…`;

@@ -25,6 +25,7 @@ const ORDEN: Record<AiProposalKind, number> = {
   checkinFeedback: 11,
   respuestaRevision: 11,
   mensajeAtleta: 11,
+  tareasAtleta: 11,
   dossier: 12,            // la ficha se cierra al final, con todo ya decidido
   workoutTemplate: 13,    // plantillas: no son del atleta, van al final
   mesocycleTemplate: 13,

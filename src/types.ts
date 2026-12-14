@@ -51,7 +51,10 @@ export type NotificationType =
   | 'cuestionario_nuevo'
   // Un mensaje del coach en su canal (29-10): cambio explicado, acuse de un
   // problema, hito, línea suelta. Ver `MensajeCoach`.
-  | 'coach_mensaje';
+  | 'coach_mensaje'
+  // Lo que Dani le pide en la revisión (14-12-2026): al dejárselo, y la mañana
+  // del día que vence (api/recordatorio-tareas.ts).
+  | 'tarea_revision';
 
 export interface AppNotification {
   id: string;                   // deterministic dedup key
@@ -3433,7 +3436,29 @@ export type AiProposalKind = 'diet' | 'mesocycle' | 'checkinFeedback' | 'periodi
   // Puente ampliado (12-2026): una receta del recetario (nueva o editada), un
   // alimento propio para un atleta, y un movimiento del CRM (cobro, renovación,
   // baja). Los tres se aprueban siempre a mano.
-  | 'receta' | 'alimentoAtleta' | 'crm' | 'menuAMedida';
+  | 'receta' | 'alimentoAtleta' | 'crm' | 'menuAMedida'
+  // Lo que Dani le pide al atleta en la revisión (14-12-2026): tareas nuevas en
+  // su Inicio y/o dar por hechas las que ya tenía.
+  | 'tareasAtleta';
+
+/** Una tarea que Dani le pide al atleta, tal como se guardará en `tasks`. */
+export interface TareaPedida {
+  title: string;
+  detalle?: string;
+  dueDate?: string;        // YYYY-MM-DD
+  veces?: number;
+  exerciseId?: string;
+  clip?: { videoId: string; t: number };
+}
+
+export interface TareasAtletaProposalPayload {
+  nuevas: TareaPedida[];
+  /** Tareas que ya tiene y que Dani da por hechas. `title` es solo para leerla. */
+  cerrar: { taskId: string; title: string }[];
+  /** Revisión en la que se pidieron (YYYY-MM-DD). */
+  fechaRevision?: string;
+  origen: 'clips' | 'asistente';
+}
 
 /** Crear o editar una receta del recetario del coach. */
 export interface RecetaProposalPayload {
@@ -3626,6 +3651,7 @@ export interface MensajeAtletaProposalPayload {
 export type AiProposalPayload =
   | RecetaProposalPayload
   | MenuAMedidaProposalPayload
+  | TareasAtletaProposalPayload
   | AlimentoAtletaProposalPayload
   | CrmProposalPayload
   | MensajeAtletaProposalPayload

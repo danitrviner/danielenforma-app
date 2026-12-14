@@ -25,6 +25,16 @@ describe('avisoAlAprobar', () => {
     expect(a.aviso.body).toHaveLength(120);
   });
 
+  it('las tareas que Dani le pide avisan una vez por propuesta, y solo si hay nuevas', () => {
+    const a = avisoAlAprobar(p('tareasAtleta', { nuevas: [{ title: 'Pésate tres días' }, { title: 'Mándame el vídeo' }], cerrar: [], origen: 'asistente' }), AHORA)!;
+    expect(a.clave).toBe('notif_tareas_propuesta_prop1');
+    expect(a.aviso).toEqual({
+      recipientEmail: 'ana@x.com', type: 'tarea_revision', title: 'Dani te ha pedido 2 cosas',
+      body: 'Pésate tres días · Mándame el vídeo', link: 'home', createdAt: AHORA, read: false,
+    });
+    expect(avisoAlAprobar(p('tareasAtleta', { nuevas: [], cerrar: [{ taskId: 't1', title: 'x' }], origen: 'asistente' }), AHORA)).toBeNull();
+  });
+
   it('el resto de propuestas no avisan', () => {
     for (const kind of ['diet', 'mesocycle', 'publishBlock', 'weekPlan', 'nutritionProgram', 'dossier', 'workoutDays', 'setupConfig', 'checkinFeedback'] as const) {
       expect(avisoAlAprobar(p(kind, { texto: 'hola', responseId: 'r' }), AHORA), kind).toBeNull();

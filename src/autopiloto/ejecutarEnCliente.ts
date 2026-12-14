@@ -11,7 +11,7 @@
 
 import {
   createDiet, updateDiet, createMesocycle, updateMesocycle, createWorkoutStrict, updateWorkout,
-  createWorkoutAssignmentStrict, updateWorkoutAssignment, saveRoadmap, saveNutritionProgram, createTask,
+  createWorkoutAssignmentStrict, updateWorkoutAssignment, saveRoadmap, saveNutritionProgram, createTask, updateTask,
   updateUserProfile, saveAthleteNutritionConfig, saveAthleteDietConfig, assignQuestionnaire, assignPhotoCheckIn,
   createCardioAssignment, saveWeeklyChallenge, createMesocycleTemplate, submitCoachFeedback,
 } from '../dbService.js';
@@ -48,7 +48,7 @@ const QUE: Record<Operacion['tipo'], string> = {
   crearMesociclo: 'crear el mesociclo', actualizarMesociclo: 'actualizar el mesociclo',
   crearRutina: 'guardar la sesión', actualizarRutina: 'reescribir la sesión',
   crearAsignacion: 'asignar el entreno', actualizarAsignacion: 'anotar el día',
-  guardarRoadmap: 'guardar el road map', guardarPrograma: 'guardar la periodización', crearTarea: 'crear la tarea',
+  guardarRoadmap: 'guardar el road map', guardarPrograma: 'guardar la periodización', crearTarea: 'crear la tarea', actualizarTarea: 'actualizar la tarea',
   guardarJuicioFicha: 'guardar la ficha', actualizarPerfil: 'actualizar el perfil',
   guardarConfigNutricion: 'guardar los pasos', guardarConfigDieta: 'guardar el calendario de dietas',
   asignarCuestionario: 'asignar el cuestionario', asignarFotos: 'asignar las fotos', crearCardio: 'asignar el cardio',
@@ -87,6 +87,7 @@ export async function ejecutarEnCliente(operaciones: Operacion[]): Promise<Resul
         case 'guardarRoadmap': await saveRoadmap(op.roadmap); break;
         case 'guardarPrograma': await saveNutritionProgram(op.programa); break;
         case 'crearTarea': { const t = await createTask(op.tarea); creados.push(fotoDeCreacion(op, t.id)); break; }
+        case 'actualizarTarea': await updateTask(op.id, op.cambios); break;
         case 'guardarJuicioFicha': await saveDossierJudgement(op.athleteId, op.patch); break;
         case 'actualizarPerfil': await updateUserProfile(op.userId, op.cambios); break;
         case 'guardarConfigNutricion': await saveAthleteNutritionConfig(op.config); break;
