@@ -16,6 +16,24 @@ Mac está encendido. Esto es trabajo de la sesión de Clips, no de la app.
 - Las maquetas son el DOM y el CSS reales (`app.css`) capturados de `/dev/paseo?capitulo=inicio`
   `/dev/entreno` y `/dev/revision-coach` (las N), con solo lo nuevo añadido.
 
+## Correcciones por ejercicio desde el clip (Dani, 14-12-2026)
+
+Dani dirá en alto el ejercicio al cambiar («ahora sentadilla»). Eso sustituye a la marca «técnica de…».
+
+- **En Forma → Clips:** ruta nueva tipo `GET /api/clips/ejercicios?email=` (mismo secreto que
+  `atletas-activos`) con los ejercicios ACTUALES del atleta: `{ exerciseId, nombre, dia }` de sus
+  rutinas en curso. Sin datos de salud; solo nombres de ejercicio.
+- **En Clips:** al asignar el vídeo a un atleta se carga esa lista. La transcripción (Mac local) se
+  parte en bloques por ejercicio: `{ exerciseId, start, end, correcciones[] }`. El nombre dicho se
+  empareja contra la lista cerrada (y la lista sirve de vocabulario al transcribir). Dani confirma
+  o cambia el ejercicio de cada bloque con un desplegable; lo que no casa queda «sin asignar».
+- **De vuelta a En Forma:** cada bloque confirmado entra como `propose_resumen_tecnico` de ese
+  ejercicio: sus correcciones como `claves` y `clip { videoId, start, end }` = el tramo del bloque.
+  Con esto el recorte ya no necesita detección aparte.
+- **Cambio al modelo:** `claves` deja de tener tope de 5; se guardan todas las del bloque con su
+  fecha y B2 enseña 3 con «ver todas». Una revisión nueva del mismo ejercicio sustituye a la anterior
+  (la anterior queda en el historial de notas de revisión).
+
 ## Qué hay hoy (comprobado en el código)
 
 - `tasks` existe (`src/db/tasks.ts`, `TaskItem`). El coach crea desde `TaskManagerPanel`. El atleta
