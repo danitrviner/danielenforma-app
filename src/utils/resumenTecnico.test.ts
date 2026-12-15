@@ -34,3 +34,25 @@ describe('resumen técnico', () => {
     expect(avisoDeResumenTecnico('a@b.c', 'Press banca', [], 'k', 'AHORA')).toBeNull();
   });
 });
+
+describe('el tramo del vídeo', () => {
+  const clave = [{ id: 'c1', texto: 'Codo a la cadera', fecha: '2026-12-05' }];
+
+  it('llega al resumen solo si es válido', async () => {
+    const { resumenDeNota: r } = await import('./resumenTecnico');
+    expect(r({ claves: clave, clip: { videoId: 'abc123', start: 570.4, end: 617.2 } })?.clip).toEqual({ videoId: 'abc123', start: 570, end: 618 });
+    expect(r({ claves: clave, clip: { videoId: 'abc123', start: 50, end: 10 } })?.clip).toBeUndefined();
+    expect(r({ claves: clave, clip: { videoId: 'a/../b?x=1', start: 1, end: 9 } })?.clip).toBeUndefined();
+    expect(r({ claves: clave })?.clip).toBeUndefined();
+  });
+
+  it('la URL, lo que dura y el rango', async () => {
+    const { urlDelTramo, duracionDelTramo, rangoDelTramo } = await import('./resumenTecnico');
+    const clip = { videoId: 'abc123', start: 570, end: 618 };
+    expect(urlDelTramo(clip, 'https://clips.test/')).toBe('https://clips.test/embed/abc123?t=570&end=618');
+    expect(duracionDelTramo(clip)).toBe('48 s');
+    expect(duracionDelTramo({ ...clip, end: 650 })).toBe('1 min 20 s');
+    expect(duracionDelTramo({ ...clip, end: 690 })).toBe('2 min');
+    expect(rangoDelTramo(clip)).toBe('9:30 – 10:18');
+  });
+});

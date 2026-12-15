@@ -85,7 +85,11 @@ function setsIniciales(fuera = false): SetInput[][] {
   return prefillWorkoutSets(WORKOUT, ANTERIOR, undefined, null, fuera);
 }
 
+// `?clip=<id>` pone un vídeo real de Clips; sin él, uno que no existe.
+const CLIP_DE_PRUEBA = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('clip');
+
 const RESUMEN_DE_PRUEBA = resumenDeNota({
+  clip: { videoId: CLIP_DE_PRUEBA || 'video-de-prueba', start: 570, end: 618 },
   fechaRevision: '2026-12-05',
   claves: ['Lleva el codo hacia la cadera al bajar.', 'Saca un poco el culo del banco.', 'No bloquees arriba: para un dedo antes.', 'Pies clavados: empuja el suelo.', 'Coge aire antes de sacar la barra.']
     .map((texto, i) => ({ id: `c${i + 1}`, texto, fecha: '2026-12-05' })),

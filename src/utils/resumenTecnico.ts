@@ -46,22 +46,55 @@ export function notaConClaves(
   };
 }
 
+/** El tramo del vídeo de la revisión donde Dani explica las correcciones. */
+export interface TramoDeClip { videoId: string; start: number; end: number }
+
 export interface ResumenTecnico {
   claves: ClaveTecnica[];
-  /** «Revisión del 5 dic», o undefined si no se sabe. */
+  /** «Revisión del 5 dic». */
   etiqueta?: string;
+  clip?: TramoDeClip;
 }
 
-/** Lo que pinta la franja, o null si esa nota no trae claves (una nota vieja
- *  de texto libre se sigue enseñando al pie, como siempre). */
-export function resumenDeNota(nota: Pick<ExercisePersonalNote, 'claves' | 'fechaRevision'> | undefined): ResumenTecnico | null {
+/** Donde vive Clips. Se puede cambiar con VITE_CLIPS_URL sin tocar código. */
+const CLIPS_URL_POR_DEFECTO = 'https://clips-three-smoky.vercel.app';
+const ES_ID_DE_VIDEO = /^[A-Za-z0-9_-]{4,64}$/;
+
+/** Un tramo que se puede enseñar: id limpio (va en una URL) y final después del principio. */
+export function tramoValido(clip: unknown): TramoDeClip | null {
+  const c = clip as Partial<TramoDeClip> | null | undefined;
+  if (!c || typeof c.videoId !== 'string' || !ES_ID_DE_VIDEO.test(c.videoId)) return null;
+  const start = Number(c.start), end = Number(c.end);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) return null;
+  return { videoId: c.videoId, start: Math.floor(start), end: Math.ceil(end) };
+}
+
+/** El reproductor de Clips en ese tramo. `end` lo respeta Clips cuando lo tenga; hoy solo `t`. */
+export function urlDelTramo(clip: TramoDeClip, base: string = CLIPS_URL_POR_DEFECTO): string {
+  return `${base.replace(/\/+$/, '')}/embed/${clip.videoId}?t=${clip.start}&end=${clip.end}`;
+}
+
+const minuto = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+/** «48 s», «1 min», «1 min 20 s». */
+export function duracionDelTramo(clip: TramoDeClip): string {
+  const total = clip.end - clip.start;
+  const m = Math.floor(total / 60), s = total % 60;
+  return m === 0 ? `${s} s` : s === 0 ? `${m} min` : `${m} min ${s} s`;
+}
+
+/** «9:30 – 10:18». */
+export const rangoDelTramo = (clip: TramoDeClip): string => `${minuto(clip.start)} – ${minuto(clip.end)}`;
+
+export function resumenDeNota(nota: Pick<ExercisePersonalNote, 'claves' | 'fechaRevision' | 'clip'> | undefined): ResumenTecnico | null {
   const claves = (nota?.claves ?? []).filter(c => c?.texto?.trim());
   if (claves.length === 0) return null;
   const fecha = nota?.fechaRevision;
   const dia = fecha && /^\d{4}-\d{2}-\d{2}/.test(fecha)
     ? new Date(`${fecha.slice(0, 10)}T12:00:00`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }).replace('.', '')
     : '';
-  return { claves, ...(dia ? { etiqueta: `Revisión del ${dia}` } : {}) };
+  const clip = tramoValido(nota?.clip);
+  return { claves, ...(dia ? { etiqueta: `Revisión del ${dia}` } : {}), ...(clip ? { clip } : {}) };
 }
 
 /** Aviso al atleta cuando Dani le deja correcciones nuevas. Quitar el resumen no avisa. */

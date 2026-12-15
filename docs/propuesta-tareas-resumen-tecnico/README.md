@@ -67,6 +67,15 @@ Mac está encendido. Esto es trabajo de la sesión de Clips, no de la app.
     función que ya existía, no en `/api/clips/ejercicios`, por el tope de 12 funciones.
   - Sigue siendo el asistente quien lo dispara cuando Dani se lo pide: nada corre solo al subir un vídeo.
 
+- **Fase 6 (el recorte en el ejercicio), OK de Dani el 15-12:** rama `claude/tareas-fase6`, sobre la fase 5.
+  - En la franja, botón «Te lo explico en 48 s» (maqueta B2) cuando la nota guarda `clip`. Abre el
+    reproductor de Clips ahí mismo (`/embed/<id>?t=<start>&end=<end>`); no se carga hasta pulsar.
+    Debajo, el rango («9:30 – 10:18»).
+  - La dirección de Clips va en `VITE_CLIPS_URL` (por defecto la de producción). El CSP en modo
+    informe ya deja pasar ese marco.
+  - **Falta en Clips:** que `/embed/[id]` pare en `end`. Probado el 15-12: arranca en `t`, pero
+    sigue de largo. Y el vídeo tiene que ser público: uno privado sale como «Este vídeo es privado».
+
 ## Correcciones por ejercicio desde el clip (Dani, 14-12-2026)
 
 Dani dirá en alto el ejercicio al cambiar («ahora sentadilla»). Eso sustituye a la marca «técnica de…».
