@@ -31,6 +31,17 @@ Mac está encendido. Esto es trabajo de la sesión de Clips, no de la app.
     y la mañana del día que vence (`api/recordatorio-tareas.ts`, cron 07:00 UTC, un aviso por atleta).
   - Sin desplegar: el cron nuevo, la regla de `tasks` de la fase 1 y el enrutado de `puente.sh`.
 
+- **Fase 3 (notas de revisión), OK de Dani el 15-12:** rama `claude/tareas-fase3`, sobre la fase 2.
+  - Colección `notasRevision` (solo coach) y tarjeta «Notas de revisión» en Cliente › Revisión,
+    debajo de «Lo que pide decisión»: «Por aprobar» (propuestas `tareasAtleta` y `mensajeAtleta`
+    pendientes de ese atleta), «Le pedí» (sus tareas, solo lectura), «Prometí cambiar» y «Para el
+    próximo clip» (se marcan y se apuntan a mano). Lo cerrado sigue a la vista 14 días.
+  - Tools: `get_notas_revision`, `add_nota_revision` y `cerrar_nota_revision`. Escriben directas
+    (el atleta no las ve), como `add_coach_task`.
+  - Sin desplegar: la regla de `notasRevision`. Hasta entonces la tarjeta no puede guardar.
+  - Fuera de esta fase: pasar una nota a clave del resumen técnico (fase 4) y que se apunten solas
+    al grabar el clip (fase 5).
+
 ## Correcciones por ejercicio desde el clip (Dani, 14-12-2026)
 
 Dani dirá en alto el ejercicio al cambiar («ahora sentadilla»). Eso sustituye a la marca «técnica de…».

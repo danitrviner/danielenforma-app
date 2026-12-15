@@ -718,6 +718,22 @@ export default function RevisionCoachDevHarness() {
     qc.setQueryData(['mesocycles', EMAIL], bloques);
     // Dos recordatorios: uno vencido sobre un paso del montaje y una tarea
     // suelta para mañana, para ver los dos estados del aviso.
+    // Notas de revisión: las tres columnas y algo por aprobar.
+    qc.setQueryData(['notasRevision', EMAIL], [
+      { id: 'nr1', athleteId: EMAIL, tipo: 'promesa', texto: 'Cambiarle la sentadilla por prensa si sigue la molestia', fecha: haceDias(3), origen: 'clips', clip: { videoId: 'v1', t: 542 }, estado: 'abierta', createdAt: haceDias(3) },
+      { id: 'nr2', athleteId: EMAIL, tipo: 'promesa', texto: 'Subirle hidratos el día de pierna', fecha: haceDias(10), origen: 'clips', clip: { videoId: 'v0', t: 390 }, estado: 'hecha', cerradaEn: `${haceDias(9)}T10:00:00.000Z`, createdAt: haceDias(10) },
+      { id: 'nr3', athleteId: EMAIL, tipo: 'proximo', texto: 'Mirar si la 2.ª serie de press ya no se cae', fecha: haceDias(3), origen: 'clips', clip: { videoId: 'v1', t: 570 }, estado: 'abierta', createdAt: haceDias(3) },
+      { id: 'nr4', athleteId: EMAIL, tipo: 'proximo', texto: 'Preguntarle por el sueño: dijo que duerme 6 h', fecha: haceDias(1), origen: 'asistente', estado: 'abierta', createdAt: haceDias(1) },
+    ]);
+    qc.setQueryData(['tasksForAthlete', EMAIL], [
+      { id: 'tp1', athleteId: EMAIL, type: 'manual', title: 'Pésate tres días esta semana', veces: 3, vecesHechas: 1, status: 'pending', createdBy: 'coach', createdAt: haceDias(3), origen: 'clips', fechaRevision: haceDias(3), clip: { videoId: 'v1', t: 252 } },
+      { id: 'tp2', athleteId: EMAIL, type: 'manual', title: 'Sube las fotos con luz de día', status: 'pending', createdBy: 'coach', createdAt: haceDias(2), origen: 'asistente', fechaRevision: haceDias(2) },
+      { id: 'tp3', athleteId: EMAIL, type: 'manual', title: 'Apunta los pasos cada día', status: 'done', doneAt: `${haceDias(5)}T09:00:00.000Z`, doneBy: 'atleta', createdBy: 'coach', createdAt: haceDias(10), origen: 'clips', fechaRevision: haceDias(10), clip: { videoId: 'v0', t: 125 } },
+      { id: 'tp4', athleteId: EMAIL, type: 'revision', title: 'Revisión — bloque #1', dueDate: haceDias(0), status: 'pending', createdBy: 'coach', createdAt: haceDias(3) },
+    ]);
+    qc.setQueryData(['aiProposalsForAthlete', EMAIL], [
+      { id: 'pp1', athleteId: EMAIL, kind: 'tareasAtleta', status: 'proposed', chatId: 'c', summary: 'Pedirle «Mándame vídeo de la sentadilla, de lado»', rationale: '', payload: { nuevas: [{ title: 'Mándame vídeo de la sentadilla, de lado' }], cerrar: [], origen: 'asistente' }, createdAt: haceDias(0) },
+    ]);
     qc.setQueryData(['coachClientTasks', EMAIL], [
       {
         id: `${EMAIL}_paso_2`, athleteId: EMAIL, itemId: 'paso_2',

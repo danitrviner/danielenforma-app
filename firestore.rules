@@ -862,6 +862,12 @@ service cloud.firestore {
       allow read, write: if isCoach();
     }
 
+    // ── notasRevision (15-12-2026: lo que Dani se apunta de una revisión) ────
+    // «Prometí cambiar» y «para el próximo clip». El atleta no las ve nunca.
+    match /notasRevision/{docId} {
+      allow read, write: if isCoach();
+    }
+
     // ── coachClientTasks (Setup panel checklist — private to the coach) ──────
     match /coachClientTasks/{docId} {
       allow read, write: if isCoach();

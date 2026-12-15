@@ -83,6 +83,7 @@ export {
 export {
   getCoachDayNote, getCoachDayNotesForAthlete, saveCoachDayNote, deleteCoachDayNote,
 } from './db/coachDayNotes';
+export { getNotasRevision, createNotaRevision, updateNotaRevision } from './db/notasRevision';
 
 // ─── PLAN DE LA SEMANA (cocina en tandas) ─────────────────────────────────────
 export { getPlanSemanal, savePlanSemanal, planSemanalId } from './db/planSemanal';

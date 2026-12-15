@@ -2840,6 +2840,97 @@
   }
  },
  {
+  "name": "get_notas_revision",
+  "description": "Las NOTAS DE REVISIÓN de un atleta, en tres listas: «le_pedi» (sus tareas y cómo van), «prometi_cambiar» (lo que Dani dijo que cambiaría y aún no ha hecho) y «para_el_proximo_clip» (lo que quiere tratar en la siguiente revisión). Las dos últimas son privadas de Dani: el atleta no las ve. Llámala antes de preparar una revisión, para saber qué quedó pendiente de la anterior, y antes de apuntar una nota, para no repetirla.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "athlete_email": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "athlete_email"
+   ]
+  }
+ },
+ {
+  "name": "add_nota_revision",
+  "description": "Apunta una NOTA PRIVADA de la revisión de un atleta. No pide aprobación porque el atleta no la ve. «promesa» = algo que Dani prometió cambiar («cambiarle la sentadilla por prensa si sigue la molestia»); «proximo» = algo para mirar o preguntar en el próximo clip («mirar si la 2.ª serie de press ya no se cae»). Úsala SOLO con lo que Dani haya dicho: no inventes notas. Una cosa por nota, con sus palabras. Si lo que dijo es algo que tiene que hacer el ATLETA, no va aquí: es propose_tareas_atleta.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "athlete_email": {
+     "type": "string"
+    },
+    "tipo": {
+     "type": "string",
+     "enum": [
+      "promesa",
+      "proximo"
+     ]
+    },
+    "texto": {
+     "type": "string",
+     "description": "Hasta 160 caracteres, una sola cosa"
+    },
+    "fecha": {
+     "type": "string",
+     "description": "Opcional, YYYY-MM-DD: la revisión de la que sale. Por defecto hoy"
+    },
+    "exercise_id": {
+     "type": "string",
+     "description": "Opcional: el ejercicio del que habla (id de get_exercise_library)"
+    },
+    "clip": {
+     "type": "object",
+     "description": "Opcional: dónde lo dice Dani en el vídeo",
+     "properties": {
+      "video_id": {
+       "type": "string"
+      },
+      "t": {
+       "type": "number",
+       "description": "Segundo del vídeo"
+      }
+     },
+     "required": [
+      "video_id",
+      "t"
+     ]
+    }
+   },
+   "required": [
+    "athlete_email",
+    "tipo",
+    "texto"
+   ]
+  }
+ },
+ {
+  "name": "cerrar_nota_revision",
+  "description": "Cierra una nota de revisión (id de get_notas_revision): hecha —Dani ya cambió lo que prometió, o ya lo trató en el clip— o descartada si ya no viene a cuento. No toca el plan del atleta ni le avisa. Para dar por hecha una TAREA del atleta es propose_tareas_atleta con «cerrar».",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "athlete_email": {
+     "type": "string"
+    },
+    "nota_id": {
+     "type": "string"
+    },
+    "descartar": {
+     "type": "boolean",
+     "description": "true = ya no viene a cuento (deja de salir). Por defecto se marca como hecha"
+    }
+   },
+   "required": [
+    "athlete_email",
+    "nota_id"
+   ]
+  }
+ },
+ {
   "name": "get_calendario_revisiones",
   "description": "El calendario de revisiones de Dani: qué día de la semana revisa a cada cliente (el que tiene elegido en su ficha; lunes si no se ha elegido) y la fecha de su próxima revisión, con cuándo se le abre, cuándo caduca, si está en pausa y si ya la ha enviado. Sin parámetros: todos los clientes activos o pausados y cuántos hay por día. Con «dia» (lunes…domingo, hoy, mañana o una fecha YYYY-MM-DD): solo los que se revisan ese día. Con «cliente» (nombre o email): la próxima revisión de ese cliente. Úsala para «¿quién tiene revisión el martes?» o «¿cuándo le toca a X?». Solo lectura.",
   "input_schema": {

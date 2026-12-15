@@ -2953,6 +2953,24 @@ export interface TaskItem {
   doneBy?: 'atleta' | 'coach';
 }
 
+/* Notas de revisión (15-12-2026): lo que Dani se apunta de una revisión y el
+   atleta NO ve. «Le pedí» no vive aquí: son las `tasks` del atleta. */
+export type TipoNotaRevision = 'promesa' | 'proximo';
+export interface NotaRevision {
+  id: string;
+  athleteId: string;      // email
+  /** `promesa` = «prometí cambiar» (pendiente de Dani); `proximo` = «para el próximo clip». */
+  tipo: TipoNotaRevision;
+  texto: string;
+  fecha: string;          // YYYY-MM-DD, la revisión de la que sale
+  origen: 'clips' | 'asistente' | 'coach';
+  clip?: { videoId: string; t: number };
+  exerciseId?: string;
+  estado: 'abierta' | 'hecha' | 'descartada';
+  cerradaEn?: string;     // ISO
+  createdAt: string;      // ISO
+}
+
 // Coach's own private to-do list ("enviar mensaje a X", "cambiar rutina a Y").
 // Never visible to athletes — separate from TaskItem, which is a task the
 // coach assigns TO an athlete.
