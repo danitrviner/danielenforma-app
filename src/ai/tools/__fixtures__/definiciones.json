@@ -2969,6 +2969,28 @@
      "type": "string",
      "description": "Opcional, YYYY-MM-DD: la revisión de la que salen. Por defecto hoy"
     },
+    "clip": {
+     "type": "object",
+     "description": "Opcional: el tramo del vídeo de la revisión donde Dani corrige este ejercicio",
+     "properties": {
+      "video_id": {
+       "type": "string"
+      },
+      "start": {
+       "type": "number",
+       "description": "Segundo en que empieza"
+      },
+      "end": {
+       "type": "number",
+       "description": "Segundo en que acaba"
+      }
+     },
+     "required": [
+      "video_id",
+      "start",
+      "end"
+     ]
+    },
     "rationale": {
      "type": "string",
      "description": "De dónde salen (qué dijo Dani, en qué vídeo)"

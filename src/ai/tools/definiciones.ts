@@ -1371,6 +1371,12 @@ export const TOOL_DEFINITIONS = [
         exercise_id: { type: 'string', description: 'Id del ejercicio (de get_resumen_tecnico › ejercicios_de_ahora)' },
         claves: { type: 'array', items: { type: 'string' }, description: 'Las correcciones, por orden de importancia. Como mucho 12' },
         fecha_revision: { type: 'string', description: 'Opcional, YYYY-MM-DD: la revisión de la que salen. Por defecto hoy' },
+        clip: {
+          type: 'object',
+          description: 'Opcional: el tramo del vídeo de la revisión donde Dani corrige este ejercicio',
+          properties: { video_id: { type: 'string' }, start: { type: 'number', description: 'Segundo en que empieza' }, end: { type: 'number', description: 'Segundo en que acaba' } },
+          required: ['video_id', 'start', 'end'],
+        },
         rationale: { type: 'string', description: 'De dónde salen (qué dijo Dani, en qué vídeo)' },
       },
       required: ['athlete_email', 'exercise_id', 'claves', 'rationale'],

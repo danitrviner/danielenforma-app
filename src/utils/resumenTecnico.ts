@@ -35,12 +35,14 @@ export function limpiarClave(bruta: unknown): { texto: string } | { error: strin
 /** El documento de `exerciseNotes` con estas claves. */
 export function notaConClaves(
   exerciseId: string, email: string, claves: readonly string[], fechaRevision: string, ahora: string,
+  clip?: ExercisePersonalNote['clip'],
 ): Omit<ExercisePersonalNote, 'id'> {
   return {
     exerciseId, athleteId: email,
     observation: claves.join(' · '),
     claves: claves.map((texto, i): ClaveTecnica => ({ id: `c${i + 1}`, texto, fecha: fechaRevision })),
     fechaRevision, updatedAt: ahora,
+    ...(clip && claves.length ? { clip } : {}),
   };
 }
 

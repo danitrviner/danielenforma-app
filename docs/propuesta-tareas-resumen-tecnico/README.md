@@ -55,6 +55,18 @@ Mac está encendido. Esto es trabajo de la sesión de Clips, no de la app.
     una nota de revisión a clave con un botón, y el historial de resúmenes anteriores (hoy solo
     queda la foto de «deshacer» de la propuesta).
 
+- **Fase 5 (del clip a su sitio), OK de Dani el 15-12:** rama `claude/tareas-fase5`, sobre la fase 4.
+  Solo el lado de En Forma; lo de Clips (asignar vídeo a atleta, bloques por ejercicio) es de su sesión.
+  - Puente: `clips video <id> --tiempos` (la transcripción trozo a trozo con su minuto y segundo) y
+    `guion clip <email> [idDelVídeo]` (el protocolo: cada cosa dicha va a `propose_tareas_atleta`,
+    `add_nota_revision`, `propose_resumen_tecnico` o `cerrar_nota_revision`).
+  - `propose_resumen_tecnico` acepta `clip {video_id, start, end}`; se guarda en la nota y aún no
+    se enseña (fase 6).
+  - Para Clips: `GET /api/atletas-activos?ejercicios=<email>` (mismo secreto) →
+    `{ ejercicios: [{ exerciseId, nombre, dia }], total }`: los de sus rutinas de ±14 días. Va en la
+    función que ya existía, no en `/api/clips/ejercicios`, por el tope de 12 funciones.
+  - Sigue siendo el asistente quien lo dispara cuando Dani se lo pide: nada corre solo al subir un vídeo.
+
 ## Correcciones por ejercicio desde el clip (Dani, 14-12-2026)
 
 Dani dirá en alto el ejercicio al cambiar («ahora sentadilla»). Eso sustituye a la marca «técnica de…».

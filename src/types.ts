@@ -590,6 +590,8 @@ export interface ExercisePersonalNote {
   claves?: ClaveTecnica[];
   /** Revisión de la que salen (YYYY-MM-DD). */
   fechaRevision?: string;
+  /** Tramo del vídeo de esa revisión (segundos). Se guarda desde la fase 5; aún no se enseña. */
+  clip?: { videoId: string; start: number; end: number };
 }
 
 export interface ClaveTecnica { id: string; texto: string; fecha: string }
@@ -3486,6 +3488,8 @@ export interface ResumenTecnicoProposalPayload {
   /** Sustituyen a las que hubiera. Vacío = quitar el resumen. */
   claves: string[];
   fechaRevision: string;
+  /** El tramo del vídeo de la revisión donde Dani lo explica. */
+  clip?: { videoId: string; start: number; end: number };
 }
 
 export interface TareasAtletaProposalPayload {

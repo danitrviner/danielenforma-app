@@ -30,7 +30,7 @@ describe('get_resumen_tecnico', () => {
     fuente([guardada(['Codo a la cadera'])]);
     const r = leer(await getResumenTecnico(EMAIL));
     expect(r.resumenes).toEqual([{ exercise_id: 'ex1', ejercicio: 'Press banca', claves: ['Codo a la cadera'], revision: HOY }]);
-    expect(r.ejercicios_de_ahora).toEqual([{ exercise_id: 'ex1', ejercicio: 'Press banca' }]);
+    expect(r.ejercicios_de_ahora).toEqual([{ exercise_id: 'ex1', ejercicio: 'Press banca', dia: 'Torso' }]);
   });
 });
 
@@ -44,6 +44,13 @@ describe('propose_resumen_tecnico', () => {
       exerciseId: 'ex1', exerciseName: 'Press banca', claves: ['Codo a la cadera', 'No bloquees arriba'], fechaRevision: HOY,
     });
     expect(r.avisos).toBeUndefined();
+  });
+
+  it('guarda el tramo del clip y rechaza uno mal dado', async () => {
+    fuente();
+    await proposeResumenTecnico(EMAIL, { exercise_id: 'ex1', claves: ['Uno'], clip: { video_id: 'v1', start: 570.4, end: 618.2 } }, '', 'c1');
+    expect((creadas[0].payload as ResumenTecnicoProposalPayload).clip).toEqual({ videoId: 'v1', start: 570, end: 619 });
+    expect(leer(await proposeResumenTecnico(EMAIL, { exercise_id: 'ex1', claves: ['Dos'], clip: { video_id: 'v1', start: 50, end: 10 } }, '', 'c1')).valid).toBe(false);
   });
 
   it('avisa si no lo entrena ahora y si sustituye a las que tenía', async () => {

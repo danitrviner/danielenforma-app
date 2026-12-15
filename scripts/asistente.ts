@@ -21,13 +21,14 @@
      npx tsx scripts/asistente.ts esquema <tool>
      npx tsx scripts/asistente.ts contexto [prompt|doctrina|perfil|instrucciones]
      npx tsx scripts/asistente.ts guion <mes_nuevo|revision|renovar_mes> <email>
+     npx tsx scripts/asistente.ts guion clip <email> [idDelVídeo]
      npx tsx scripts/asistente.ts tool <nombre> '<json>' [--escribir]
      npx tsx scripts/asistente.ts pendientes [email]
      npx tsx scripts/asistente.ts aprobar <idPropuesta> [--nota "…"] [--sin-aviso] [--escribir]
      npx tsx scripts/asistente.ts rechazar <idPropuesta> "<motivo>" [--escribir]
      npx tsx scripts/asistente.ts clips <email> [--n 5] [--completo]
      npx tsx scripts/asistente.ts clips recientes [--n 10]
-     npx tsx scripts/asistente.ts clips video <id>
+     npx tsx scripts/asistente.ts clips video <id> [--tiempos]
 
    Credenciales: la cuenta de servicio de En Forma (GOOGLE_APPLICATION_CREDENTIALS,
    ./serviceAccount.json o ~/en-forma/serviceAccount.json). `clips` lee, y solo
@@ -48,6 +49,7 @@ import { SYSTEM_PROMPT } from '../src/ai/systemPrompt.js';
 import { DOCTRINA_DEFAULTS, buildDoctrinaBlock } from '../src/ai/doctrina.js';
 import { renderPerfilProgramacion } from '../src/ai/perfilProgramacion.js';
 import { TAREAS } from '../src/ai/tareas.js';
+import { guionDelClip, ID_GUION_DEL_CLIP } from '../src/ai/guionDelClip.js';
 import { aplicarPropuesta } from '../src/autopiloto/aplicarPropuesta.js';
 import { avisoAlAprobar, type AvisoDeAprobacion } from '../src/autopiloto/avisoAlAprobar.js';
 import { crearAvisoUnaVez } from '../api/_lib/db-admin.js';
@@ -296,12 +298,30 @@ async function loQueDijo(db: FirebaseFirestore.Firestore, videoId: string): Prom
   return t.exists ? String((t.data() as { fullText?: string }).fullText ?? '') : '';
 }
 
-async function enseñarVideo(db: FirebaseFirestore.Firestore, v: VideoDeClips, maxTexto: number): Promise<void> {
+const minuto = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+
+/** La transcripción trozo a trozo, con el segundo en que empieza cada uno
+ *  («[9:30 · 570 s] ahora el press…»). Vacía si el vídeo no guarda los trozos. */
+export function transcripcionConTiempos(trozos: unknown): string {
+  if (!Array.isArray(trozos)) return '';
+  return (trozos as { start?: unknown; text?: unknown }[])
+    .filter(s => Number.isFinite(Number(s?.start)) && typeof s?.text === 'string' && s.text.trim())
+    .map(s => `[${minuto(Number(s.start))} · ${Math.floor(Number(s.start))} s] ${String(s.text).trim()}`)
+    .join('\n');
+}
+
+async function enseñarVideo(db: FirebaseFirestore.Firestore, v: VideoDeClips, maxTexto: number, conTiempos = false): Promise<void> {
   decir(`## ${cabeceraDe(v)}`);
-  if (v.spokenTasks?.length) decir(`Tareas que Dani dijo en voz alta:\n${v.spokenTasks.map(t => `- ${t.text} (min ${Math.floor(t.t / 60)}:${String(Math.floor(t.t % 60)).padStart(2, '0')})`).join('\n')}`);
+  if (v.spokenTasks?.length) decir(`Tareas que Dani dijo en voz alta:\n${v.spokenTasks.map(t => `- ${t.text} (min ${minuto(t.t)} · ${Math.floor(t.t)} s)`).join('\n')}`);
   if (v.ai?.summary) decir(`Resumen: ${v.ai.summary}`);
   if (v.ai?.keyPoints?.length) decir(`Puntos clave:\n${v.ai.keyPoints.map(k => `- ${k}`).join('\n')}`);
   if (v.ai?.tasks?.length) decir(`Tareas del resumen:\n${v.ai.tasks.map(t => `- ${t}`).join('\n')}`);
+  if (conTiempos) {
+    const t = await db.collection('videos').doc(v.id).collection('transcript').doc('main').get();
+    const porTrozos = t.exists ? transcripcionConTiempos((t.data() as { segments?: unknown }).segments) : '';
+    if (porTrozos) { decir(`Lo que dijo Dani, con el minuto de cada trozo (aproximado):\n${porTrozos}\n`); return; }
+    decir('(este vídeo no guarda los trozos con su minuto: va el texto seguido)');
+  }
   const dicho = await loQueDijo(db, v.id);
   decir(dicho ? `Lo que dijo Dani:\n${recorta(dicho, maxTexto)}\n` : '(sin transcripción)\n');
 }
@@ -310,7 +330,7 @@ async function enseñarVideo(db: FirebaseFirestore.Firestore, v: VideoDeClips, m
  *    clips <email>         los vídeos asignados a ese atleta, con lo que dijo;
  *    clips recientes       los últimos vídeos, estén asignados o no (para emparejarlos a mano);
  *    clips video <id>      un vídeo entero. */
-async function clips(args: string[], cuantos: number, completo: boolean): Promise<void> {
+async function clips(args: string[], cuantos: number, completo: boolean, conTiempos = false): Promise<void> {
   const db = abrirClips();
   const leer = (docs: FirebaseFirestore.QueryDocumentSnapshot[]): VideoDeClips[] => docs.map(d => ({ id: d.id, ...(d.data() as object) }));
   const porFecha = (a: VideoDeClips, b: VideoDeClips) => aMilis(b.createdAt) - aMilis(a.createdAt);
@@ -319,7 +339,7 @@ async function clips(args: string[], cuantos: number, completo: boolean): Promis
     if (!args[1]) throw new Error('Falta el id del vídeo.');
     const d = await db.collection('videos').doc(args[1]).get();
     if (!d.exists) throw new Error(`Clips no tiene el vídeo ${args[1]}.`);
-    await enseñarVideo(db, { id: d.id, ...(d.data() as object) }, Number.MAX_SAFE_INTEGER);
+    await enseñarVideo(db, { id: d.id, ...(d.data() as object) }, Number.MAX_SAFE_INTEGER, conTiempos);
     return;
   }
   if (args[0] === 'recientes') {
@@ -370,7 +390,7 @@ async function principal(): Promise<void> {
     return;
   }
   if (orden === 'clips') {
-    await clips(resto, Number(banderas.n) || (resto[0] === 'recientes' ? 10 : 5), banderas.completo === true);
+    await clips(resto, Number(banderas.n) || (resto[0] === 'recientes' ? 10 : 5), banderas.completo === true, banderas.tiempos === true);
     return;
   }
 
@@ -395,10 +415,12 @@ async function principal(): Promise<void> {
     return;
   }
   if (orden === 'guion') {
+    const delClip = resto[0] === ID_GUION_DEL_CLIP;
     const tarea = TAREAS.find(t => t.id === resto[0]);
-    if (!tarea || !resto[1]) throw new Error(`Uso: guion <${TAREAS.map(t => t.id).join('|')}> <email>`);
+    if ((!tarea && !delClip) || !resto[1]) throw new Error(`Uso: guion <${[...TAREAS.map(t => t.id), ID_GUION_DEL_CLIP].join('|')}> <email> [idDelVídeo]`);
     const perfil = await real.getUserProfileByEmail(resto[1]);
     if (!perfil) throw new Error(`No existe ningún cliente con email ${resto[1]}.`);
+    if (delClip || !tarea) { decir(guionDelClip(perfil.displayName ?? resto[1], perfil.email, resto[2])); return; }
     decir(tarea.prompt(perfil.displayName ?? resto[1], perfil.email));
     return;
   }

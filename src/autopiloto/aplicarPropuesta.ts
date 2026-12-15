@@ -779,13 +779,13 @@ export async function aplicarPropuesta(
     }
 
     case 'resumenTecnico': {
-      const { exerciseId, claves, fechaRevision } = p.payload as ResumenTecnicoProposalPayload;
+      const { exerciseId, claves, fechaRevision, clip } = p.payload as ResumenTecnicoProposalPayload;
       if (!lector.notasDeEjercicio) return { ok: false, motivo: SIN_LECTOR };
       const id = idDeNotaDeEjercicio(exerciseId, p.athleteId);
       const actual = (await lector.notasDeEjercicio(p.athleteId)).find(n => n.exerciseId === exerciseId);
       if (!actual && claves.length === 0) return { ok: false, motivo: 'No hay resumen técnico que quitar en ese ejercicio.' };
       antes.push(foto('exerciseNotes', id, actual ? sinId(actual) : null));
-      ops.push({ tipo: 'guardarNotaEjercicio', nota: notaConClaves(exerciseId, p.athleteId, claves, fechaRevision, ahora) });
+      ops.push({ tipo: 'guardarNotaEjercicio', nota: notaConClaves(exerciseId, p.athleteId, claves, fechaRevision, ahora, clip) });
       return { ok: true, operaciones: ops, snapshotAntes: antes, resultEntityId: id };
     }
 
