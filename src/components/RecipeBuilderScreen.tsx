@@ -7,6 +7,8 @@ import TablaDeComidas from './recetario/TablaDeComidas';
 import { tablaVigente, tipoParaComidas, type TablaDeComidas as Tabla, type TipoParaComidas } from '../utils/comidasPorTipo';
 import { accesoGlobalKey } from '../hooks/useReglasDeReceta';
 import { idDePaquete, type PaqueteDeRecetas } from '../utils/seleccionDeRecetas';
+import { alternarEnPaquete, resolverPaquetes } from '../utils/paquetesDeRecetas';
+import { esPlatoDelRecetario } from '../db/recetasHidratacion';
 import { listaDeMenuVigente, MIN_RECETAS_DE_LISTA, type AccesoGlobalARecetas } from '../utils/accesoARecetas';
 import { useToast } from '../hooks/useToast';
 import { useConfirm } from '../hooks/useConfirm';
@@ -206,6 +208,9 @@ export default function RecipeBuilderScreen({ coachId }: Props) {
   const { showToast } = useToast();
   const { data: accesoGlobal } = useQuery({ queryKey: accesoGlobalKey, queryFn: getAccesoGlobalARecetas });
   const paquetes = useMemo(() => accesoGlobal?.paquetes ?? [], [accesoGlobal?.paquetes]);
+  // Los que van por reglas, con su lista hecha: para ver y contar. Se guarda `paquetes`.
+  const paquetesResueltos = useMemo(() => resolverPaquetes(paquetes, indiceRecetas.filter(esPlatoDelRecetario)), [paquetes, indiceRecetas]);
+  const idsDe = (p: PaqueteDeRecetas) => paquetesResueltos.find(x => x.id === p.id)?.recipeIds ?? p.recipeIds;
   const [guardandoReceta, setGuardandoReceta] = useState(false);
   const cambiarComida = async (r: Recipe, franja: number) => {
     const actuales = r.intakeTypes ?? [];
@@ -233,7 +238,7 @@ export default function RecipeBuilderScreen({ coachId }: Props) {
   };
   const guardarPaquetes = (lista: PaqueteDeRecetas[]) => guardarGlobal({ paquetes: lista }, 'No se pudo guardar el paquete. Inténtalo otra vez.');
   const alternarPaquete = (r: Recipe, p: PaqueteDeRecetas) => guardarPaquetes(paquetes.map(x => x.id !== p.id ? x : {
-    ...x, recipeIds: x.recipeIds.includes(r.id) ? x.recipeIds.filter(id => id !== r.id) : [...x.recipeIds, r.id],
+    ...alternarEnPaquete(x, r.id, idsDe(x).includes(r.id)),
   }));
   const [nombrePaquete, setNombrePaquete] = useState('');
   const crearPaquete = async (r: Recipe) => {
@@ -303,8 +308,8 @@ export default function RecipeBuilderScreen({ coachId }: Props) {
   /** Paquete que se está mirando (sus recetas, con el resto de filtros encima). */
   const [paqueteVista, setPaqueteVista] = useState<string | null>(null);
   const idsDelPaquete = useMemo(
-    () => (paqueteVista ? new Set(paquetes.find(p => p.id === paqueteVista)?.recipeIds ?? []) : null),
-    [paqueteVista, paquetes],
+    () => (paqueteVista ? new Set(paquetesResueltos.find(p => p.id === paqueteVista)?.recipeIds ?? []) : null),
+    [paqueteVista, paquetesResueltos],
   );
   const [recetasVisibles, setRecetasVisibles] = useState(POR_PAGINA);
   useEffect(() => { setRecetasVisibles(POR_PAGINA); }, [recetasCat, recetasRapidas, recetasIntake, vistaMenu, paqueteVista, recetasSearchDebounced]);
@@ -626,7 +631,7 @@ export default function RecipeBuilderScreen({ coachId }: Props) {
               <div className="flex flex-wrap items-center gap-2">
                 {paquetes.map(p => (
                   <Chip key={p.id} icon="inventory_2" selected={paqueteVista === p.id}
-                    onClick={() => setPaqueteVista(v => (v === p.id ? null : p.id))}>{p.nombre} · {p.recipeIds.length}</Chip>
+                    onClick={() => setPaqueteVista(v => (v === p.id ? null : p.id))}>{p.nombre} · {idsDe(p).length}</Chip>
                 ))}
                 {paqueteVista && (
                   <Button variant="ghost" size="s" icon="delete" disabled={guardandoReceta} onClick={() => borrarPaquete(paqueteVista)}>Borrar paquete</Button>
@@ -793,8 +798,8 @@ export default function RecipeBuilderScreen({ coachId }: Props) {
               {paquetes.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                   {paquetes.map(p => (
-                    <Chip key={p.id} selected={p.recipeIds.includes(recetaAbierta.id)} disabled={guardandoReceta}
-                      onClick={() => alternarPaquete(recetaAbierta, p)}>{p.nombre} · {p.recipeIds.length}</Chip>
+                    <Chip key={p.id} selected={idsDe(p).includes(recetaAbierta.id)} disabled={guardandoReceta}
+                      onClick={() => alternarPaquete(recetaAbierta, p)}>{p.nombre} · {idsDe(p).length}</Chip>
                   ))}
                 </div>
               )}

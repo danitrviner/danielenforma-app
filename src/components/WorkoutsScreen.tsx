@@ -569,7 +569,7 @@ export default function WorkoutsScreen({ coachId }: WorkoutsScreenProps) {
                       el generador de mesociclos para que configurar un ejercicio se sienta
                       igual en cualquier pantalla. */}
                   <div className="px-4 py-3">
-                    <ExerciseConfigEditor we={we} onChange={patch => updateWEPatch(idx, patch)} />
+                    <ExerciseConfigEditor we={we} onChange={patch => updateWEPatch(idx, patch)} ejercicios={allExercises} />
                   </div>
                 </div>
               );

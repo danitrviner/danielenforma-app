@@ -1,17 +1,18 @@
-import { useReglasDeReceta, useListaDeMenu, useSeleccionDeRecetas, useIngestasAMedida, useTopeDeFrutas, reglasDeRecetaKey } from '../hooks/useReglasDeReceta';
+import { useReglasDeReceta, useListaDeMenu, useSeleccionDeRecetas, useIngestasAMedida, useTopeDeFrutas, reglasDeRecetaKey, accesoGlobalKey } from '../hooks/useReglasDeReceta';
 import { comidasFueraDeAMedida, conIngestasAMedida, idsCerrados, ingestasDeSlots, textoDeFueraDeAMedida, type GustosParaMarcar } from '../utils/ingestaPersonalizada';
 import AvisoAMedida from './AvisoAMedida';
 import { useToast } from '../hooks/useToast';
 import { recetasFijasDelMenu, tambienEnLaMuestra } from '../utils/seleccionDeRecetas';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { AccesoGlobalARecetas } from '../utils/accesoARecetas';
 import { useRecetasDelAtleta, cargarRecetasDelAtleta, favoritasConLasSuyas } from '../hooks/useRecetasDelAtleta';
 import {
   OnboardingData, Diet, AthleteDietConfig, AthleteNutritionConfig, Recipe, RecipeFavorites,
   MealItem, WeeklyMenu, MenuDay, WeekDay, FoodCategory, DietMode,
   Macros, MenuMeal,
 } from '../types';
-import { queryRecetasForGenerator, getRecipes, getRecipeById, getFoodItems, createWeeklyMenu, updateWeeklyMenu, publishWeeklyMenu, getRecipeFavorites, getNutritionProgram, getWeeklyMenusForAthlete, saveReglasDeReceta } from '../dbService';
+import { queryRecetasForGenerator, getRecipes, getRecipeById, getFoodItems, createWeeklyMenu, updateWeeklyMenu, publishWeeklyMenu, getRecipeFavorites, getNutritionProgram, getWeeklyMenusForAthlete, saveReglasDeReceta, saveAccesoGlobalARecetas } from '../dbService';
 import { senalesDeCambios, type SenalesDeCambios } from '../utils/gustosDelAtleta';
 import { semanaDelPrograma, totalSemanas, ajustesDeLaSemana, aplicarAjustes, kcalDeDieta, gramosDeMantenimiento } from '../utils/semanasNutricion';
 import { hoyIsoLocal } from '../utils/trainingWeek';
@@ -213,7 +214,19 @@ export default function WeeklyMenuEditor({ athleteEmail, athleteUid, coachId, on
   const recetasOcultas = useReglasDeReceta(athleteEmail);
   const recetasDelAtleta = useRecetasDelAtleta(athleteUid);
   const listaMenu = useListaDeMenu(athleteEmail);
-  const { seleccion, paquetes, favoritasDelCoach } = useSeleccionDeRecetas(athleteEmail);
+  const { seleccion, paquetes, paquetesGuardados, perfiles, favoritasDelCoach } = useSeleccionDeRecetas(athleteEmail);
+  /* Paquetes y perfiles son del coach, para todos sus atletas (`recipeAccess/global`):
+     se guardan al momento, no al generar. Si falla, se deshace y se avisa. */
+  const guardarGlobal = async (cambio: Pick<AccesoGlobalARecetas, 'paquetes' | 'perfiles'>, siFalla: string) => {
+    const previo = queryClient.getQueryData(accesoGlobalKey);
+    queryClient.setQueryData(accesoGlobalKey, (p: object | undefined) => ({ ...p, ...cambio }));
+    try {
+      await saveAccesoGlobalARecetas(cambio);
+    } catch {
+      queryClient.setQueryData(accesoGlobalKey, previo);
+      showToast(siFalla);
+    }
+  };
   const prefs: GeneratorPrefs = useMemo(() => ({
     allergies: onboarding?.allergies ?? [],
     conditions: athleteConditions(onboarding),
@@ -227,6 +240,7 @@ export default function WeeklyMenuEditor({ athleteEmail, athleteUid, coachId, on
     variety,
     // Las que se ha creado él cuentan como favoritas y siempre en su plan.
     favoriteRecipeIds: favoritasConLasSuyas(favorites.recipeIds, recetasDelAtleta),
+    recetasDelAtleta: recetasDelAtleta.map(r => r.id),
     arranque: favorites.arranque,
     // Lo que aceptó de las recomendaciones de Dani y la fase de la semana (densidad).
     recomendaciones: nutritionConfig?.recomendaciones,
@@ -325,11 +339,11 @@ export default function WeeklyMenuEditor({ athleteEmail, athleteUid, coachId, on
     // Las recetas a medida de esta comida entran siempre en la muestra, por id:
     // si no, podían quedarse fuera (al azar, por el tiempo de cocina o porque la
     // receta ya no está asignada a esta comida) y la comida salía de la lista.
-    const fijas = slots.filter(sl => sl.slot === slot).flatMap(sl => idsCerrados(sl.recetas, paquetes) ?? []);
+    const fijas = slots.filter(sl => sl.slot === slot).flatMap(sl => idsCerrados(sl.recetas, paquetes, { slot: sl.slot }) ?? []);
     const cached = pools[slot];
     // Si desde la última vez se han elegido otras, se vuelve a hacer la muestra.
     if (cached && fijas.every(id => cached.some(r => r.id === id))) return cached;
-    const cerradas = slots.flatMap(sl => idsCerrados(sl.recetas, paquetes) ?? []);
+    const cerradas = slots.flatMap(sl => idsCerrados(sl.recetas, paquetes, { slot: sl.slot }) ?? []);
     const [recetas, builder] = await Promise.all([queryRecetasForGenerator(slot, 300, listaMenu, tambienEnLaMuestra(seleccion, paquetes, [...recetasFijasDelMenu(prefs), ...cerradas]), filtroDuro(prefs), fijas), ensureBuilderRecipes()]);
     const suyas = await cargarRecetasDelAtleta(queryClient, athleteUid);
     const combined = [...recetas, ...builder.filter(r => recipeMatchesSlot(r, slot)), ...suyas.filter(r => recipeMatchesSlot(r, slot))];
@@ -366,7 +380,7 @@ export default function WeeklyMenuEditor({ athleteEmail, athleteUid, coachId, on
     setGenPhase('Generando el menú de la semana…');
     // Por si sus recetas aún no habían llegado al montar: cuentan como favoritas.
     const suyas = await cargarRecetasDelAtleta(queryClient, athleteUid);
-    const prefsDeHoy = { ...prefs, favoriteRecipeIds: favoritasConLasSuyas(prefs.favoriteRecipeIds, suyas) };
+    const prefsDeHoy = { ...prefs, favoriteRecipeIds: favoritasConLasSuyas(prefs.favoriteRecipeIds, suyas), recetasDelAtleta: suyas.map(r => r.id) };
     const days = generateWeek({ schedule, diets: dietasDeLaSemana, slots, pools: nextPools, foods: foodList, prefs: prefsDeHoy, batch, mode: dietMode, catalogo });
     const draft: Omit<WeeklyMenu, 'id'> = {
       athleteId: athleteEmail,
@@ -421,7 +435,7 @@ export default function WeeklyMenuEditor({ athleteEmail, athleteUid, coachId, on
     usedIds.add(menuDay.meals[mealIdx]?.recipeId ?? ''); // force a different pick than the current one
     // La fruta obligatoria de esa comida se queda y el plato nuevo se elige para lo que deja.
     const fruta = (menuDay.meals[mealIdx]?.complements ?? []).filter(c => c.obligatoria);
-    const ranked = rankCandidates(pool, sinLaFruta(targets[mealIdx], fruta), prefs, usedIds, { needsTupper: slot.needsTupper, dias: [day], dietId: menuDay.dietId, soloEstas: cerradasDe(slot, prefs), veces });
+    const ranked = rankCandidates(pool, sinLaFruta(targets[mealIdx], fruta), prefs, usedIds, { needsTupper: slot.needsTupper, dias: [day], dietId: menuDay.dietId, soloEstas: cerradasDe(slot, prefs, [day]), veces });
     const pick = ranked[0];
     if (!pick) return null;
     const nextMeals = [...menuDay.meals];
@@ -483,10 +497,10 @@ export default function WeeklyMenuEditor({ athleteEmail, athleteUid, coachId, on
   // recién generado ya sale con lo «A medida».
   const fueraDeAMedida = useMemo(() => {
     if (!menu || !initialMenu) return [];
-    return comidasFueraDeAMedida(menu.days, slots, prefs.paquetes).filter(f =>
+    return comidasFueraDeAMedida(menu.days, slots, prefs.paquetes, prefs.recetasDelAtleta).filter(f =>
       initialMenu.days.find(d => d.day === f.day)?.meals[f.mealIdx]?.recipeId
         === menu.days.find(d => d.day === f.day)?.meals[f.mealIdx]?.recipeId);
-  }, [menu, initialMenu, slots, prefs.paquetes]);
+  }, [menu, initialMenu, slots, prefs.paquetes, prefs.recetasDelAtleta]);
   const [avisoAMedida, setAvisoAMedida] = useState<'abierto' | 'cambiando' | 'cerrado'>('abierto');
   const cambiarFueraDeAMedida = async () => {
     if (!menu || fueraDeAMedida.length === 0) return;
@@ -496,7 +510,7 @@ export default function WeeklyMenuEditor({ athleteEmail, athleteUid, coachId, on
       const veces = new Map<string, number>();
       for (const d of menu.days) d.meals.forEach((m, i) => {
         const slot = slots[i];
-        if (slot && cerradasDe(slot, prefs)?.has(m.recipeId)) veces.set(m.recipeId, (veces.get(m.recipeId) ?? 0) + 1);
+        if (slot && cerradasDe(slot, prefs, [d.day])?.has(m.recipeId)) veces.set(m.recipeId, (veces.get(m.recipeId) ?? 0) + 1);
       });
       const nuevos = new Map<WeekDay, MenuDay>();
       let cambiadas = 0;
@@ -532,7 +546,7 @@ export default function WeeklyMenuEditor({ athleteEmail, athleteUid, coachId, on
       const usedIds = new Set<string>(menuDay.meals.map(m => m.recipeId));
       const fruta = (menuDay.meals[mealIdx]?.complements ?? []).filter(c => c.obligatoria);
       const objetivo = sinLaFruta(targets[mealIdx], fruta);
-      const ranked = rankCandidates(pool, objetivo, prefs, usedIds, { needsTupper: slot.needsTupper, dias: [day], dietId: menuDay.dietId, soloEstas: cerradasDe(slot, prefs) });
+      const ranked = rankCandidates(pool, objetivo, prefs, usedIds, { needsTupper: slot.needsTupper, dias: [day], dietId: menuDay.dietId, soloEstas: cerradasDe(slot, prefs, [day]) });
       setPickerCandidates(ranked.slice(0, 12));
       setPickerObjetivo(objetivo);
       setPickerLoading(false);
@@ -683,6 +697,10 @@ export default function WeeklyMenuEditor({ athleteEmail, athleteUid, coachId, on
           slots={slots}
           onChange={next => { slotsTocados.current = true; setSlots(next); }}
           paquetes={paquetes}
+          paquetesGuardados={paquetesGuardados}
+          onGuardarPaquetes={lista => void guardarGlobal({ paquetes: lista }, 'No se pudo guardar el paquete. Inténtalo otra vez.')}
+          perfiles={perfiles}
+          onGuardarPerfiles={lista => void guardarGlobal({ perfiles: lista }, 'No se pudo guardar el perfil. Inténtalo otra vez.')}
           catalogo={catalogo}
           kcalDelDia={kcalDelDiaTipo}
           diasConDieta={WEEK_DAYS.filter(d => schedule[d])}

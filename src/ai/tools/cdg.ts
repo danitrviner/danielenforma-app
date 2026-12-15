@@ -53,6 +53,7 @@ import { normalizarTexto as normTexto } from '../../utils/busqueda.js';
 import { addDays, hoyIsoLocal } from '../../utils/trainingWeek.js';
 import { nombreDeMeso } from '../../utils/nombresMeso.js';
 import { hipotesisParaElAsistente } from './hipotesis.js';
+import { alternativasDeEjercicio, zonaDeGrupo } from '../../utils/alternativasDeEjercicio.js';
 
 // ── Motor ───────────────────────────────────────────────────────────────────
 
@@ -207,9 +208,6 @@ function zonasHacia(c: ContextoCdg, s: Awaited<ReturnType<typeof señalesDe>>, s
   };
 }
 
-function zonaDeGrupo(grupo: MuscleGroup | undefined): ZonaIem | undefined {
-  return grupo ? ZONAS_IEM.find(z => (z.grupos as readonly string[]).includes(grupo))?.clave : undefined;
-}
 
 // ── get_cdg_semana ──────────────────────────────────────────────────────────
 
@@ -365,31 +363,13 @@ export async function getAlternativasEjercicio(email: string, input: Record<stri
   if (!original) return toResult({ error: 'No encuentro ese ejercicio: pasa exercise_id o el nombre tal y como está en get_exercise_library.' });
   if (!original.muscleGroup) return toResult({ error: `«${original.name}» no tiene grupo muscular: no se puede buscar equivalente.` });
 
-  const material = (alta?.equipment ?? []).map(normTexto);
-  const disponible = (e: Exercise) => !e.equipment?.length || material.length === 0
-    || e.equipment.every(m => material.some(x => x.includes(normTexto(m)) || normTexto(m).includes(x)));
-  const evitar = typeof input.evitar_articulacion === 'string' ? normTexto(input.evitar_articulacion) : '';
+  const evitar = typeof input.evitar_articulacion === 'string' ? input.evitar_articulacion : '';
   const max = typeof input.max === 'number' ? Math.max(1, Math.min(15, Math.round(input.max))) : 8;
 
   const motor = json ? motorDe(json) : null;
-  const zona = zonaDeGrupo(original.muscleGroup);
-  const ficha = (e: Exercise) => {
-    if (!motor || !e.cdgNombre || !motor.existe(e.cdgNombre)) return null;
-    const r = motor.calcularSerie({ exerciseName: e.cdgNombre, rpe: parsearEsfuerzo(1, '1x1', 'RIR')[0], repetitions: parsearReps('8-12') });
-    const art = motor.articulaciones.map((n, i) => ({ nombre: n, valor: r.estresArticular[i] ?? 0 }));
-    const masCargada = art.reduce<{ nombre: string; valor: number } | null>((m, a) => (a.valor > 0.005 && (!m || a.valor > m.valor) ? a : m), null);
-    const evitada = evitar ? art.filter(a => normTexto(a.nombre).includes(evitar)).reduce((s, a) => s + a.valor, 0) : 0;
-    return { IF: r.IF, iemZona: zona ? iemPorZona(motor, r.IEM)[zona] : r.IEM.reduce((a, v) => a + v, 0), masCargada, evitada };
-  };
-  const fOriginal = ficha(original);
-
-  const candidatos = ejercicios
-    .filter(e => e.id !== original.id && e.type === 'fuerza' && e.muscleGroup === original.muscleGroup && disponible(e))
-    .map(e => ({ e, f: ficha(e) }))
-    // Con una articulación que evitar y motor: solo los que la cargan claramente menos que el original.
-    .filter(({ f }) => !evitar || !fOriginal || !f || fOriginal.evitada <= 0.005 || f.evitada <= fOriginal.evitada * 0.6)
-    .sort((a, b) => (b.f?.iemZona ?? -1) - (a.f?.iemZona ?? -1))
-    .slice(0, max);
+  const { original: fOriginal, alternativas: candidatos } = alternativasDeEjercicio({
+    original, ejercicios, material: alta?.equipment ?? [], motor, evitar, max,
+  });
 
   return toResult({
     original: { exerciseId: original.id, nombre: original.name, grupo: original.muscleGroup, cdg: !!fOriginal, ...(fOriginal ? { iemZona: r2(fOriginal.iemZona), IF: r2(fOriginal.IF), articulacionMasCargada: fOriginal.masCargada, ...(evitar ? { estresEnLaEvitada: r2(fOriginal.evitada) } : {}) } : {}) },

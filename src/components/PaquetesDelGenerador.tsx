@@ -60,7 +60,7 @@ export default function PaquetesDelGenerador({ athleteEmail }: { athleteEmail: s
         <div className="flex flex-wrap gap-2">
           {paquetes.map(p => (
             <Chip key={p.id} selected={asignados.includes(p.id)} disabled={guardando} onClick={() => alternar(p.id)}>
-              {p.nombre} · {p.recipeIds.length}
+              {p.nombre} · {p.reglas ? 'se llena solo' : p.recipeIds.length}
             </Chip>
           ))}
         </div>

@@ -1,4 +1,5 @@
-import React, { lazy } from 'react';
+import React from 'react';
+import { pantallaDiferida } from '../../../utils/pantallaDiferida';
 import type { WeightCheckIn } from '../../../types';
 import type { EscenaPaseo } from '../tipos';
 import { EMAIL, PERFIL, UID, dia } from '../datos/atleta';
@@ -6,13 +7,14 @@ import Marco from './Marco';
 
 /* Las escenas del paseo: cada una, una pantalla real de la app con el atleta
    de ejemplo. Las pantallas se cargan a trozos, igual que en la app: el paseo
-   no engorda el arranque de nadie que no lo abra. */
+   no engorda el arranque de nadie que no lo abra. Y con la misma red que la app:
+   si tras un despliegue el trozo ya no existe, recarga una vez (pantallaDiferida.ts). */
 
-const HomeScreen = lazy(() => import('../../../components/HomeScreen'));
-const TrainingScreen = lazy(() => import('../../../components/TrainingScreen'));
-const NutritionHubScreen = lazy(() => import('../../../components/NutritionHubScreen'));
-const ProfileScreen = lazy(() => import('../../../components/ProfileScreen'));
-const Sesion = lazy(() => import('./Sesion'));
+const HomeScreen = pantallaDiferida('Paseo_HomeScreen', () => import('../../../components/HomeScreen'));
+const TrainingScreen = pantallaDiferida('Paseo_TrainingScreen', () => import('../../../components/TrainingScreen'));
+const NutritionHubScreen = pantallaDiferida('Paseo_NutritionHubScreen', () => import('../../../components/NutritionHubScreen'));
+const ProfileScreen = pantallaDiferida('Paseo_ProfileScreen', () => import('../../../components/ProfileScreen'));
+const Sesion = pantallaDiferida('Paseo_Sesion', () => import('./Sesion'));
 
 const nada = () => {};
 
