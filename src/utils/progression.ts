@@ -360,6 +360,13 @@ export function resolverEjercicioDelMeso(
   if (meso?.vuelveDeParon && semana === 1) r = conRirMinimo(r, 3);
   // Semana de test: lo que no tenga ya una técnica va a AMRAP.
   if (meso?.semanasTest?.includes(semana) && !r.technique) r = { ...r, technique: 'amrap' };
+  // Las variantes se eligieron para el ejercicio base: si desde esta semana
+  // se hace otro, ya no valen (y nunca se cambia un ejercicio por sí mismo).
+  if (r.sustitutos?.length && (r.exerciseId !== we.exerciseId || r.sustitutos.includes(r.exerciseId))) {
+    const { sustitutos: _, ...sinSustitutos } = r;
+    const quedan = r.exerciseId !== we.exerciseId ? [] : r.sustitutos.filter(id => id !== r.exerciseId);
+    r = quedan.length ? { ...r, sustitutos: quedan } : sinSustitutos;
+  }
   return r;
 }
 

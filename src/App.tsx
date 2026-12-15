@@ -228,6 +228,11 @@ const PlanSemanaHarness = import.meta.env.DEV
   ? pantallaDiferida('PlanSemanaDevHarness', () => import('./components/PlanSemanaDevHarness'))
   : null;
 
+// Banco de pruebas de las variantes de un ejercicio, coach y atleta (ruta /dev/variantes).
+const VariantesHarness = import.meta.env.DEV
+  ? pantallaDiferida('VariantesDevHarness', () => import('./components/VariantesDevHarness'))
+  : null;
+
 // Banco de pruebas del cierre por ejercicio, «mídete igual» y saltar sesión (ruta /dev/cierre-atleta).
 const CierreAtletaHarness = import.meta.env.DEV
   ? pantallaDiferida('CierreAtletaDevHarness', () => import('./components/CierreAtletaDevHarness'))
@@ -1060,6 +1065,13 @@ function AppContent() {
     return (
       <Suspense fallback={<div className="min-h-screen bg-bg" />}>
         <NutricionHarness />
+      </Suspense>
+    );
+  }
+  if (VariantesHarness && location.pathname === '/dev/variantes') {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-bg" />}>
+        <VariantesHarness />
       </Suspense>
     );
   }
