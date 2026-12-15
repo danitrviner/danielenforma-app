@@ -1,5 +1,5 @@
 import { type ListaDeMenu } from './accesoARecetas.js';
-import { complementoDeExtraFijo, extraDelDia, idsCerrados, type ExtraFijo, type RecetasDeIngesta } from './ingestaPersonalizada.js';
+import { complementoDeExtraFijo, extraDelDia, idsCerrados, modoDeRecetas, type ExtraFijo, type RecetasDeIngesta } from './ingestaPersonalizada.js';
 import { aplicarSeleccion, type PaqueteDeRecetas, type SeleccionDeRecetas } from './seleccionDeRecetas.js';
 import { recetasOcultas, type AmbitoDeRegla, type ReglaDeReceta } from './reglasDeReceta.js';
 import {
@@ -287,6 +287,9 @@ export interface GeneratorPrefs {
   /** Franjas en las que el ATLETA quiere solo sus favoritas
    *  (`RecipeFavorites.soloFavoritasEn`). Lo que cierre el coach manda. */
   soloFavoritasEn?: readonly number[];
+  /** Recetas que se ha creado el atleta en su diario: entran solas en las
+   *  comidas con paquetes (`RecetasDeIngesta.sinLasSuyas` lo apaga). */
+  recetasDelAtleta?: readonly string[];
 }
 
 // ─── Meal slots from anamnesis ──────────────────────────────────────────────
@@ -627,7 +630,10 @@ export interface RankOptions {
    *  aunque no cuadren de kcal (a la escala más cercana). Solo si ninguna puede
    *  salir (alergia, salud, tipo de dieta, o no están en la muestra) se elige
    *  como siempre. */
-  soloEstas?: ReadonlySet<string>;
+  soloEstas?: RecetasCerradas;
+  /** Interno: el pool ya son las recetas de sus paquetes (`soloEstas.dePaquetes`).
+   *  No se le aplica la lista del menú, los filtros por dieta ni el tope de tiempo. */
+  deUnPaquete?: boolean;
   /** Veces que ha salido ya cada receta cerrada esta semana: así rotan. */
   veces?: ReadonlyMap<string, number>;
   /** Franja (1-5) para la que se elige: aplica lo que el atleta no quiere SOLO
@@ -682,6 +688,17 @@ function encajeForzado(recipe: Recipe, target: Macros, mode: DietMode): { scale:
   return { scale, macros, score: CASTIGO_CERRADA_SIN_ENCAJE + errorPonderado(target, macros) };
 }
 
+/** Recetas entre las que elige una ingesta. `dePaquetes`: salen de paquetes
+ *  del coach (12-2026), que valen para cualquier atleta; no las eligió una a
+ *  una para este, así que dentro de ellas se siguen respetando sus gustos. */
+export type RecetasCerradas = ReadonlySet<string> & { readonly dePaquetes?: boolean };
+
+export function recetasCerradas(ids: readonly string[], dePaquetes = false): RecetasCerradas {
+  const cerradas: Set<string> & { dePaquetes?: boolean } = new Set(ids);
+  if (dePaquetes) cerradas.dePaquetes = true;
+  return cerradas;
+}
+
 /** Recetas entre las que elige esa ingesta: las que cerró el coach y, si él
  *  no cerró nada, las favoritas del atleta cuando pidió «solo las que yo
  *  elija» en esa franja (12-2026). De las suyas se quitan las que marcó «no»
@@ -689,10 +706,13 @@ function encajeForzado(recipe: Recipe, target: Macros, mode: DietMode): { scale:
  *  siempre. Van todas sus favoritas: `rankCerradas` solo coge las de la franja. */
 export function cerradasDe(
   slot: Pick<MealSlotSpec, 'recetas'> & { slot?: number },
-  prefs: Pick<GeneratorPrefs, 'paquetes'> & Partial<Pick<GeneratorPrefs, 'soloFavoritasEn' | 'favoriteRecipeIds' | 'dislikedRecipeIds' | 'recetasOcultas'>>,
-): ReadonlySet<string> | undefined {
-  const ids = idsCerrados(slot.recetas, prefs.paquetes);
-  if (ids) return new Set(ids);
+  prefs: Pick<GeneratorPrefs, 'paquetes'> & Partial<Pick<GeneratorPrefs, 'soloFavoritasEn' | 'favoriteRecipeIds' | 'dislikedRecipeIds' | 'recetasOcultas' | 'recetasDelAtleta'>>,
+  /** Días para los que se elige: con paquetes por días, lo cerrado cambia de
+   *  un día a otro. Ausente = todos sus paquetes. */
+  dias?: readonly WeekDay[],
+): RecetasCerradas | undefined {
+  const ids = idsCerrados(slot.recetas, prefs.paquetes, { slot: slot.slot, dias, suyas: prefs.recetasDelAtleta });
+  if (ids) return recetasCerradas(ids, modoDeRecetas(slot.recetas) === 'paquete');
   if (slot.slot == null || !prefs.soloFavoritasEn?.includes(slot.slot)) return undefined;
   const no = new Set(prefs.dislikedRecipeIds ?? []);
   const ocultas = recetasOcultas(prefs.recetasOcultas, 'menu');
@@ -737,6 +757,16 @@ export function rankCandidates(
   opts: RankOptions = {},
 ): MenuCandidate[] {
   if (opts.soloEstas && opts.soloEstas.size > 0) {
+    // De paquetes: se elige como siempre (sus gustos, lo que no quiere, la
+    // variedad), pero solo entre las recetas de sus paquetes. Un paquete por
+    // reglas puede llevar cientos, y ninguna se eligió pensando en él. Solo si
+    // así no queda ninguna se fuerza, igual que con las elegidas a mano.
+    if (opts.soloEstas.dePaquetes) {
+      const vistas = new Set<string>();
+      const dentro = pool.filter(r => opts.soloEstas!.has(r.id) && !vistas.has(r.id) && !!vistas.add(r.id));
+      const conSusGustos = rankCandidates(dentro, target, prefs, usedIds, { ...opts, soloEstas: undefined, deUnPaquete: true });
+      if (conSusGustos.length > 0) return conSusGustos;
+    }
     const cerradas = rankCerradas(pool, target, prefs, usedIds, opts);
     if (cerradas.length > 0) return cerradas;
   }
@@ -755,7 +785,9 @@ export function rankCandidates(
   const gustoDeTipo = gustoPorTipo(pool, { favoritas: favorites, noGustan: disliked, cambios: prefs.cambios, arranque: prefs.arranque });
 
   const ocultasPorElCoach = recetasOcultas(prefs.recetasOcultas, opts.ambito ?? 'menu', opts.dias);
-  const { pool: delaLista, conTiempo } = aplicarSeleccion(pool, prefs, { dietId: opts.dietId, dias: opts.dias, ambito: opts.ambito });
+  const { pool: delaLista, conTiempo } = opts.deUnPaquete
+    ? { pool, conTiempo: true }
+    : aplicarSeleccion(pool, prefs, { dietId: opts.dietId, dias: opts.dias, ambito: opts.ambito });
   const permitidas = delaLista.filter(r =>
     !disliked.has(r.id) &&
     !ocultasPorElCoach.has(r.id) &&
@@ -1399,7 +1431,7 @@ export function generateDay(args: GenerateDayArgs): MenuDay {
     }
     const postre = fijosDeLaIngesta(slot, day, objetivoFranja, extras, foods, mode, prefs.conditions);
     if (cuotas) anotarExtras(cuotas, postre);
-    const soloEstas = cerradasDe(slot, prefs);
+    const soloEstas = cerradasDe(slot, prefs, [day]);
     const ranked = rankCandidates(pools[slot.slot] ?? [], sinLaFruta(objetivoFranja, postre), prefs, usedIds, {
       needsTupper: slot.needsTupper, mode, usedDishTypes: dishTypes, dias: [day], dietId: diet.id,
       soloEstas, veces: args.vecesCerradas, franja: slot.slot, cuotas, ultimaDelDia: i === slots.length - 1,
@@ -1492,7 +1524,7 @@ function generateWeekBatch(args: GenerateWeekArgs): MenuDay[] {
   const slotRecipe: (Recipe | null)[] = slots.map((slot, i) => {
     if (slot.fruta === 'solo') return null;
     if (cuotas) cuotas.pendientesHoy = slots.slice(i).map(s => s.slot);
-    const ranked = rankCandidates(pools[slot.slot] ?? [], repTargets[i], prefs, usedAcrossSlots, { needsTupper: slot.needsTupper, batch: true, mode, dias: diasDeLaTanda, dietId: dietaDeLaTanda, soloEstas: cerradasDe(slot, prefs), franja: slot.slot, cuotas, ultimaDelDia: i === slots.length - 1 });
+    const ranked = rankCandidates(pools[slot.slot] ?? [], repTargets[i], prefs, usedAcrossSlots, { needsTupper: slot.needsTupper, batch: true, mode, dias: diasDeLaTanda, dietId: dietaDeLaTanda, soloEstas: cerradasDe(slot, prefs, diasDeLaTanda), franja: slot.slot, cuotas, ultimaDelDia: i === slots.length - 1 });
     const pick = ranked[0] ?? null;
     if (!pick) return null;
     usedAcrossSlots.add(pick.recipe.id);
@@ -1543,7 +1575,7 @@ function generateWeekBatch(args: GenerateWeekArgs): MenuDay[] {
         const fit = encajar(i, paraElPlato);
         if (fit) return conPostre(buildMeal(id, slot, fixed, fit.scale, fit.macros, fit.ajuste, prefs, delPlato[i]), postre);
       }
-      const ranked = rankCandidates(pools[slot.slot] ?? [], paraElPlato, prefs, new Set(), { needsTupper: slot.needsTupper, batch: true, mode, dias: [day], dietId: diet.id, soloEstas: cerradasDe(slot, prefs), franja: slot.slot });
+      const ranked = rankCandidates(pools[slot.slot] ?? [], paraElPlato, prefs, new Set(), { needsTupper: slot.needsTupper, batch: true, mode, dias: [day], dietId: diet.id, soloEstas: cerradasDe(slot, prefs, [day]), franja: slot.slot });
       const pick = ranked[0];
       return conPostre(pick ? buildMeal(id, slot, pick.recipe, pick.scale, pick.macros, pick.ajuste, prefs, { mediaRacion: pick.mediaRacion }) : emptyMeal(id, slot), postre);
     });
@@ -1685,7 +1717,7 @@ export function findSwapAlternatives(
   mode: DietMode = 'OMNIVORO',
   foods: MealItem[] = [],
   /** Recetas cerradas de esa ingesta (`cerradasDe`): el atleta solo ve esas. */
-  soloEstas?: ReadonlySet<string>,
+  soloEstas?: RecetasCerradas,
 ): SwapCandidate[] {
   const meal = day.meals.find(m => m.id === mealId);
   if (!meal) return [];

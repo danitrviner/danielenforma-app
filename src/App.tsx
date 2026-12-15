@@ -248,6 +248,11 @@ const OrdenCicloHarness = import.meta.env.DEV
   ? pantallaDiferida('OrdenCicloDevHarness', () => import('./components/mesociclo/OrdenCicloDevHarness'))
   : null;
 
+// Banco de pruebas de los paquetes de recetas por comida, con las piezas reales (ruta /dev/paquetes).
+const PaquetesHarness = import.meta.env.DEV
+  ? pantallaDiferida('PaquetesDevHarness', () => import('./components/PaquetesDevHarness'))
+  : null;
+
 // Banco de pruebas de los matices de la ficha del ejercicio (ruta /dev/matices).
 const MaticesHarness = import.meta.env.DEV
   ? pantallaDiferida('MaticesDevHarness', () => import('./components/MaticesDevHarness'))
@@ -1083,6 +1088,13 @@ function AppContent() {
     return (
       <Suspense fallback={<div className="min-h-screen bg-bg" />}>
         <OrdenCicloHarness />
+      </Suspense>
+    );
+  }
+  if (PaquetesHarness && location.pathname === '/dev/paquetes') {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-bg" />}>
+        <PaquetesHarness />
       </Suspense>
     );
   }
