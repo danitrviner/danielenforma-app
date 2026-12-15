@@ -2,8 +2,10 @@ import type { Recipe, WeeklyMenu, UserProfile } from '../types';
 import {
   getNutritionProgram, getPublishedMenu, getWeeklyMenusForAthlete, createWeeklyMenu, getDietsForAthlete,
   getAthleteDietConfig, getAthleteNutritionConfig, getOnboarding, getRecipeFavorites, getReglasDeReceta, getAccesoGlobalARecetas, getRecipes,
-  queryRecetasForGenerator, getFoodItems, createNotificationDeduped, getCatalogoAlimentos,
+  queryRecetasForGenerator, getFoodItems, createNotificationDeduped, getCatalogoAlimentos, cargarIndiceRecetas,
 } from '../dbService';
+import { esPlatoDelRecetario } from '../db/recetasHidratacion';
+import { hayPaquetesConReglas, resolverPaquetes } from '../utils/paquetesDeRecetas';
 import { conIngestasAMedida, idsCerrados } from '../utils/ingestaPersonalizada';
 import { generateWeek, slotsFromOnboarding, recipeMatchesSlot, filtroDuro, type GeneratorPrefs } from '../utils/menuEngine';
 import { listaDeMenuVigente } from '../utils/accesoARecetas';
@@ -61,6 +63,11 @@ export async function generarMenuSiToca(athleteEmail: string, coachId: string, c
   // Mismo reparto, variedad y preferencias que el editor (WeeklyMenuEditor).
   // Con lo que el coach dejó fijado en cada ingesta (fruta, recetas cerradas, extra fijo).
   const slots = conIngestasAMedida(slotsFromOnboarding(onboarding, nutritionConfig?.hungerProfile, nutritionConfig?.mealCount), reglas.ingestas);
+  // Los paquetes con reglas se llenan contra el recetario (paquetesDeRecetas.ts).
+  const guardados = acceso.paquetes ?? [];
+  const paquetes = hayPaquetesConReglas(guardados)
+    ? resolverPaquetes(guardados, (await cargarIndiceRecetas()).filter(esPlatoDelRecetario))
+    : guardados;
   const prefs: GeneratorPrefs = {
     allergies: onboarding?.allergies ?? [],
     conditions: athleteConditions(onboarding),
@@ -71,6 +78,7 @@ export async function generarMenuSiToca(athleteEmail: string, coachId: string, c
     quiereRapidas: nutritionConfig?.quiereRapidas ?? onboarding?.quiereRapidas,
     variety: publicado.varietyLevel,
     favoriteRecipeIds: favoritasConLasSuyas(favoritos.recipeIds, suyas),
+    recetasDelAtleta: suyas.map(r => r.id),
     arranque: favoritos.arranque,
     // Lo que aceptó de las recomendaciones de Dani y la fase de la semana (densidad).
     recomendaciones: nutritionConfig?.recomendaciones,
@@ -82,18 +90,18 @@ export async function generarMenuSiToca(athleteEmail: string, coachId: string, c
     recetasOcultas: reglas.reglas,
     listaMenu: listaDeMenuVigente(reglas.listaMenu, acceso.listaMenu, reglas.ajustesMenu),
     seleccion: reglas.seleccion,
-    paquetes: acceso.paquetes ?? [],
+    paquetes,
     favoritasDelCoach: acceso.favoritas ?? [],
     azar: Math.random,
     ...(reglas.topeDeFrutas ? { topeDeFrutas: reglas.topeDeFrutas } : {}),
     // Lo que ha cambiado en sus menús anteriores: recetas que quita, alimentos que sustituye.
     cambios: senalesDeCambios(todosLosMenus),
   };
-  const cerradas = slots.flatMap(sl => idsCerrados(sl.recetas, prefs.paquetes) ?? []);
+  const cerradas = slots.flatMap(sl => idsCerrados(sl.recetas, prefs.paquetes, { slot: sl.slot }) ?? []);
   const tambien = tambienEnLaMuestra(prefs.seleccion, prefs.paquetes, [...recetasFijasDelMenu(prefs), ...cerradas]);
   const pools: Record<number, Recipe[]> = {};
   for (const slot of Array.from(new Set<number>(slots.map(s => s.slot)))) {
-    const fijas = slots.filter(sl => sl.slot === slot).flatMap(sl => idsCerrados(sl.recetas, prefs.paquetes) ?? []);
+    const fijas = slots.filter(sl => sl.slot === slot).flatMap(sl => idsCerrados(sl.recetas, prefs.paquetes, { slot: sl.slot }) ?? []);
     const recetas = await queryRecetasForGenerator(slot, 300, prefs.listaMenu, tambien, filtroDuro(prefs), fijas);
     pools[slot] = [...recetas, ...delCoach.filter(r => recipeMatchesSlot(r, slot)), ...suyas.filter(r => recipeMatchesSlot(r, slot))];
   }

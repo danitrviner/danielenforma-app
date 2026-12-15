@@ -14,6 +14,7 @@
    ═══════════════════════════════════════════════════════════════════════════ */
 
 import type { PaqueteDeRecetas } from './seleccionDeRecetas.js';
+import type { PerfilDeIngestas } from './ingestaPersonalizada.js';
 
 export type ModoRecetario = 'todas' | 'recomendadas';
 
@@ -31,6 +32,8 @@ export interface AccesoGlobalARecetas {
   /** Favoritas del coach (Biblioteca › Recetas, 11-2026): el generador las
    *  adelanta para todos los atletas y entran aunque no estén en la lista. */
   favoritas?: string[];
+  /** Semanas enteras guardadas para aplicarlas a otro atleta (paquetesDeRecetas.ts). */
+  perfiles?: PerfilDeIngestas[];
   updatedAt?: string;
 }
 

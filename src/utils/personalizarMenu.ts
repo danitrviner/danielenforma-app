@@ -119,7 +119,7 @@ export function comidasDelAtleta(
 ): ComidaDelAtleta[] {
   return slots.map((sl, i) => {
     const clave = claveDeIngesta(sl, i);
-    return { clave, slot: sl.slot, nombre: sl.name, cerradas: idsCerrados(ingestas?.[clave]?.recetas, paquetes) };
+    return { clave, slot: sl.slot, nombre: sl.name, cerradas: idsCerrados(ingestas?.[clave]?.recetas, paquetes, { slot: sl.slot }) };
   });
 }
 
