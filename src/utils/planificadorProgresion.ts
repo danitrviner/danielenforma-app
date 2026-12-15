@@ -28,13 +28,13 @@ export const claveEjercicioClave = (d: { dayIndex?: number; name: string }, exer
 export interface Celda {
   /** "4×6-8" o, con bloques, "1×6-8 + 3×10-12". */
   esquema: string;
-  /** "RIR 2" o, con bloques, "RIR 1/2". */
+  /** "RIR 2" o, con bloques, "RIR 1/2" ("F" = al fallo). */
   rir: string;
 }
 
 export function describirCelda(we: WorkoutExercise): Celda {
   if (we.setGroups && we.setGroups.length > 0) {
-    const rirs = [...new Set(we.setGroups.map(g => g.rir))];
+    const rirs = [...new Set(we.setGroups.map(g => (g.alFallo ? 'F' : g.rir)))];
     return {
       esquema: we.setGroups.map(g => `${g.sets}×${g.reps}`).join(' + '),
       rir: `RIR ${rirs.join('/')}`,

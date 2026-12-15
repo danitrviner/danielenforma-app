@@ -78,7 +78,12 @@ const MEDIDAS: BodyMeasurement[] = [
 const PERFIL = { userId: 'dev', email: EMAIL, displayName: 'Marcos Dev', role: 'client' } as unknown as UserProfile;
 const rutina = (id: string, name: string, ids: string[]): Workout => ({
   id, ownerId: 'coach', name,
-  exercises: ids.map((exerciseId, order) => ({ exerciseId, order, sets: 3, reps: '8-10', rir: 2, rest: 120 })),
+  exercises: ids.map((exerciseId, order) => ({
+    exerciseId, order, sets: 3, reps: '8-10', rir: 2, rest: 120,
+    // Press con top set + 2 back-off (14-12-2026): al marcar la top set, las
+    // back-off se rellenan con un 10 % menos.
+    ...(exerciseId === 'ex_press' ? { setGroups: [{ sets: 1, reps: '5-6', rir: 1, tipo: 'top' }, { sets: 2, reps: '8-10', rir: 2, tipo: 'backoff' }] } : {}),
+  })),
 }) as unknown as Workout;
 const RUTINAS = [
   rutina('w_torso', 'Torso A', ['ex_press', 'ex_remo', 'ex_militar', 'ex_curl']),

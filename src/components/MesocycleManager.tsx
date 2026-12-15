@@ -1233,7 +1233,7 @@ function MesoExercisesTabs({
                         <p className="font-sans text-caption text-ink-3 mt-0.5">
                           {[
                             we.muscleGroup ? MUSCLE_LABELS[we.muscleGroup] : null,
-                            (we.setGroups?.length ?? 0) > 0 ? `${we.sets} series en ${we.setGroups!.length} bloques` : null,
+                            (we.setGroups?.length ?? 0) > 1 ? `${we.sets} series distintas` : null,
                           ].filter(Boolean).join(' · ')}
                         </p>
                       )}

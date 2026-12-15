@@ -16,7 +16,10 @@ import { TECHNIQUE_LABEL } from './workoutTechniques.js';
 
 /** Las que el coach puede elegir. Rest-pause se quitó (Dani, 23-10): lo que ya
  *  la lleva se sigue leyendo y se puede quitar, pero no se ofrece. */
-export const TECNICAS_ELEGIBLES: WorkoutTechnique[] = ['dropset', 'myoreps', 'amrap', 'fallo'];
+// «Al fallo» ya no es una técnica (14-12-2026, Dani: «el fallo lo pasamos al
+// RIR»): se pone en el RIR de cada serie (`alFallo`). Lo guardado con la
+// técnica 'fallo' se sigue leyendo y se puede quitar, pero no elegir de nuevo.
+export const TECNICAS_ELEGIBLES: WorkoutTechnique[] = ['dropset', 'myoreps', 'amrap'];
 
 export const AJUSTES_POR_DEFECTO: Required<AjustesDeTecnica> = {
   series: 'ultima',

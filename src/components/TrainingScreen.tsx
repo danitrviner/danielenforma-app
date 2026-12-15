@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PlanSemanal, UserProfile, Workout, WorkoutAssignment, WorkoutLog, WorkoutEntryLog, WorkoutExercise } from '../types';
+import { expandSetGroups } from '../utils/setGroups';
+import { conBackoffsDesdeTop } from '../utils/topSet';
 import { cambiarEjercicio, cambiosRepetidos, reaplicarCambios, sustitutosOfrecidos, AVISO_CAMBIOS } from '../utils/cambioDeEjercicio';
 import { createNotificationDeduped } from '../db/notifications';
 import { COACH_EMAIL } from '../utils/coach';
@@ -691,6 +693,11 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
         else delete fila.hechaEn;
       }
       next[exIdx][sIdx] = fila;
+      // Top set marcada: las back-off que faltan pasan a su % menos (14-12-2026).
+      if (field === 'done' && value === true && activeWorkout) {
+        const we = activeWorkout.exercises.slice().sort((a, b) => a.order - b.order)[exIdx];
+        if (we) next[exIdx] = [...conBackoffsDesdeTop(next[exIdx], expandSetGroups(we), sIdx)];
+      }
       return next;
     });
   };

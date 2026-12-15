@@ -7,6 +7,7 @@ import { COACH_NOMBRE } from '../../utils/coach';
 import { TECHNIQUE_EMOJI, TECHNIQUE_LABEL, TECHNIQUE_COLOR } from '../../utils/workoutTechniques';
 import { ajustesDe, partesDeTecnica, llevaSegmentos, pesoDeBajada, serieDelSegmento, seriesConTecnica, seriesPrincipales, pautaDelBloque } from '../../utils/tecnicaDeSerie';
 import { expandSetGroups } from '../../utils/setGroups';
+import { BAJADA_BACKOFF_POR_DEFECTO } from '../../utils/topSet';
 import { generateWarmup } from '../../utils/warmup/WarmupGenerator';
 import { parseTargetReps } from '../../utils/warmup/WarmupEngine';
 import ExerciseVideoPlayer from '../ExerciseVideoPlayer';
@@ -635,7 +636,19 @@ function NormalTable({
                     {String(sIdx + 1).padStart(2, '0')}
                     {shouldRecord && <Icon name="videocam" size="s" className="text-accent-ink" label="Grabar con el móvil" />}
                   </span>
-                  {(we.setGroups?.length ?? 0) > 1 && expanded[sIdx]?.label && (
+                  {/* Top set / back-off (utils/topSet.ts): manda sobre la etiqueta libre. */}
+                  {expanded[sIdx]?.tipo ? (
+                    <span
+                      title={expanded[sIdx].tipo === 'backoff'
+                        ? `${expanded[sIdx].bajadaPct ?? BAJADA_BACKOFF_POR_DEFECTO} % menos que tu top set de hoy`
+                        : 'La serie pesada del ejercicio'}
+                      className={`mt-0.5 inline-block rounded-[5px] px-1 font-mono text-caption font-bold uppercase whitespace-nowrap ${
+                        expanded[sIdx].tipo === 'top' ? 'bg-accent text-on-accent' : 'border border-accent-line text-accent-ink'
+                      }`}
+                    >
+                      {expanded[sIdx].tipo === 'top' ? 'Top' : `−${expanded[sIdx].bajadaPct ?? BAJADA_BACKOFF_POR_DEFECTO}%`}
+                    </span>
+                  ) : (we.setGroups?.length ?? 0) > 1 && expanded[sIdx]?.label && (
                     <span className="block font-sans text-caption text-accent-ink/70 uppercase ">{expanded[sIdx].label}</span>
                   )}
                 </td>

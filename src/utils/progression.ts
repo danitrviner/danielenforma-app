@@ -1,4 +1,4 @@
-import { WorkoutExercise, WeeklyProgressionRule, CambiosDeSemana } from '../types.js';
+import { WorkoutExercise, WorkoutSetGroup, WeeklyProgressionRule, CambiosDeSemana } from '../types.js';
 import { syncAggregateFromGroups } from './setGroups.js';
 import { evaluateCondition, ConditionContext } from './conditions.js';
 import { REDUCCION_SEMANA_1_PCT } from './hipotesisDeBloque/cifras.js';
@@ -319,10 +319,18 @@ export function aplicarSemana1Reducida(we: WorkoutExercise, quitar: number): Wor
   return sets === we.sets ? we : { ...we, sets };
 }
 
+/** Un bloque sin «al fallo»: con un RIR fijado, ya no va al fallo. */
+function sinFallo(g: WorkoutSetGroup): WorkoutSetGroup {
+  if (!g.alFallo) return g;
+  const { alFallo: _quitado, ...resto } = g;
+  return resto;
+}
+
 function conRirMinimo(we: WorkoutExercise, minimo: number): WorkoutExercise {
   const sube = (rir: number | undefined) => (rir == null ? rir : Math.max(rir, minimo));
   if (we.setGroups && we.setGroups.length > 0) {
-    return syncAggregateFromGroups({ ...we, setGroups: we.setGroups.map(g => ({ ...g, rir: sube(g.rir) as number })) });
+    // Las series al fallo también suben: con un mínimo de RIR no hay fallo.
+    return syncAggregateFromGroups({ ...we, setGroups: we.setGroups.map(g => ({ ...sinFallo(g), rir: sube(g.rir) as number })) });
   }
   return { ...we, rir: sube(we.rir) as number };
 }
@@ -383,8 +391,9 @@ export function resolveExerciseForWeek(weBase: WorkoutExercise, weekNumber: numb
 
   if (we.setGroups && we.setGroups.length > 0) {
     const lastIdx = we.setGroups.length - 1;
+    // Un RIR fijado para la semana manda sobre «al fallo» en ese bloque.
     const groups = we.setGroups.map((g, i) => i !== lastIdx ? g : {
-      ...g,
+      ...(setRir !== undefined ? sinFallo(g) : g),
       sets: Math.max(1, g.sets + addSets),
       reps: addReps ?? g.reps,
       rir: setRir ?? g.rir,
