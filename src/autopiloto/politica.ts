@@ -196,6 +196,7 @@ export function tipoDeDecision(p: Pick<AiProposal, 'kind' | 'payload' | 'baseEnt
     case 'mensajeAtleta':
     // Lo que Dani le pide llega al atleta firmado por él, igual que un mensaje.
     case 'tareasAtleta': return 'mensaje_atleta';
+    case 'resumenTecnico': return 'mensaje_atleta';
     case 'latido': return 'progresion_programada';
   }
 }

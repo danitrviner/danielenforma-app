@@ -32,12 +32,13 @@ import type {
   DossierPatch, Exercise, LevelLadder, Mesocycle, MesocycleTemplate, MesocycleTemplateProposalPayload,
   NutritionPhase, NutritionProgram, NutritionProgramProposalPayload, PeriodizationBlockPayload, PhotoAssignment,
   PublishBlockProposalPayload, QuestionnaireAssignment, Roadmap, RoadmapProposalPayload, SetupConfigProposalPayload,
-  SnapshotDocumento, SpecialDayProposalPayload, TareasAtletaProposalPayload, TaskItem, TemplateStage, UserProfile, WeekDay, WeekPlanProposalPayload,
+  SnapshotDocumento, SpecialDayProposalPayload, ResumenTecnicoProposalPayload, ExercisePersonalNote, TareasAtletaProposalPayload, TaskItem, TemplateStage, UserProfile, WeekDay, WeekPlanProposalPayload,
   WeeklyChallenge, WeeklyChallengeProposalPayload, WeightCheckIn, Workout, WorkoutAssignment, WorkoutDaysProposalPayload, QuestionnaireResponse, RespuestaRevisionProposalPayload, MensajeCoach, MensajeAtletaProposalPayload,
   WorkoutExercise, WorkoutLog, WorkoutTemplateProposalPayload,
   AlimentoAtletaProposalPayload, CrmProposalPayload, MealItem, Recipe, RecetaProposalPayload, MenuAMedidaProposalPayload,
 } from '../types.js';
 import type { EdicionDeReceta, LimpiezaRecetario } from '../utils/recetarioVigente.js';
+import { idDeNotaDeEjercicio, notaConClaves } from '../utils/resumenTecnico.js';
 import { rirDescendente, subirSeries, programarEnSemanas } from '../utils/semanasDelBloque.js';
 import { programarAjuste } from '../utils/semanasNutricion.js';
 import { objetivoDeDieta } from '../utils/macrosLegado.js';
@@ -87,6 +88,8 @@ export interface LectorAplicacion {
   ingestasAMedida?(email: string): Promise<Record<string, unknown>>;
   /** Las tareas del atleta (`tasks`), para dar por hecha una que ya tiene. */
   tareas?(email: string): Promise<TaskItem[]>;
+  /** Las notas por ejercicio del atleta (`exerciseNotes`), para el resumen técnico. */
+  notasDeEjercicio?(email: string): Promise<ExercisePersonalNote[]>;
   /** Un documento del CRM (`crmPagos`, `crmServicios`, `crmContactos`) sin su id, o null. */
   documentoCrm?(coleccion: 'crmPagos' | 'crmServicios' | 'crmContactos', id: string): Promise<Record<string, unknown> | null>;
 }
@@ -113,6 +116,7 @@ export type Operacion =
   | { tipo: 'guardarPrograma'; programa: NutritionProgram }
   | { tipo: 'crearTarea'; tarea: Omit<TaskItem, 'id'> }
   | { tipo: 'actualizarTarea'; id: string; cambios: Partial<Omit<TaskItem, 'id'>> }
+  | { tipo: 'guardarNotaEjercicio'; nota: Omit<ExercisePersonalNote, 'id'> }
   | { tipo: 'guardarJuicioFicha'; athleteId: string; patch: DossierPatch }
   | { tipo: 'actualizarPerfil'; userId: string; cambios: Partial<UserProfile> }
   | { tipo: 'guardarConfigNutricion'; config: AthleteNutritionConfig }
@@ -152,7 +156,7 @@ export const COLECCION_DE_OPERACION: Record<Operacion['tipo'], string> = {
   crearMesociclo: 'mesocycles', actualizarMesociclo: 'mesocycles',
   crearRutina: 'workouts', actualizarRutina: 'workouts',
   crearAsignacion: 'workoutAssignments', actualizarAsignacion: 'workoutAssignments',
-  guardarRoadmap: 'roadmaps', guardarPrograma: 'nutritionPrograms', crearTarea: 'tasks', actualizarTarea: 'tasks',
+  guardarRoadmap: 'roadmaps', guardarPrograma: 'nutritionPrograms', crearTarea: 'tasks', actualizarTarea: 'tasks', guardarNotaEjercicio: 'exerciseNotes',
   guardarJuicioFicha: 'athleteStatus', actualizarPerfil: 'user_profiles',
   guardarConfigNutricion: 'athleteNutritionConfigs', guardarConfigDieta: 'athleteDietConfigs',
   asignarCuestionario: 'questionnaireAssignments', asignarFotos: 'photoAssignments', crearCardio: 'cardioAssignments',
@@ -185,6 +189,7 @@ const REF = (nombre: string) => `$ref:${nombre}`;
 function conObjetivo<T extends Pick<Diet, 'objetivo' | 'budget'>>(d: T): T {
   return d.objetivo ? d : { ...d, objetivo: objetivoDeDieta(d) };
 }
+
 
 const sinId = <T extends { id: string }>(doc: T): Record<string, unknown> => {
   const { id: _id, ...resto } = doc;
@@ -771,6 +776,17 @@ export async function aplicarPropuesta(
       }
       if (ops.length === 0) return { ok: false, motivo: 'No queda nada que hacer: esas tareas ya estaban hechas.' };
       return { ok: true, operaciones: ops, snapshotAntes: antes, resultEntityId: p.athleteId };
+    }
+
+    case 'resumenTecnico': {
+      const { exerciseId, claves, fechaRevision } = p.payload as ResumenTecnicoProposalPayload;
+      if (!lector.notasDeEjercicio) return { ok: false, motivo: SIN_LECTOR };
+      const id = idDeNotaDeEjercicio(exerciseId, p.athleteId);
+      const actual = (await lector.notasDeEjercicio(p.athleteId)).find(n => n.exerciseId === exerciseId);
+      if (!actual && claves.length === 0) return { ok: false, motivo: 'No hay resumen técnico que quitar en ese ejercicio.' };
+      antes.push(foto('exerciseNotes', id, actual ? sinId(actual) : null));
+      ops.push({ tipo: 'guardarNotaEjercicio', nota: notaConClaves(exerciseId, p.athleteId, claves, fechaRevision, ahora) });
+      return { ok: true, operaciones: ops, snapshotAntes: antes, resultEntityId: id };
     }
 
     case 'menuAMedida': {

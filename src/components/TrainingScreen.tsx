@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { resumenDeNota, type ResumenTecnico } from '../utils/resumenTecnico';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PlanSemanal, UserProfile, Workout, WorkoutAssignment, WorkoutLog, WorkoutEntryLog } from '../types';
 import LoadHistoryPanel from './LoadHistoryPanel';
@@ -324,7 +325,14 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
   // ── Derived ────────────────────────────────────────────────────────────────
   const getWorkout = (id: string) => workouts.find(w => w.id === id);
   const getExercise = (id: string) => exercises.find(e => e.id === id);
-  const getPersonalNote = (exerciseId: string) => personalNotes.find(n => n.exerciseId === exerciseId)?.observation;
+  // Con resumen técnico, la nota va en la franja de arriba y no se repite al pie.
+  const resumenes = useMemo(() => {
+    const mapa = new Map<string, ResumenTecnico>();
+    for (const n of personalNotes) { const r = resumenDeNota(n); if (r) mapa.set(n.exerciseId, r); }
+    return mapa;
+  }, [personalNotes]);
+  const getResumenTecnico = (exerciseId: string) => resumenes.get(exerciseId) ?? null;
+  const getPersonalNote = (exerciseId: string) => (resumenes.has(exerciseId) ? undefined : personalNotes.find(n => n.exerciseId === exerciseId)?.observation);
 
   // La fecha LOCAL, no la de `toISOString()` (que es UTC): entre medianoche y
   // las 2 de la mañana en España el UTC va un día por detrás, y con él se
@@ -1083,6 +1091,7 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
         onComoLlega={(valor, nota) => { setComoLlega(valor); setComoLlegaNota(nota); }}
         getExercise={getExercise}
         getPersonalNote={getPersonalNote}
+        getResumenTecnico={getResumenTecnico}
         logs={logs}
         exerciseProgressById={exerciseProgressById}
         handleFinish={handleFinish}

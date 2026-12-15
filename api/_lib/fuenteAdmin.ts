@@ -14,7 +14,7 @@
 //     como `sombra` para que no aparezca pendiente en la bandeja.
 import type {
   AiProposal, AthleteDietConfig, AthleteDossier, AthleteNutritionConfig, BodyMeasurement, BodyweightLog,
-  CardioAssignment, CardioSession, CoachClientTask, CoachReport, Diet, DietCompletionLog, DossierFact, Exercise,
+  CardioAssignment, CardioSession, CoachClientTask, CoachReport, Diet, DietCompletionLog, DossierFact, Exercise, ExercisePersonalNote,
   KnowledgeNote, MealItem, Mesocycle, NotaRevision, NutritionProgram, OnboardingData, OnboardingTemplate, PhotoAssignment,
   PoliticaPropuesta, ProgressPhoto, Questionnaire, Recipe, QuestionnaireAssignment, QuestionnaireResponse, Roadmap, StepLog,
   TaskItem, UserProfile, WeeklyChallenge, WeightCheckIn, Workout, WorkoutAssignment, WorkoutLog, AutorPropuesta,
@@ -258,6 +258,7 @@ export function fuenteAdmin(db: Firestore, coachUid: string): FuenteDeDatos {
       return { id: ref.id, ...data };
     },
 
+    getExerciseNotesForAthlete: email => todos<ExercisePersonalNote>('exerciseNotes', ['athleteId', '==', email]),
     getNotasRevision: email => todos<NotaRevision>('notasRevision', ['athleteId', '==', email]),
     createNotaRevision: async data => {
       const ref = await col('notasRevision').add(sinIndefinidos(data));

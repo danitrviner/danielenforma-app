@@ -43,7 +43,8 @@ const Vacio = ({ children }: { children: React.ReactNode }) => (
 
 /** Qué le llegaría al atleta si se aprueba, en una línea. */
 function paraQuien(p: AiProposal, nombre: string): string {
-  return p.kind === 'tareasAtleta' ? `Tareas para ${nombre}` : `Mensaje para ${nombre}`;
+  if (p.kind === 'tareasAtleta') return `Tareas para ${nombre}`;
+  return p.kind === 'resumenTecnico' ? `Correcciones para ${nombre}` : `Mensaje para ${nombre}`;
 }
 
 export interface VistaProps {
@@ -196,7 +197,7 @@ export default function NotasDeRevision({ email, nombre }: { email: string; nomb
   const { data: tareas = [] } = useQuery({ queryKey: ['tasksForAthlete', email], queryFn: () => getTasksForAthlete(email) });
   const { data: propuestas = [] } = useQuery({ queryKey: ['aiProposalsForAthlete', email], queryFn: () => getAiProposalsForAthlete(email) });
   const porAprobar = useMemo(
-    () => propuestas.filter(p => p.status === 'proposed' && (p.kind === 'tareasAtleta' || p.kind === 'mensajeAtleta')),
+    () => propuestas.filter(p => p.status === 'proposed' && (p.kind === 'tareasAtleta' || p.kind === 'mensajeAtleta' || p.kind === 'resumenTecnico')),
     [propuestas],
   );
   const acciones = useProposalActions({ onError: msg => setError(msg || null) });

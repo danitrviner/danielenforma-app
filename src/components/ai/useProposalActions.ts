@@ -43,6 +43,8 @@ function clavesQueRefrescar(kind: AiProposal['kind'], athleteEmail: string): unk
       return [['roadmap', athleteEmail], ['tasksForAthlete', athleteEmail]];
     case 'tareasAtleta':
       return [['tasksForAthlete', athleteEmail], ['tasks', athleteEmail]];
+    case 'resumenTecnico':
+      return [['exerciseNotesForAthlete', athleteEmail]];
     case 'weekPlan':
       return [['mesocycles', athleteEmail], ['workouts'], ['nutritionProgram', athleteEmail]];
     case 'nutritionProgram':
@@ -82,6 +84,7 @@ const CLAVES_POR_COLECCION: Record<string, (email: string) => unknown[][]> = {
   roadmaps: e => [['roadmap', e]],
   nutritionPrograms: e => [['nutritionProgram', e]],
   tasks: e => [['tasksForAthlete', e]],
+  exerciseNotes: e => [['exerciseNotesForAthlete', e]],
   athleteStatus: e => [[...dossierKey(e)]],
   user_profiles: () => [['userProfiles']],
   athleteNutritionConfigs: e => [['athleteNutritionConfig', e]],
@@ -171,7 +174,7 @@ export function useProposalActions(
       // Lo que Dani le pide tiene que sonarle al atleta, igual que cuando se
       // aprueba desde el puente. Solo este tipo: los demás no avisaban desde el
       // botón y eso no se toca aquí.
-      if (p.kind === 'tareasAtleta') {
+      if (p.kind === 'tareasAtleta' || p.kind === 'resumenTecnico') {
         const a = avisoAlAprobar(p, ahora);
         if (a) createNotificationDeduped(a.clave, a.aviso).catch(err => console.warn('No se pudo avisar de las tareas:', err));
       }

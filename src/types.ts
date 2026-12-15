@@ -584,7 +584,15 @@ export interface ExercisePersonalNote {
   athleteId: string; // email
   observation: string;
   updatedAt: string; // ISO timestamp
+  // ── Resumen técnico (15-12-2026): las correcciones de Dani a ESTE atleta en
+  // este ejercicio, una por línea. Opcional: los binarios viejos leen solo
+  // `observation`, que se sigue escribiendo con las claves unidas.
+  claves?: ClaveTecnica[];
+  /** Revisión de la que salen (YYYY-MM-DD). */
+  fechaRevision?: string;
 }
+
+export interface ClaveTecnica { id: string; texto: string; fecha: string }
 
 // ─── CATÁLOGO DE MÁQUINAS DE GIMNASIO ─────────────────────────────────────────
 // Eje SEPARADO de `Exercise.equipment[]` (texto libre, taxonomía divergente): esto
@@ -3457,7 +3465,10 @@ export type AiProposalKind = 'diet' | 'mesocycle' | 'checkinFeedback' | 'periodi
   | 'receta' | 'alimentoAtleta' | 'crm' | 'menuAMedida'
   // Lo que Dani le pide al atleta en la revisión (14-12-2026): tareas nuevas en
   // su Inicio y/o dar por hechas las que ya tenía.
-  | 'tareasAtleta';
+  | 'tareasAtleta'
+  // Las correcciones técnicas de un ejercicio para un atleta (15-12-2026): las
+  // ve bajo la cabecera del ejercicio al entrenar.
+  | 'resumenTecnico';
 
 /** Una tarea que Dani le pide al atleta, tal como se guardará en `tasks`. */
 export interface TareaPedida {
@@ -3467,6 +3478,14 @@ export interface TareaPedida {
   veces?: number;
   exerciseId?: string;
   clip?: { videoId: string; t: number };
+}
+
+export interface ResumenTecnicoProposalPayload {
+  exerciseId: string;
+  exerciseName: string;
+  /** Sustituyen a las que hubiera. Vacío = quitar el resumen. */
+  claves: string[];
+  fechaRevision: string;
 }
 
 export interface TareasAtletaProposalPayload {
@@ -3670,6 +3689,7 @@ export type AiProposalPayload =
   | RecetaProposalPayload
   | MenuAMedidaProposalPayload
   | TareasAtletaProposalPayload
+  | ResumenTecnicoProposalPayload
   | AlimentoAtletaProposalPayload
   | CrmProposalPayload
   | MensajeAtletaProposalPayload

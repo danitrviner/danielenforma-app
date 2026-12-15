@@ -1351,6 +1351,32 @@ export const TOOL_DEFINITIONS = [
     },
   },
   {
+    name: 'get_resumen_tecnico',
+    description:
+      'Las CORRECCIONES TÉCNICAS que tiene un atleta en cada ejercicio (lo que lee bajo la cabecera del ejercicio al entrenar), y la lista de los ejercicios de sus rutinas de estas semanas con su id. Llámala antes de dejarle correcciones: para saber qué tenía ya y para usar el exercise_id correcto.',
+    input_schema: {
+      type: 'object',
+      properties: { athlete_email: { type: 'string' } },
+      required: ['athlete_email'],
+    },
+  },
+  {
+    name: 'propose_resumen_tecnico',
+    description:
+      'Crea una PROPUESTA con las correcciones técnicas de UN ejercicio para un atleta («lleva el codo hacia la cadera al bajar», «no bloquees arriba: para un dedo antes»). Úsala SOLO con lo que Dani haya corregido en su revisión: no inventes técnica. Las lee el atleta mientras entrena: una corrección por línea, hasta 90 caracteres, en imperativo y con las palabras de Dani, sin mencionar al asistente. Lo más importante primero: ve tres sin tocar nada. SUSTITUYE las que tuviera en ese ejercicio (las que sigan valiendo van otra vez). Lista vacía = quitarle el resumen. Un ejercicio por llamada.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        athlete_email: { type: 'string' },
+        exercise_id: { type: 'string', description: 'Id del ejercicio (de get_resumen_tecnico › ejercicios_de_ahora)' },
+        claves: { type: 'array', items: { type: 'string' }, description: 'Las correcciones, por orden de importancia. Como mucho 12' },
+        fecha_revision: { type: 'string', description: 'Opcional, YYYY-MM-DD: la revisión de la que salen. Por defecto hoy' },
+        rationale: { type: 'string', description: 'De dónde salen (qué dijo Dani, en qué vídeo)' },
+      },
+      required: ['athlete_email', 'exercise_id', 'claves', 'rationale'],
+    },
+  },
+  {
     name: 'get_calendario_revisiones',
     description:
       'El calendario de revisiones de Dani: qué día de la semana revisa a cada cliente (el que tiene elegido en su ficha; lunes si no se ha elegido) y la fecha de su próxima revisión, con cuándo se le abre, cuándo caduca, si está en pausa y si ya la ha enviado. Sin parámetros: todos los clientes activos o pausados y cuántos hay por día. Con «dia» (lunes…domingo, hoy, mañana o una fecha YYYY-MM-DD): solo los que se revisan ese día. Con «cliente» (nombre o email): la próxima revisión de ese cliente. Úsala para «¿quién tiene revisión el martes?» o «¿cuándo le toca a X?». Solo lectura.',
@@ -1495,6 +1521,8 @@ export function toolStatusLabel(name: string, input: Record<string, unknown>): s
     case 'get_calendario_revisiones': return 'Consultando el calendario de revisiones…';
     case 'get_tareas_atleta': return `Mirando lo que le pediste${who}…`;
     case 'propose_tareas_atleta': return `Preparando sus tareas${who}…`;
+    case 'get_resumen_tecnico': return `Leyendo sus correcciones técnicas${who}…`;
+    case 'propose_resumen_tecnico': return `Preparando sus correcciones técnicas${who}…`;
     case 'get_notas_revision': return `Leyendo tus notas de revisión${who}…`;
     case 'add_nota_revision': return `Apuntando una nota${who}…`;
     case 'cerrar_nota_revision': return `Cerrando una nota${who}…`;

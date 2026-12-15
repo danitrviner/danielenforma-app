@@ -42,6 +42,19 @@ Mac está encendido. Esto es trabajo de la sesión de Clips, no de la app.
   - Fuera de esta fase: pasar una nota a clave del resumen técnico (fase 4) y que se apunten solas
     al grabar el clip (fase 5).
 
+- **Fase 4 (resumen técnico, solo notas), OK de Dani el 15-12:** rama `claude/tareas-fase4`, sobre la fase 3.
+  - `exerciseNotes` gana `claves {id, texto, fecha}[]` y `fechaRevision` (opcionales); `observation`
+    se sigue escribiendo con las claves unidas para los binarios viejos. Sin colección ni regla nueva.
+  - Franja «Resumen técnico» bajo la cabecera del ejercicio (B2): 3 y «Ver todas (N)». Una nota
+    vieja de texto libre sigue saliendo al pie; con claves, no se repite.
+  - Tools: `get_resumen_tecnico` (lo que tiene + ejercicios de sus rutinas de estas semanas) y
+    `propose_resumen_tecnico` (propuesta `resumenTecnico`; sustituye las del ejercicio; hasta 12
+    claves de 90 caracteres; lista vacía = quitar). Al aprobar avisa al atleta. Se deshace.
+  - Sale también en «Por aprobar» de Notas de revisión.
+  - Fuera de esta fase: el recorte del vídeo (fase 6), editar las claves a mano en la app, pasar
+    una nota de revisión a clave con un botón, y el historial de resúmenes anteriores (hoy solo
+    queda la foto de «deshacer» de la propuesta).
+
 ## Correcciones por ejercicio desde el clip (Dani, 14-12-2026)
 
 Dani dirá en alto el ejercicio al cambiar («ahora sentadilla»). Eso sustituye a la marca «técnica de…».

@@ -18,6 +18,7 @@ import type { AlimentoPropuesto, RecetaPropuesta } from './recetario.js';
 import { getMenuAMedida, proposeMenuOpciones } from './menuAMedida.js';
 import { getCalendarioRevisiones } from './calendario.js';
 import { getTareasAtleta, proposeTareasAtleta } from './tareas.js';
+import { getResumenTecnico, proposeResumenTecnico } from './resumenTecnico.js';
 import { addNotaRevision, cerrarNotaRevision, getNotasDeRevision } from './notas.js';
 import { getCobros, proposeBaja, proposeRegistrarCobro, proposeRenovacion } from './crm.js';
 import { addCoachTask, apuntarHecho, draftCheckinFeedback, proposeRespuestaRevision, proposeMensajeAtleta, generateReportDraft, leerExpediente, proposeDietUpdate, proposeDossierUpdate, proposeLevelLadder, proposeMesocycle, proposeMesocycleTemplate, proposeNutritionProgram, proposePeriodizationBlock, proposePublishBlock, proposeRoadmapItems, proposeSetupConfig, proposeSpecialDay, proposeWeekPlan, proposeWeeklyChallenge, proposeWorkoutDays, proposeWorkoutTemplate } from './propuestas.js';
@@ -431,6 +432,14 @@ export async function executeTool(
       case 'propose_tareas_atleta':
         if (!email) return { content: 'Falta athlete_email', isError: true };
         return { content: await proposeTareasAtleta(email, input, razon, chatId), isError: false };
+      case 'get_resumen_tecnico':
+        if (!email) return { content: 'Falta athlete_email', isError: true };
+        return { content: await getResumenTecnico(email), isError: false };
+      case 'propose_resumen_tecnico': {
+        if (!email) return { content: 'Falta athlete_email', isError: true };
+        const content = await proposeResumenTecnico(email, input, razon, chatId);
+        return { content, isError: (JSON.parse(content) as { valid?: boolean }).valid === false };
+      }
       case 'get_notas_revision':
         if (!email) return { content: 'Falta athlete_email', isError: true };
         return { content: await getNotasDeRevision(email), isError: false };

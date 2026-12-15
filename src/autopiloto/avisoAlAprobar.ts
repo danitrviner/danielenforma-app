@@ -14,8 +14,9 @@
 
    Puro: decide el aviso, no lo escribe ni lo manda. Lo usa el puente
    (`scripts/asistente.ts aprobar`). */
-import type { AiProposal, AppNotification, MensajeAtletaProposalPayload, RespuestaRevisionProposalPayload, TareasAtletaProposalPayload } from '../types.js';
+import type { AiProposal, AppNotification, MensajeAtletaProposalPayload, RespuestaRevisionProposalPayload, ResumenTecnicoProposalPayload, TareasAtletaProposalPayload } from '../types.js';
 import { avisoDeTareasNuevas } from '../utils/avisosDeTareas.js';
+import { avisoDeResumenTecnico } from '../utils/resumenTecnico.js';
 import { COACH_NOMBRE } from '../utils/coach.js';
 
 export interface AvisoDeAprobacion {
@@ -54,6 +55,10 @@ export function avisoAlAprobar(p: Pick<AiProposal, 'id' | 'kind' | 'athleteId' |
     // Solo las nuevas: dar una por hecha no es noticia para el atleta.
     const { nuevas } = p.payload as TareasAtletaProposalPayload;
     return avisoDeTareasNuevas(p.athleteId, (nuevas ?? []).map(t => t.title), `notif_tareas_propuesta_${p.id}`, ahora);
+  }
+  if (p.kind === 'resumenTecnico') {
+    const { exerciseName, claves } = p.payload as ResumenTecnicoProposalPayload;
+    return avisoDeResumenTecnico(p.athleteId, exerciseName, claves ?? [], `notif_resumen_tecnico_${p.id}`, ahora);
   }
   return null;
 }

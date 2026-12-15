@@ -378,3 +378,26 @@ describe('aplicarPropuesta · tareas del atleta', () => {
     expect(mixta.operaciones.map(o => o.tipo)).toEqual(['crearTarea']);
   });
 });
+
+describe('aplicarPropuesta · resumen técnico', () => {
+  const payload = (claves: string[]) => ({ exerciseId: 'ex1', exerciseName: 'Press banca', claves, fechaRevision: '2026-12-05' });
+  const vieja = { id: `ex1_${EMAIL}`, exerciseId: 'ex1', athleteId: EMAIL, observation: 'Texto libre', updatedAt: 'ANTES' };
+
+  it('sin nota previa: la crea, y deshacer la borra', async () => {
+    const r = ok(await aplicarPropuesta(propuesta('resumenTecnico', payload(['Uno', 'Dos'])), lector({ notasDeEjercicio: async () => [] }), OPC));
+    expect(r.operaciones).toEqual([{ tipo: 'guardarNotaEjercicio', nota: {
+      exerciseId: 'ex1', athleteId: EMAIL, observation: 'Uno · Dos', fechaRevision: '2026-12-05', updatedAt: AHORA,
+      claves: [{ id: 'c1', texto: 'Uno', fecha: '2026-12-05' }, { id: 'c2', texto: 'Dos', fecha: '2026-12-05' }],
+    } }]);
+    expect(r.snapshotAntes).toEqual([{ coleccion: 'exerciseNotes', id: `ex1_${EMAIL}`, datos: null }]);
+  });
+
+  it('con nota previa: la sustituye y guarda la de antes entera', async () => {
+    const r = ok(await aplicarPropuesta(propuesta('resumenTecnico', payload(['Uno'])), lector({ notasDeEjercicio: async () => [vieja] }), OPC));
+    expect(r.snapshotAntes).toEqual([{ coleccion: 'exerciseNotes', id: `ex1_${EMAIL}`, datos: { exerciseId: 'ex1', athleteId: EMAIL, observation: 'Texto libre', updatedAt: 'ANTES' } }]);
+  });
+
+  it('quitar lo que no existe no hace nada', async () => {
+    expect((await aplicarPropuesta(propuesta('resumenTecnico', payload([])), lector({ notasDeEjercicio: async () => [] }), OPC)).ok).toBe(false);
+  });
+});

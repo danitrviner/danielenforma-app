@@ -46,6 +46,7 @@ export interface FuenteDeDatos {
   getCheckIns: typeof DB.getCheckIns;
   getCoachClientTasks: typeof DB.getCoachClientTasks;
   getNotasRevision: typeof DB.getNotasRevision;
+  getExerciseNotesForAthlete: typeof DB.getExerciseNotesForAthlete;
   createNotaRevision: typeof DB.createNotaRevision;
   updateNotaRevision: typeof DB.updateNotaRevision;
   getDietCompletionLogsForAthlete: typeof DB.getDietCompletionLogsForAthlete;
@@ -127,6 +128,7 @@ export const getBodyweightForAthlete: FuenteDeDatos['getBodyweightForAthlete'] =
 export const getCardioAssignmentsForAthlete: FuenteDeDatos['getCardioAssignmentsForAthlete'] = (...a) => (datos().getCardioAssignmentsForAthlete as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['getCardioAssignmentsForAthlete']>;
 export const getCardioSessionsForAthlete: FuenteDeDatos['getCardioSessionsForAthlete'] = (...a) => (datos().getCardioSessionsForAthlete as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['getCardioSessionsForAthlete']>;
 export const getCheckIns: FuenteDeDatos['getCheckIns'] = (...a) => (datos().getCheckIns as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['getCheckIns']>;
+export const getExerciseNotesForAthlete: FuenteDeDatos['getExerciseNotesForAthlete'] = (...a) => (datos().getExerciseNotesForAthlete as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['getExerciseNotesForAthlete']>;
 export const getNotasRevision: FuenteDeDatos['getNotasRevision'] = (...a) => (datos().getNotasRevision as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['getNotasRevision']>;
 export const createNotaRevision: FuenteDeDatos['createNotaRevision'] = (...a) => (datos().createNotaRevision as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['createNotaRevision']>;
 export const updateNotaRevision: FuenteDeDatos['updateNotaRevision'] = (...a) => (datos().updateNotaRevision as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['updateNotaRevision']>;
