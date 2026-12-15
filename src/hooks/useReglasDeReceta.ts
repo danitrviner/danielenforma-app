@@ -1,10 +1,12 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { PaqueteDeRecetas, SeleccionDeRecetas } from '../utils/seleccionDeRecetas';
-import { getReglasDeReceta, getAccesoGlobalARecetas } from '../db/recipes';
+import { getReglasDeReceta, getAccesoGlobalARecetas, cargarIndiceRecetas } from '../db/recipes';
+import { esPlatoDelRecetario } from '../db/recetasHidratacion';
+import { hayPaquetesConReglas, resolverPaquetes } from '../utils/paquetesDeRecetas';
 import { listaDeMenuVigente, modoRecetarioVigente, type ListaDeMenu, type ModoRecetario } from '../utils/accesoARecetas';
 import type { ReglaDeReceta } from '../utils/reglasDeReceta';
-import type { IngestasAMedida } from '../utils/ingestaPersonalizada';
+import type { IngestasAMedida, PerfilDeIngestas } from '../utils/ingestaPersonalizada';
 import { libertadVigente, type LibertadDelAtleta } from '../utils/libertadDelAtleta';
 
 const SIN_REGLAS: ReglaDeReceta[] = [];
@@ -66,13 +68,22 @@ export function useListaDeMenu(email: string | undefined): ListaDeMenu {
 
 const SIN_PAQUETES: PaqueteDeRecetas[] = [];
 const SIN_FAVORITAS: string[] = [];
+const SIN_PERFILES: PerfilDeIngestas[] = [];
 
 /**
  * Filtros del coach por dieta, sus paquetes (seleccionDeRecetas.ts) y sus
  * favoritas (Biblioteca › Recetas). Comparte
  * las dos lecturas de `useListaDeMenu`: no cuesta ninguna más.
  */
-export function useSeleccionDeRecetas(email: string | undefined): { seleccion?: SeleccionDeRecetas; paquetes: PaqueteDeRecetas[]; favoritasDelCoach: string[] } {
+export function useSeleccionDeRecetas(email: string | undefined): {
+  seleccion?: SeleccionDeRecetas;
+  /** Ya resueltos: los que van por reglas traen su lista hecha (paquetesDeRecetas.ts). */
+  paquetes: PaqueteDeRecetas[];
+  /** Tal como están guardados: lo que hay que editar y volver a guardar. */
+  paquetesGuardados: PaqueteDeRecetas[];
+  perfiles: PerfilDeIngestas[];
+  favoritasDelCoach: string[];
+} {
   const { data: reglas } = useQuery({
     queryKey: reglasDeRecetaKey(email ?? ''),
     queryFn: () => getReglasDeReceta(email!),
@@ -85,9 +96,21 @@ export function useSeleccionDeRecetas(email: string | undefined): { seleccion?: 
     staleTime: 5 * 60_000,
   });
   const seleccion = reglas?.seleccion;
-  const paquetes = global?.paquetes ?? SIN_PAQUETES;
+  const paquetesGuardados = global?.paquetes ?? SIN_PAQUETES;
+  const perfiles = global?.perfiles ?? SIN_PERFILES;
   const favoritasDelCoach = global?.favoritas ?? SIN_FAVORITAS;
-  return useMemo(() => ({ seleccion, paquetes, favoritasDelCoach }), [seleccion, paquetes, favoritasDelCoach]);
+  // Los paquetes con reglas se llenan contra el recetario. El índice solo se
+  // pide si hay alguno (misma clave que el resto de la app: una sola descarga).
+  const conReglas = hayPaquetesConReglas(paquetesGuardados);
+  const { data: indice } = useQuery({ queryKey: ['indiceRecetas'], queryFn: cargarIndiceRecetas, staleTime: Infinity, enabled: conReglas });
+  const paquetes = useMemo(
+    () => (conReglas && indice ? resolverPaquetes(paquetesGuardados, indice.filter(esPlatoDelRecetario)) : paquetesGuardados),
+    [conReglas, indice, paquetesGuardados],
+  );
+  return useMemo(
+    () => ({ seleccion, paquetes, paquetesGuardados, perfiles, favoritasDelCoach }),
+    [seleccion, paquetes, paquetesGuardados, perfiles, favoritasDelCoach],
+  );
 }
 
 /** Qué navega el atleta en el recetario: todas, o solo las que le recomienda el coach. */

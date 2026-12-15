@@ -1,6 +1,6 @@
 import { useReglasDeReceta, useListaDeMenu, useSeleccionDeRecetas, useIngestasAMedida, useLibertad } from '../hooks/useReglasDeReceta';
 import { limitesDe, permisosDe } from '../utils/libertadDelAtleta';
-import { claveDeIngesta, idsCerrados } from '../utils/ingestaPersonalizada';
+import { claveDeIngesta, idsCerrados, modoDeRecetas } from '../utils/ingestaPersonalizada';
 import React, { useMemo, useState, useRef } from 'react';
 import { minutosDeReceta } from '../utils/tiempoDeReceta';
 import { useNavigate } from 'react-router-dom';
@@ -20,7 +20,7 @@ import {
 } from '../dbService';
 import { faseDelMenu } from '../utils/repasoEnElMenu';
 import { hoyIsoLocal } from '../utils/trainingWeek';
-import { findSwapAlternatives, cerradasDe, recipeMatchesSlot, buildBatchPlan, totalConExtras, topeDeExtra, huecoParaExtra, GeneratorPrefs, SwapCandidate } from '../utils/menuEngine';
+import { findSwapAlternatives, cerradasDe, recetasCerradas, recipeMatchesSlot, buildBatchPlan, totalConExtras, topeDeExtra, huecoParaExtra, GeneratorPrefs, SwapCandidate } from '../utils/menuEngine';
 import { normalizeStr } from '../utils/foodPrefs';
 import { athleteConditions } from '../utils/dietaryRestrictions';
 import { dietTypeVigente } from '../utils/foodPrefs';
@@ -578,9 +578,11 @@ export default function MyMenuScreen({ profile, onAddToPlan, guardarArranque, gu
       // 300 solo contenía ~40, y de esas se enseñaban 5.
       // Si el coach cerró las recetas de esta comida, solo se ofrecen esas, y
       // entran por id aunque ya no estén asignadas a esta comida en el recetario.
-      const cerradas = idsCerrados(ingestasAMedida?.[claveDeIngesta(meal, day.meals.findIndex(m => m.id === meal.id))]?.recetas, paquetes);
+      const deLaComida = ingestasAMedida?.[claveDeIngesta(meal, day.meals.findIndex(m => m.id === meal.id))]?.recetas;
+      // Con paquetes por días, las de HOY: mañana pueden ser otras.
+      const delCoach = idsCerrados(deLaComida, paquetes, { slot: meal.slot, dias: [day.day] });
       const [recetas, builder] = await Promise.all([
-        queryClient.fetchQuery({ queryKey: ['recetasDeFranja', meal.slot, cerradas ?? []], queryFn: () => queryRecetasForGenerator(meal.slot, Infinity, undefined, undefined, undefined, cerradas ?? undefined), staleTime: 5 * 60_000 }),
+        queryClient.fetchQuery({ queryKey: ['recetasDeFranja', meal.slot, delCoach ?? []], queryFn: () => queryRecetasForGenerator(meal.slot, Infinity, undefined, undefined, undefined, delCoach ?? undefined), staleTime: 5 * 60_000 }),
         queryClient.fetchQuery({ queryKey: ['recipes', profile.userId], queryFn: () => getRecipes({ ownerId: profile.userId }), staleTime: 5 * 60_000 }),
       ]).catch(() => [[], []] as [Recipe[], Recipe[]]);
       const pool = [...recetas, ...builder.filter(r => recipeMatchesSlot(r, meal.slot))];
@@ -589,7 +591,9 @@ export default function MyMenuScreen({ profile, onAddToPlan, guardarArranque, gu
       // pelado (ver `findSwapAlternatives`).
       // Sin cerrar por el coach, pero con «solo las que yo elija» en esa
       // comida: sus favoritas de la franja (no entran por id las de otras).
-      const soloEstas = cerradas ? new Set(cerradas) : cerradasDe({ slot: meal.slot }, prefs);
+      // Con paquetes, las que se ha creado él también cuentan (salvo que el coach lo apague).
+      const cerradas = delCoach && idsCerrados(deLaComida, paquetes, { slot: meal.slot, dias: [day.day], suyas: builder.map(r => r.id) });
+      const soloEstas = cerradas ? recetasCerradas(cerradas, modoDeRecetas(deLaComida) === 'paquete') : cerradasDe({ slot: meal.slot }, prefs);
       setSwapCandidates(findSwapAlternatives(day, meal.id, pool, prefs, Infinity, dietMode, foodList, soloEstas));
     }
     setSwapLoading(false);

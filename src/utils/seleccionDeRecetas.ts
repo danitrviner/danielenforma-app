@@ -50,11 +50,49 @@ export interface SeleccionDeRecetas {
   diasConTiempo?: WeekDay[];
 }
 
-/** Conjunto de recetas con nombre que el coach monta a mano. */
+export type Sabor = 'dulce' | 'salado';
+
+/** Cómo son las recetas de un paquete que se llena solo (paquetesDeRecetas.ts).
+ *  Cada cosa ESTRECHA; dentro de `platos` y `con` basta con una. */
+export interface ReglasDePaquete {
+  /** Minutos como mucho. Las que no traen tiempo no entran. */
+  maxMin?: number;
+  tupper?: boolean;
+  /** Estimado por el tipo de plato y los ingredientes (`saborDeReceta`). */
+  sabor?: Sabor;
+  platos?: DishType[];
+  con?: string[];
+  sin?: string[];
+}
+
+/** Conjunto de recetas con nombre que el coach monta una vez y reutiliza.
+ *
+ *  Desde 12-2026 puede ser de una o varias comidas y llenarse solo por reglas
+ *  (paquetesDeRecetas.ts). Lo guardado de un paquete con reglas son las reglas
+ *  y sus retoques a mano, no la lista: se resuelve contra el recetario al
+ *  leerlo (`resolverPaquetes`), así entran solas las recetas nuevas y el
+ *  documento no carga con miles de ids. */
 export interface PaqueteDeRecetas {
   id: string;
   nombre: string;
+  /** A mano: sus recetas. Con reglas, guardado: las fijadas (entran aunque no
+   *  cumplan). Con reglas, ya resuelto: todas las que lleva. */
   recipeIds: string[];
+  /** Franjas (1-5) para las que es. Ausente = cualquiera. */
+  comidas?: number[];
+  /** Con reglas se llena solo; sin ellas es a mano. */
+  reglas?: ReglasDePaquete;
+  /** Con reglas: las que el coach sacó a mano aunque cumplan. */
+  quitadas?: string[];
+  /** SOLO EN MEMORIA (`resolverPaquetes`), nunca se guarda: de un paquete con
+   *  reglas, qué recetas valen para cada franja. */
+  porComida?: Record<number, string[]>;
+}
+
+/** Recetas del paquete para una comida. A mano van todas (las eligió el coach,
+ *  igual que «solo las que yo elija»); con reglas, las de esa franja. */
+export function idsDePaqueteEn(p: PaqueteDeRecetas, slot?: number): string[] {
+  return (slot != null ? p.porComida?.[slot] : undefined) ?? p.recipeIds;
 }
 
 /** Clave de la tarjeta «Todas las dietas» en el panel. */

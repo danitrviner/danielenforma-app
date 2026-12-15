@@ -26,6 +26,7 @@ import {
 import { recetasOcultas } from '../utils/reglasDeReceta';
 import { Icon, Select, Sheet, Skeleton } from './ui';
 import EditorDePaquete from './EditorDePaquete';
+import { resolverPaquetes } from '../utils/paquetesDeRecetas';
 import { RecipeDetail } from './RecipesScreen';
 import RecetasDelGeneradorPanel from './RecetasDelGeneradorPanel';
 import ReglasDeRecetasPanel from './ReglasDeRecetasPanel';
@@ -210,6 +211,10 @@ export default function RecetasDelAtletaPanel({ athleteEmail, athleteUid, diets,
   const suyas = useRecetasDelAtleta(athleteUid);
 
   const paquetes = global?.paquetes ?? SIN_PAQUETES;
+  // Los que van por reglas, con su lista hecha: para contar y para pasarlos al plan.
+  // `paquetes` sigue siendo lo guardado, que es lo que se edita.
+  const paquetesResueltos = useMemo(() => resolverPaquetes(paquetes, indice.filter(esPlatoDelRecetario)), [paquetes, indice]);
+  const idsDelPaquete = (p: PaqueteDeRecetas) => paquetesResueltos.find(x => x.id === p.id)?.recipeIds ?? p.recipeIds;
   const recsGuardadas = doc?.recomendadas ?? SIN_IDS;
   const reglas = useMemo(() => doc?.reglas ?? [], [doc]);
   /** Lista entera de antes (sigue mandando si existe). */
@@ -457,8 +462,8 @@ export default function RecetasDelAtletaPanel({ athleteEmail, athleteUid, diets,
   // ── Paquetes ───────────────────────────────────────────────────────────────
   const [editando, setEditando] = useState<PaqueteDeRecetas | null>(null);
   const cargarPaquete = (p: PaqueteDeRecetas) => {
-    const suyas = p.recipeIds.filter(id => poolIds.has(id) && !plan.has(id));
-    const noLeValen = p.recipeIds.filter(id => !poolIds.has(id)).length;
+    const suyas = idsDelPaquete(p).filter(id => poolIds.has(id) && !plan.has(id));
+    const noLeValen = idsDelPaquete(p).filter(id => !poolIds.has(id)).length;
     if (suyas.length === 0) {
       showToast(noLeValen ? `Las que faltan de «${p.nombre}» no le valen por su alta` : `«${p.nombre}» ya está entero en su plan`);
       return;
@@ -751,7 +756,7 @@ export default function RecetasDelAtletaPanel({ athleteEmail, athleteUid, diets,
                   <button type="button" onClick={() => cargarPaquete(p)} aria-label={`Añadir el paquete ${p.nombre} a su plan`}
                     className="inline-flex items-center gap-1 min-h-[36px] pl-2.5 pr-2 rounded-chip border border-hairline font-sans text-caption text-ink hover:border-strong">
                     <Icon name="inventory_2" size="s" className="text-accent-ink" />
-                    {p.nombre} <span className="font-mono text-ink-3">{p.recipeIds.length}</span>
+                    {p.nombre} <span className="font-mono text-ink-3">{idsDelPaquete(p).length}</span>
                   </button>
                   <button type="button" onClick={() => setEditando(p)} aria-label={`Editar paquete ${p.nombre}`}
                     className="flex h-9 w-8 items-center justify-center text-ink-3 hover:text-ink">

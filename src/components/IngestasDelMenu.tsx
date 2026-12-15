@@ -4,13 +4,14 @@ import type { Recipe, WeekDay } from '../types';
 import { cargarIndiceRecetas } from '../dbService';
 import { esPlatoDelRecetario } from '../db/recetasHidratacion';
 import { recipeMatchesSlot, type FrutaEnIngesta, type MealSlotSpec } from '../utils/menuEngine';
-import type { PaqueteDeRecetas } from '../utils/seleccionDeRecetas';
+import { idDePaquete, type PaqueteDeRecetas } from '../utils/seleccionDeRecetas';
 import { nombreDeAlimento, type AlimentoCatalogo } from '../utils/catalogoAlimentos';
 import {
   DIAS_SEMANA, INICIAL_DE_DIA, avisoDeRecetas, conCantidad, conDiaAlternado, extraDeAlimento,
-  kcalDeExtra, modoDeRecetas, pasoDeExtra, resumenDeRecetas, resumenDeFrutas, conFrutaAlternada, frutasDelCatalogo,
+  kcalDeExtra, modoDeRecetas, pasoDeExtra, resumenDeFrutas, conFrutaAlternada, frutasDelCatalogo,
   extrasDeIngesta, resumenDeExtras, textoDeDias, tocaElDia, claveDeIngesta, pegaDeReceta,
-  type ExtraFijo, type GustosParaMarcar, type PegaDeReceta, type RecetaDeIngesta, type RecetasDeIngesta,
+  aplicarPerfil, conPaqueteEnIngesta, idDePerfil, paquetesDeIngesta, perfilAplicado, perfilDeSlots, sinPaqueteEnIngesta,
+  type ExtraFijo, type GustosParaMarcar, type PegaDeReceta, type PerfilDeIngestas, type RecetaDeIngesta, type RecetasDeIngesta,
 } from '../utils/ingestaPersonalizada';
 import { coincideBusqueda, relevanciaDeBusqueda } from '../utils/busqueda';
 import { estaEnSuPlan, type ListaDeMenu } from '../utils/accesoARecetas';
@@ -19,6 +20,9 @@ import { macrosDeReceta } from '../utils/macrosDeReceta';
 import { etiquetaDeTiempo } from '../utils/tiempoDeReceta';
 import FotoDeReceta from './FotoDeReceta';
 import { alimentoDelCapricho, buscarCaprichos, caprichosPorGrupo, textoDeRacion, type CaprichoDelAtleta } from '../utils/caprichos';
+import { useConfirm } from '../hooks/useConfirm';
+import EditorDePaquete from './EditorDePaquete';
+import { BloquePaquetes, FichasDePaquetes, GuardarComoPerfil, HojaDePerfiles, LineaDePerfil, TiraDeSemana, cuentasDeLaSemana } from './PaquetesDeIngesta';
 import { Button, Icon, PanelLateral, ProgressBar, SearchField } from './ui';
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -29,12 +33,24 @@ import { Button, Icon, PanelLateral, ProgressBar, SearchField } from './ui';
    medida» (ingestaPersonalizada.ts): recetas cerradas y un extra fijo. En la
    tarjeta se ve una línea de resumen y el detalle se edita en un panel
    (versión B de las maquetas, elegida por Dani el 12-11).
+
+   Desde 12-2026 cada comida puede tirar de VARIOS paquetes, cada uno con sus
+   días, y los paquetes se ven en la propia tarjeta (PaquetesDeIngesta.tsx).
+   La semana entera se guarda como perfil para aplicarla a otro atleta.
    ═══════════════════════════════════════════════════════════════════════════ */
 
 interface Props {
   slots: MealSlotSpec[];
   onChange: (slots: MealSlotSpec[]) => void;
+  /** Ya resueltos (los de reglas, con su lista): para contar y para el generador. */
   paquetes: PaqueteDeRecetas[];
+  /** Como están guardados, y cómo guardarlos: con los dos se pueden crear y
+   *  editar paquetes desde aquí. */
+  paquetesGuardados?: PaqueteDeRecetas[];
+  onGuardarPaquetes?: (lista: PaqueteDeRecetas[]) => void;
+  /** Semanas guardadas (`recipeAccess/global.perfiles`) y cómo guardarlas. */
+  perfiles?: PerfilDeIngestas[];
+  onGuardarPerfiles?: (lista: PerfilDeIngestas[]) => void;
   catalogo: AlimentoCatalogo[];
   /** kcal de un día tipo, para decir cuánto le queda al plato. */
   kcalDelDia: number | null;
@@ -73,7 +89,9 @@ const fmt = (n: number) => n.toLocaleString('es-ES');
 
 type Vista = 'resumen' | 'recetas' | 'extra' | 'frutas';
 
-export default function IngestasDelMenu({ slots, onChange, paquetes, catalogo, kcalDelDia, diasConDieta, rotan, caprichosDelAtleta = [], gustos, listaDelAtleta, filtroDelAtleta, recetasDelAtleta = SIN_RECETAS }: Props) {
+const SIN_PERFILES: PerfilDeIngestas[] = [];
+
+export default function IngestasDelMenu({ slots, onChange, paquetes, paquetesGuardados, onGuardarPaquetes, perfiles = SIN_PERFILES, onGuardarPerfiles, catalogo, kcalDelDia, diasConDieta, rotan, caprichosDelAtleta = [], gustos, listaDelAtleta, filtroDelAtleta, recetasDelAtleta = SIN_RECETAS }: Props) {
   const pctSum = slots.reduce((s, sl) => s + sl.pct, 0);
   const [panel, setPanel] = useState<{ i: number; vista: Vista; raiz: Vista } | null>(null);
   const cambiar = (i: number, parche: Partial<MealSlotSpec>) => onChange(slots.map((s, idx) => (idx === i ? { ...s, ...parche } : s)));
@@ -81,16 +99,62 @@ export default function IngestasDelMenu({ slots, onChange, paquetes, catalogo, k
      vuelven si el coach regresa a «Solo las que yo elija». Antes se perdían
      todas al cambiar de modo (Dani, 25-11). Clave: la de cada ingesta. */
   const apartadas = useRef<Record<string, RecetaDeIngesta[]>>({});
+  /* Lo mismo con los paquetes y sus días al salir de «De paquetes». */
+  const paquetesApartados = useRef<Record<string, RecetasDeIngesta>>({});
   const cambiarRecetas = (i: number, recetas: RecetasDeIngesta | undefined) => {
     const antes = slots[i].recetas;
-    if (modoDeRecetas(antes) === 'estas' && modoDeRecetas(recetas) !== 'estas') apartadas.current[claveDeIngesta(slots[i], i)] = antes?.recetas ?? [];
+    const clave = claveDeIngesta(slots[i], i);
+    if (modoDeRecetas(antes) === 'estas' && modoDeRecetas(recetas) !== 'estas') apartadas.current[clave] = antes?.recetas ?? [];
+    if (modoDeRecetas(antes) === 'paquete' && modoDeRecetas(recetas) !== 'paquete') paquetesApartados.current[clave] = { paquetes: paquetesDeIngesta(antes), ...(antes?.sinLasSuyas ? { sinLasSuyas: true } : {}) };
     cambiar(i, { recetas });
   };
   const recuperarElegidas = (i: number) => cambiarRecetas(i, { recetas: apartadas.current[claveDeIngesta(slots[i], i)] ?? [] });
-  const nombreDePaquete = (id: string) => paquetes.find(p => p.id === id)?.nombre;
+  const recuperarPaquetes = (i: number) => cambiarRecetas(i, paquetesApartados.current[claveDeIngesta(slots[i], i)] ?? { paquetes: [] });
+  /** Las recetas del atleta que valen para cada comida: entran con sus paquetes. */
+  const suyasDe = (sl: MealSlotSpec) => recetasDelAtleta.filter(r => recipeMatchesSlot(r, sl.slot));
+
+  /* Añadir paquete (la lista de los que hay) y crear o editar uno desde aquí. */
+  const [anadiendo, setAnadiendo] = useState(false);
+  const [editando, setEditando] = useState<{ paquete: PaqueteDeRecetas; paraIngesta?: number } | null>(null);
+  const puedeEditar = !!paquetesGuardados && !!onGuardarPaquetes;
+  const { data: indice = SIN_RECETAS } = useQuery({ queryKey: ['indiceRecetas'], queryFn: cargarIndiceRecetas, staleTime: Infinity, enabled: !!editando });
+  const { confirm, ConfirmDialog } = useConfirm();
+  const guardarPaquete = (p: PaqueteDeRecetas) => {
+    if (!paquetesGuardados || !onGuardarPaquetes || !editando) return;
+    const nuevo = !p.id;
+    const conId = nuevo ? { ...p, id: idDePaquete(p.nombre, paquetesGuardados) } : p;
+    onGuardarPaquetes(nuevo ? [...paquetesGuardados, conId] : paquetesGuardados.map(x => (x.id === p.id ? conId : x)));
+    // Creado desde una comida: se le pone ya, todos los días.
+    const i = editando.paraIngesta;
+    if (nuevo && i != null) cambiarRecetas(i, conPaqueteEnIngesta(slots[i].recetas, conId.id));
+    setEditando(null);
+  };
+  const borrarPaquete = async (p: PaqueteDeRecetas) => {
+    if (!paquetesGuardados || !onGuardarPaquetes) return;
+    if (!await confirm(`¿Borrar el paquete «${p.nombre}»? Se borra para todos los atletas: las comidas que lo usen dejan de tirar de él.`)) return;
+    onGuardarPaquetes(paquetesGuardados.filter(x => x.id !== p.id));
+    onChange(slots.map(sl => (paquetesDeIngesta(sl.recetas).some(a => a.id === p.id) ? { ...sl, recetas: sinPaqueteEnIngesta(sl.recetas, p.id) } : sl)));
+    setEditando(null);
+  };
+
+  /* Perfiles: la semana entera de paquetes, guardada. */
+  const [hojaDePerfiles, setHojaDePerfiles] = useState(false);
+  const hayPaquetesPuestos = Object.keys(perfilDeSlots(slots)).length > 0;
+  const conPerfil = perfiles.some(p => perfilAplicado(slots, p));
+  const borrarPerfil = async (p: PerfilDeIngestas) => {
+    if (!onGuardarPerfiles) return;
+    if (!await confirm(`¿Borrar el perfil «${p.nombre}»? A quien ya se lo aplicaste se le queda como está.`)) return;
+    onGuardarPerfiles(perfiles.filter(x => x.id !== p.id));
+  };
   const nombreDeFruta = (id: string) => catalogo.find(a => a.id === id)?.nombre;
   const kcalDe = (sl: MealSlotSpec) => (kcalDelDia ? Math.round((kcalDelDia * sl.pct) / 100) : null);
-  const abrir = (i: number, vista: Vista) => setPanel({ i, vista, raiz: vista });
+  const abrir = (i: number, vista: Vista) => { setAnadiendo(false); setPanel({ i, vista, raiz: vista }); };
+  /** «+ Paquete» en la tarjeta: abre el panel ya en paquetes, con la lista para elegir. */
+  const anadirPaquete = (i: number) => {
+    if (modoDeRecetas(slots[i].recetas) !== 'paquete') recuperarPaquetes(i);
+    setPanel({ i, vista: 'resumen', raiz: 'resumen' });
+    setAnadiendo(true);
+  };
 
   const delPanel = panel ? slots[panel.i] : null;
 
@@ -101,6 +165,11 @@ export default function IngestasDelMenu({ slots, onChange, paquetes, catalogo, k
           <label htmlFor="weeklymenueditor-ingestas-de-la-anamnesis-ajustable" className="font-sans text-caption text-ink-2 uppercase">Ingestas (de la anamnesis, ajustable)</label>
           <span className={`font-mono text-caption font-bold ${pctSum === 100 ? 'text-success' : 'text-danger'}`}>Suma: {pctSum}%</span>
         </div>
+        {perfiles.length > 0 && (
+          <div className="mb-2">
+            <LineaDePerfil slots={slots} perfiles={perfiles} onAbrir={() => setHojaDePerfiles(true)} />
+          </div>
+        )}
         <div className="space-y-2">
           {slots.map((sl, i) => {
             const soloFruta = sl.fruta === 'solo';
@@ -131,14 +200,21 @@ export default function IngestasDelMenu({ slots, onChange, paquetes, catalogo, k
                   })}
                 </div>
 
-                <div className="flex items-center justify-between gap-3 border-t border-hairline pt-2">
+                {/* Los paquetes de la comida, a la vista (versión B, 15-12): se ponen
+                    y se quitan sin abrir el panel. Debajo, fruta y extra como siempre. */}
+                <div className="space-y-2 border-t border-hairline pt-2">
+                  <div className="flex items-start justify-between gap-3">
+                    {soloFruta
+                      ? <span />
+                      : <FichasDePaquetes sl={sl} paquetes={paquetes} haySuyas={suyasDe(sl).length > 0}
+                          onAbrir={() => abrir(i, 'resumen')} onAnadir={() => anadirPaquete(i)}
+                          onQuitar={id => cambiarRecetas(i, sinPaqueteEnIngesta(sl.recetas, id))} />}
+                    <button type="button" onClick={() => abrir(i, 'resumen')}
+                      className="mt-1 flex flex-shrink-0 items-center gap-1 font-sans text-caption font-bold text-accent-ink hover:text-ink">
+                      <Icon name="tune" size="s" />A medida
+                    </button>
+                  </div>
                     <p className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 font-sans text-caption text-ink-2">
-                      {!soloFruta && (
-                        <span className="inline-flex items-center gap-1">
-                          <Icon name="skillet" size="s" className={modoDeRecetas(sl.recetas) === 'lista' ? 'text-ink-3' : 'text-accent-ink'} />
-                          {resumenDeRecetas(sl.recetas, nombreDePaquete)}
-                        </span>
-                      )}
                       {sl.fruta && (
                         <span className="inline-flex items-center gap-1">
                           <Icon name="nutrition" size="s" className={sl.frutas?.length ? 'text-accent-ink' : 'text-ink-3'} />
@@ -152,15 +228,19 @@ export default function IngestasDelMenu({ slots, onChange, paquetes, catalogo, k
                         </span>
                       )}
                     </p>
-                    <button type="button" onClick={() => abrir(i, 'resumen')}
-                      className="flex flex-shrink-0 items-center gap-1 font-sans text-caption font-bold text-accent-ink hover:text-ink">
-                      <Icon name="tune" size="s" />A medida
-                    </button>
-                  </div>
+                  {!soloFruta && paquetesDeIngesta(sl.recetas).length > 0 && (
+                    <TiraDeSemana cuentas={cuentasDeLaSemana(sl, paquetes, suyasDe(sl).map(r => r.id))} diasConDieta={diasConDieta} compacta />
+                  )}
+                </div>
               </div>
             );
           })}
         </div>
+        {onGuardarPerfiles && hayPaquetesPuestos && !conPerfil && (
+          <div className="mt-2">
+            <GuardarComoPerfil onGuardar={nombre => onGuardarPerfiles([...perfiles, { id: idDePerfil(nombre, perfiles), nombre, porComida: perfilDeSlots(slots) }])} />
+          </div>
+        )}
       </div>
 
       {panel && delPanel && (
@@ -185,7 +265,11 @@ export default function IngestasDelMenu({ slots, onChange, paquetes, catalogo, k
                   <>
                     <BloqueRecetas sl={delPanel} paquetes={paquetes} dias={diasConDieta.length} rotan={rotan} gustos={gustos} suyas={recetasDelAtleta}
                       onChange={recetas => cambiarRecetas(panel.i, recetas)} onElegirAMano={() => recuperarElegidas(panel.i)}
-                      onAbrir={() => setPanel({ ...panel, vista: 'recetas' })} />
+                      onAbrir={() => setPanel({ ...panel, vista: 'recetas' })}
+                      diasConDieta={diasConDieta} suyasDeLaComida={suyasDe(delPanel)} anadiendo={anadiendo} onAnadiendo={setAnadiendo}
+                      onDePaquetes={() => recuperarPaquetes(panel.i)}
+                      onNuevo={puedeEditar ? () => setEditando({ paquete: { id: '', nombre: '', recipeIds: [], comidas: [delPanel.slot] }, paraIngesta: panel.i }) : undefined}
+                      onEditar={puedeEditar ? id => { const p = paquetesGuardados!.find(x => x.id === id); if (p) setEditando({ paquete: p }); } : undefined} />
                     <div className="border-t border-hairline" />
                   </>
                 )}
@@ -237,15 +321,27 @@ export default function IngestasDelMenu({ slots, onChange, paquetes, catalogo, k
           )}
         </PanelLateral>
       )}
+
+      {hojaDePerfiles && (
+        <HojaDePerfiles slots={slots} perfiles={perfiles} paquetes={paquetes}
+          onAplicar={p => { onChange(aplicarPerfil(slots, p)); setHojaDePerfiles(false); }}
+          onBorrar={onGuardarPerfiles ? borrarPerfil : undefined}
+          onCerrar={() => setHojaDePerfiles(false)} />
+      )}
+      <EditorDePaquete paquete={editando?.paquete ?? null} recetas={indice}
+        onCerrar={() => setEditando(null)} onGuardar={guardarPaquete} onBorrar={p => void borrarPaquete(p)} />
+      <ConfirmDialog />
     </div>
   );
 }
 
 /* ── De qué recetas tira la comida ─────────────────────────────────────────── */
 
-function BloqueRecetas({ sl, paquetes, dias, rotan, gustos, suyas, onChange, onElegirAMano, onAbrir }: {
+function BloqueRecetas({ sl, paquetes, dias, rotan, gustos, suyas, onChange, onElegirAMano, onAbrir, diasConDieta, suyasDeLaComida, anadiendo, onAnadiendo, onDePaquetes, onNuevo, onEditar }: {
   sl: MealSlotSpec; paquetes: PaqueteDeRecetas[]; dias: number; rotan: boolean; gustos?: GustosParaMarcar; suyas: Recipe[];
   onChange: (r: RecetasDeIngesta | undefined) => void; onElegirAMano: () => void; onAbrir: () => void;
+  diasConDieta: WeekDay[]; suyasDeLaComida: Recipe[]; anadiendo: boolean; onAnadiendo: (v: boolean) => void;
+  onDePaquetes: () => void; onNuevo?: () => void; onEditar?: (id: string) => void;
 }) {
   const modo = modoDeRecetas(sl.recetas);
   const elegidas = sl.recetas?.recetas ?? [];
@@ -258,20 +354,18 @@ function BloqueRecetas({ sl, paquetes, dias, rotan, gustos, suyas, onChange, onE
         <button type="button" role="radio" aria-checked={modo === 'lista'} onClick={() => onChange(undefined)} className={pildora(modo === 'lista')}>
           De su lista
         </button>
+        <button type="button" role="radio" aria-checked={modo === 'paquete'} onClick={() => { if (modo !== 'paquete') onDePaquetes(); }} className={pildora(modo === 'paquete')}>
+          <Icon name="inventory_2" size="s" />De paquetes
+        </button>
         <button type="button" role="radio" aria-checked={modo === 'estas'} onClick={() => { if (modo !== 'estas') onElegirAMano(); }} className={pildora(modo === 'estas')}>
           Solo las que yo elija
         </button>
-        {paquetes.map(p => {
-          const activo = sl.recetas?.paqueteId === p.id;
-          return (
-            <button key={p.id} type="button" role="radio" aria-checked={activo} onClick={() => onChange({ paqueteId: p.id })} className={pildora(activo)}>
-              <Icon name="inventory_2" size="s" />{p.nombre}
-            </button>
-          );
-        })}
       </div>
       {modo === 'lista' && <p className="font-sans text-caption text-ink-3">Como hasta ahora: cualquier receta de su lista que cuadre.</p>}
-      {modo === 'paquete' && <p className="font-sans text-caption text-ink-3">Solo las recetas de ese paquete que sirvan para esta comida.</p>}
+      {modo === 'paquete' && (
+        <BloquePaquetes sl={sl} paquetes={paquetes} diasConDieta={diasConDieta} suyas={suyasDeLaComida}
+          anadiendo={anadiendo} onAnadiendo={onAnadiendo} onChange={onChange} onNuevo={onNuevo} onEditar={onEditar} />
+      )}
       {modo === 'estas' && (
         <>
           {elegidas.length > 0 && (

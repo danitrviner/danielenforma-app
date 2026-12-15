@@ -23,6 +23,8 @@ import {
 } from '../utils/seleccionDeRecetas';
 import { Icon, Skeleton } from './ui';
 import EditorDePaquete from './EditorDePaquete';
+import { resolverPaquetes } from '../utils/paquetesDeRecetas';
+import { esPlatoDelRecetario } from '../db/recetasHidratacion';
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Recetas del atleta › Ajustes finos › Filtros por dieta (RecetasDelAtletaPanel)
@@ -161,6 +163,9 @@ export default function RecetasDelGeneradorPanel({
 
   const seleccion: SeleccionDeRecetas = reglas?.seleccion ?? {};
   const paquetes = global?.paquetes ?? SIN_PAQUETES;
+  // Los que van por reglas, con su lista hecha: para filtrar y contar. Se edita `paquetes`.
+  const paquetesResueltos = useMemo(() => resolverPaquetes(paquetes, indice.filter(esPlatoDelRecetario)), [paquetes, indice]);
+  const cuantasEn = (p: PaqueteDeRecetas) => paquetesResueltos.find(x => x.id === p.id)?.recipeIds.length ?? p.recipeIds.length;
   const gustan = useMemo(() => onboarding?.likedFoods ?? [], [onboarding]);
   const noGustan = useMemo(() => onboarding?.dislikedFoods ?? [], [onboarding]);
 
@@ -240,7 +245,7 @@ export default function RecetasDelGeneradorPanel({
   }, [onboarding, nutritionConfig]);
 
   const recuento = (f: FiltroDeRecetas) => {
-    const pasa = compilarFiltro(f, paquetes);
+    const pasa = compilarFiltro(f, paquetesResueltos);
     return franjas.map(slot => ({
       slot, total: pool.filter(r => (r.intakeTypes ?? []).includes(slot) && pasa(r)).length,
     }));
@@ -263,10 +268,10 @@ export default function RecetasDelGeneradorPanel({
   const resumen = (f: FiltroDeRecetas) => resumenDeFiltro(f, id => paquetes.find(p => p.id === id)?.nombre, dishTypeLabel);
   const diasConTiempo = seleccion.diasConTiempo ?? [];
   const idLista = `alimentos-${athleteEmail}`;
-  const coincidencias: Recipe[] = verRecetas ? pool.filter(compilarFiltro(filtroAbierto, paquetes)) : [];
+  const coincidencias: Recipe[] = verRecetas ? pool.filter(compilarFiltro(filtroAbierto, paquetesResueltos)) : [];
 
   const guardarComoPaquete = () => {
-    const ids = pool.filter(compilarFiltro(filtroAbierto, paquetes)).map(r => r.id);
+    const ids = pool.filter(compilarFiltro(filtroAbierto, paquetesResueltos)).map(r => r.id);
     setEditando({ id: '', nombre: resumen(filtroAbierto).slice(0, 40), recipeIds: ids });
   };
 
@@ -339,9 +344,9 @@ export default function RecetasDelGeneradorPanel({
           const on = (filtroAbierto.paquetes ?? []).includes(p.id);
           return (
             <span key={p.id} className="inline-flex items-center">
-              <Ficha tono={on ? 'on' : 'off'} icono="inventory_2" titulo={`${p.recipeIds.length} recetas`}
+              <Ficha tono={on ? 'on' : 'off'} icono="inventory_2" titulo={`${cuantasEn(p)} recetas`}
                 onClick={() => cambiarAbierto({ paquetes: alternar(filtroAbierto.paquetes, p.id) })}>
-                {p.nombre} · {p.recipeIds.length}
+                {p.nombre} · {cuantasEn(p)}
               </Ficha>
               <button type="button" onClick={() => setEditando(p)} aria-label={`Editar paquete ${p.nombre}`}
                 className="flex h-8 w-7 items-center justify-center text-ink-3 hover:text-ink">

@@ -4,7 +4,7 @@ import { violatesHealthConditions } from './dietaryRestrictions.js';
 import { ingredientMatch, violatesDietType } from './foodPrefs.js';
 import { familiaDeExtra } from './extrasDelCatalogo.js';
 import type { FrutaEnIngesta, MealSlotSpec } from './menuEngine.js';
-import type { PaqueteDeRecetas } from './seleccionDeRecetas.js';
+import { idsDePaqueteEn, type PaqueteDeRecetas } from './seleccionDeRecetas.js';
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Ingesta a medida en el generador de menús (11-2026)
@@ -30,12 +30,25 @@ const NOMBRE_CORTO: Record<WeekDay, string> = { mon: 'lun', tue: 'mar', wed: 'mi
 
 export interface RecetaDeIngesta { id: string; nombre: string; foto?: string; kcal?: number }
 
+/** Un paquete puesto en una comida, los días que diga el coach. */
+export interface PaqueteEnIngesta {
+  id: string;
+  /** Días que toca. Ausente = todos. */
+  dias?: WeekDay[];
+}
+
 /** De qué recetas tira una ingesta. Ausente = las de su lista. */
 export interface RecetasDeIngesta {
   /** Solo estas (el menú rota entre ellas y «cambiar comida» no ofrece otras). */
   recetas?: RecetaDeIngesta[];
-  /** Solo las de este paquete del coach. */
+  /** Legado (antes del 12-2026): un solo paquete, todos los días. */
   paqueteId?: string;
+  /** Varios paquetes, cada uno con sus días («rápidos de lunes a viernes, de
+   *  finde el sábado y el domingo»). Un día sin paquete sale de su lista. */
+  paquetes?: PaqueteEnIngesta[];
+  /** Con paquetes, las recetas que se crea el atleta en su diario entran solas.
+   *  Esto lo apaga. */
+  sinLasSuyas?: boolean;
 }
 
 /** Algo fijo además del plato: «1 onza de chocolate de lunes a viernes». */
@@ -57,8 +70,38 @@ export interface ExtraFijo {
 export type ModoDeRecetas = 'lista' | 'estas' | 'paquete';
 
 export function modoDeRecetas(r: RecetasDeIngesta | undefined): ModoDeRecetas {
-  if (r?.paqueteId) return 'paquete';
+  if (r?.paqueteId || r?.paquetes) return 'paquete';
   return r?.recetas ? 'estas' : 'lista';
+}
+
+/** Los paquetes de la comida, vengan del campo nuevo o del de antes. */
+export function paquetesDeIngesta(r: RecetasDeIngesta | undefined): PaqueteEnIngesta[] {
+  if (r?.paquetes) return r.paquetes;
+  return r?.paqueteId ? [{ id: r.paqueteId }] : [];
+}
+
+const ENTRE_SEMANA: WeekDay[] = ['mon', 'tue', 'wed', 'thu', 'fri'];
+const FINDE: WeekDay[] = ['sat', 'sun'];
+const mismosDias = (a: readonly WeekDay[], b: readonly WeekDay[]) => a.length === b.length && b.every(d => a.includes(d));
+
+/** «» (todos), «L-V», «S-D» o las iniciales: lo que cabe en una ficha. */
+export function etiquetaDeDias(dias: readonly WeekDay[] | undefined): string {
+  if (!dias || mismosDias(dias, DIAS_SEMANA)) return '';
+  if (mismosDias(dias, ENTRE_SEMANA)) return 'L-V';
+  if (mismosDias(dias, FINDE)) return 'S-D';
+  return DIAS_SEMANA.filter(d => dias.includes(d)).map(d => INICIAL_DE_DIA[d]).join(' ');
+}
+
+/** Pone o cambia un paquete en la comida (los siete días se guardan como «todos»). */
+export function conPaqueteEnIngesta(r: RecetasDeIngesta | undefined, id: string, dias?: readonly WeekDay[]): RecetasDeIngesta {
+  const uno: PaqueteEnIngesta = !dias || mismosDias(dias, DIAS_SEMANA) ? { id } : { id, dias: DIAS_SEMANA.filter(d => dias.includes(d)) };
+  const actuales = paquetesDeIngesta(r);
+  const paquetes = actuales.some(a => a.id === id) ? actuales.map(a => (a.id === id ? uno : a)) : [...actuales, uno];
+  return { paquetes, ...(r?.sinLasSuyas ? { sinLasSuyas: true } : {}) };
+}
+
+export function sinPaqueteEnIngesta(r: RecetasDeIngesta | undefined, id: string): RecetasDeIngesta {
+  return { paquetes: paquetesDeIngesta(r).filter(a => a.id !== id), ...(r?.sinLasSuyas ? { sinLasSuyas: true } : {}) };
 }
 
 const r5 = (n: number) => Math.round(n / 5) * 5;
@@ -165,7 +208,13 @@ export function textoDeDias(dias: readonly WeekDay[] | undefined, diasConDieta: 
 /** «De su lista», «3 recetas a elegir», «Paquete Desayunos rápidos». */
 export function resumenDeRecetas(r: RecetasDeIngesta | undefined, nombreDePaquete: (id: string) => string | undefined): string {
   const modo = modoDeRecetas(r);
-  if (modo === 'paquete') return `Paquete ${nombreDePaquete(r!.paqueteId!) ?? ''}`.trim();
+  if (modo === 'paquete') {
+    const puestos = paquetesDeIngesta(r);
+    if (puestos.length === 0) return 'Sin paquetes';
+    if (puestos.length > 1) return `${puestos.length} paquetes`;
+    const dias = etiquetaDeDias(puestos[0].dias);
+    return `Paquete ${nombreDePaquete(puestos[0].id) ?? ''}`.trim() + (dias ? ` (${dias})` : '');
+  }
   if (modo === 'lista') return 'De su lista';
   const n = r!.recetas!.length;
   return n === 0 ? 'Sin recetas elegidas' : n === 1 ? 'Siempre la misma receta' : `${n} recetas a elegir`;
@@ -183,11 +232,44 @@ export function avisoDeRecetas(r: RecetasDeIngesta | undefined, diasConDieta: nu
   return null;
 }
 
-/** Ids entre los que elige el generador en esa ingesta; null = sin cerrar. */
-export function idsCerrados(r: RecetasDeIngesta | undefined, paquetes: readonly PaqueteDeRecetas[] = []): string[] | null {
+/** Para qué comida y qué días se pregunta, y las recetas que se ha creado él. */
+export interface ContextoDeIngesta {
+  /** Franja (1-5): de un paquete con reglas solo valen las de esa comida. */
+  slot?: number;
+  /** Días para los que se elige. Ausente = la semana entera (todos sus paquetes). */
+  dias?: readonly WeekDay[];
+  /** Recetas del atleta (su diario): entran con los paquetes salvo `sinLasSuyas`. */
+  suyas?: readonly string[];
+}
+
+/** Paquetes que tocan esos días. Una tanda de varios días (batch cooking) se
+ *  cocina una vez: valen los que cubren todos y, si ninguno, los que cubren alguno. */
+function paquetesQueTocan(puestos: readonly PaqueteEnIngesta[], dias?: readonly WeekDay[]): readonly PaqueteEnIngesta[] {
+  if (!dias?.length) return puestos;
+  const todos = puestos.filter(a => !a.dias || dias.every(d => a.dias!.includes(d)));
+  if (todos.length > 0 || dias.length === 1) return todos;
+  return puestos.filter(a => dias.some(d => a.dias!.includes(d)));
+}
+
+/** Ids entre los que elige el generador en esa ingesta; null = sin cerrar (un
+ *  día sin paquete, o con paquetes vacíos, sale de su lista). */
+export function idsCerrados(
+  r: RecetasDeIngesta | undefined, paquetes: readonly PaqueteDeRecetas[] = [], ctx: ContextoDeIngesta = {},
+): string[] | null {
   const modo = modoDeRecetas(r);
-  const ids = modo === 'paquete' ? paquetes.find(p => p.id === r!.paqueteId)?.recipeIds : modo === 'estas' ? r!.recetas!.map(x => x.id) : undefined;
-  return ids && ids.length > 0 ? ids : null;
+  if (modo === 'lista') return null;
+  if (modo === 'estas') {
+    const ids = r!.recetas!.map(x => x.id);
+    return ids.length > 0 ? ids : null;
+  }
+  const ids = new Set<string>();
+  for (const a of paquetesQueTocan(paquetesDeIngesta(r), ctx.dias)) {
+    const p = paquetes.find(x => x.id === a.id);
+    if (p) for (const id of idsDePaqueteEn(p, ctx.slot)) ids.add(id);
+  }
+  if (ids.size === 0) return null;
+  if (!r!.sinLasSuyas) for (const id of ctx.suyas ?? []) ids.add(id);
+  return [...ids];
 }
 
 /* ── Recetas que chocan con el atleta (25-11) ──────────────────────────────── */
@@ -329,17 +411,16 @@ export function comidasFueraDeAMedida(
   days: readonly Pick<MenuDay, 'day' | 'meals'>[],
   slots: readonly Pick<MealSlotSpec, 'slot' | 'recetas'>[],
   paquetes: readonly PaqueteDeRecetas[] = [],
+  suyas: readonly string[] = [],
 ): ComidaFueraDeAMedida[] {
-  const cerradas = slots.map(sl => {
-    const ids = idsCerrados(sl.recetas, paquetes);
-    return ids ? new Set(ids) : null;
-  });
   const out: ComidaFueraDeAMedida[] = [];
   for (const d of days) {
     d.meals.forEach((m, i) => {
-      const ids = cerradas[i];
-      if (!ids || m.soloFruta || !m.recipeId || m.slot !== slots[i].slot) return;
-      if (!ids.has(m.recipeId)) out.push({ day: d.day, mealIdx: i, slot: m.slot });
+      const sl = slots[i];
+      if (!sl || m.soloFruta || !m.recipeId || m.slot !== sl.slot) return;
+      // Día a día: con paquetes por días, lo cerrado cambia de un día a otro.
+      const ids = idsCerrados(sl.recetas, paquetes, { slot: sl.slot, dias: [d.day], suyas });
+      if (ids && !ids.includes(m.recipeId)) out.push({ day: d.day, mealIdx: i, slot: m.slot });
     });
   }
   return out;
@@ -359,4 +440,68 @@ export function textoDeFueraDeAMedida(fuera: readonly ComidaFueraDeAMedida[]): s
     return `${n} ${n === 1 ? uno : varios}`;
   });
   return partes.length <= 1 ? (partes[0] ?? '') : `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}`;
+}
+
+/* ── Perfiles: la semana entera, guardada (12-2026) ─────────────────────────── */
+
+/** Qué paquetes lleva cada comida, con nombre, para aplicarlo a otro atleta
+ *  de un toque («Sin tiempo entre semana»). Va por FRANJA (1-5), no por
+ *  posición: sirve aunque el otro atleta haga otro número de comidas. Se guarda
+ *  en `recipeAccess/global.perfiles`. */
+export interface PerfilDeIngestas {
+  id: string;
+  nombre: string;
+  nota?: string;
+  porComida: Record<number, RecetasDeIngesta>;
+}
+
+/** Lo que un perfil guarda de una comida: solo sus paquetes. Las recetas
+ *  elegidas a mano son de ese atleta y no viajan. */
+function soloPaquetes(r: RecetasDeIngesta | undefined): RecetasDeIngesta | undefined {
+  const puestos = paquetesDeIngesta(r);
+  if (modoDeRecetas(r) !== 'paquete' || puestos.length === 0) return undefined;
+  return { paquetes: puestos.map(a => (a.dias ? { id: a.id, dias: a.dias } : { id: a.id })), ...(r!.sinLasSuyas ? { sinLasSuyas: true } : {}) };
+}
+
+/** Los paquetes de las comidas del editor, como los guardaría un perfil. */
+export function perfilDeSlots(slots: readonly Pick<MealSlotSpec, 'slot' | 'recetas'>[]): Record<number, RecetasDeIngesta> {
+  const out: Record<number, RecetasDeIngesta> = {};
+  for (const sl of slots) {
+    const r = soloPaquetes(sl.recetas);
+    if (r && !out[sl.slot]) out[sl.slot] = r;
+  }
+  return out;
+}
+
+/** Aplica un perfil: sustituye los paquetes de cada comida. Una comida que el
+ *  perfil no nombra vuelve a su lista, salvo que tenga recetas elegidas a mano
+ *  (esas son del atleta y se respetan). Porcentajes, fruta y extras no se tocan. */
+export function aplicarPerfil<T extends Pick<MealSlotSpec, 'slot' | 'recetas'>>(slots: readonly T[], perfil: Pick<PerfilDeIngestas, 'porComida'>): T[] {
+  return slots.map(sl => {
+    const delPerfil = soloPaquetes(perfil.porComida[sl.slot]);
+    if (delPerfil) return { ...sl, recetas: delPerfil };
+    if (modoDeRecetas(sl.recetas) !== 'paquete') return sl;
+    const { recetas: _fuera, ...resto } = sl;
+    return resto as T;
+  });
+}
+
+/** ¿Tiene ya las comidas tal cual las deja el perfil? */
+export function perfilAplicado(slots: readonly Pick<MealSlotSpec, 'slot' | 'recetas'>[], perfil: Pick<PerfilDeIngestas, 'porComida'>): boolean {
+  const limpio = (r: RecetasDeIngesta | undefined) => JSON.stringify(soloPaquetes(r) ?? null);
+  return slots.every(sl => limpio(sl.recetas) === limpio(perfil.porComida[sl.slot]));
+}
+
+/** «Desayunos rápidos + Las de finde», o «Su lista»: una celda de la vista previa. */
+export function celdaDePerfil(r: RecetasDeIngesta | undefined, dias: readonly WeekDay[], nombreDePaquete: (id: string) => string | undefined): string {
+  const nombres = paquetesDeIngesta(r).filter(a => !a.dias || dias.some(d => a.dias!.includes(d))).map(a => nombreDePaquete(a.id) ?? 'Paquete borrado');
+  return nombres.length > 0 ? nombres.join(' + ') : 'Su lista';
+}
+
+/** Id nuevo para un perfil: legible y sin colisiones. */
+export function idDePerfil(nombre: string, existentes: readonly Pick<PerfilDeIngestas, 'id'>[]): string {
+  const base = nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'perfil';
+  let id = base;
+  for (let i = 2; existentes.some(p => p.id === id); i++) id = `${base}-${i}`;
+  return id;
 }
