@@ -213,7 +213,7 @@ export default function RecetasDelAtletaPanel({ athleteEmail, athleteUid, diets,
   const paquetes = global?.paquetes ?? SIN_PAQUETES;
   // Los que van por reglas, con su lista hecha: para contar y para pasarlos al plan.
   // `paquetes` sigue siendo lo guardado, que es lo que se edita.
-  const paquetesResueltos = useMemo(() => resolverPaquetes(paquetes, indice.filter(esPlatoDelRecetario)), [paquetes, indice]);
+  const paquetesResueltos = useMemo(() => resolverPaquetes(paquetes, indice.filter(esPlatoDelRecetario), global?.listaMenu), [paquetes, indice, global?.listaMenu]);
   const idsDelPaquete = (p: PaqueteDeRecetas) => paquetesResueltos.find(x => x.id === p.id)?.recipeIds ?? p.recipeIds;
   const recsGuardadas = doc?.recomendadas ?? SIN_IDS;
   const reglas = useMemo(() => doc?.reglas ?? [], [doc]);

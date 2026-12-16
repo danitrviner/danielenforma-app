@@ -209,7 +209,7 @@ export default function RecipeBuilderScreen({ coachId }: Props) {
   const { data: accesoGlobal } = useQuery({ queryKey: accesoGlobalKey, queryFn: getAccesoGlobalARecetas });
   const paquetes = useMemo(() => accesoGlobal?.paquetes ?? [], [accesoGlobal?.paquetes]);
   // Los que van por reglas, con su lista hecha: para ver y contar. Se guarda `paquetes`.
-  const paquetesResueltos = useMemo(() => resolverPaquetes(paquetes, indiceRecetas.filter(esPlatoDelRecetario)), [paquetes, indiceRecetas]);
+  const paquetesResueltos = useMemo(() => resolverPaquetes(paquetes, indiceRecetas.filter(esPlatoDelRecetario), accesoGlobal?.listaMenu), [paquetes, indiceRecetas, accesoGlobal?.listaMenu]);
   const idsDe = (p: PaqueteDeRecetas) => paquetesResueltos.find(x => x.id === p.id)?.recipeIds ?? p.recipeIds;
   const [guardandoReceta, setGuardandoReceta] = useState(false);
   const cambiarComida = async (r: Recipe, franja: number) => {

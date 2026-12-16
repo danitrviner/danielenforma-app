@@ -66,7 +66,7 @@ export async function generarMenuSiToca(athleteEmail: string, coachId: string, c
   // Los paquetes con reglas se llenan contra el recetario (paquetesDeRecetas.ts).
   const guardados = acceso.paquetes ?? [];
   const paquetes = hayPaquetesConReglas(guardados)
-    ? resolverPaquetes(guardados, (await cargarIndiceRecetas()).filter(esPlatoDelRecetario))
+    ? resolverPaquetes(guardados, (await cargarIndiceRecetas()).filter(esPlatoDelRecetario), acceso.listaMenu)
     : guardados;
   const prefs: GeneratorPrefs = {
     allergies: onboarding?.allergies ?? [],

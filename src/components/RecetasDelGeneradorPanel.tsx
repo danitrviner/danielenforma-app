@@ -164,7 +164,7 @@ export default function RecetasDelGeneradorPanel({
   const seleccion: SeleccionDeRecetas = reglas?.seleccion ?? {};
   const paquetes = global?.paquetes ?? SIN_PAQUETES;
   // Los que van por reglas, con su lista hecha: para filtrar y contar. Se edita `paquetes`.
-  const paquetesResueltos = useMemo(() => resolverPaquetes(paquetes, indice.filter(esPlatoDelRecetario)), [paquetes, indice]);
+  const paquetesResueltos = useMemo(() => resolverPaquetes(paquetes, indice.filter(esPlatoDelRecetario), global?.listaMenu), [paquetes, indice, global?.listaMenu]);
   const cuantasEn = (p: PaqueteDeRecetas) => paquetesResueltos.find(x => x.id === p.id)?.recipeIds.length ?? p.recipeIds.length;
   const gustan = useMemo(() => onboarding?.likedFoods ?? [], [onboarding]);
   const noGustan = useMemo(() => onboarding?.dislikedFoods ?? [], [onboarding]);

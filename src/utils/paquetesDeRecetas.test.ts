@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import type { Recipe, WeekDay } from '../types';
 import type { PaqueteDeRecetas } from './seleccionDeRecetas';
 import {
-  comidasDePaquete, cumpleReglas, esDeLaComida, paqueteParaGuardar, recetasDePaquete, resolverPaquetes, resumenDeReglas, saborDeReceta,
+  comidasDePaquete, cumpleReglas, esDeLaComida, idsDeLaLista, limpiarReglas, paqueteParaGuardar, recetasDePaquete, reglasVacias, resolverPaquetes,
+  resumenDeReglas, saborDeReceta,
 } from './paquetesDeRecetas';
 import {
   aplicarPerfil, celdaDePerfil, comidasFueraDeAMedida, conPaqueteEnIngesta, etiquetaDeDias, idsCerrados, modoDeRecetas, perfilAplicado,
@@ -94,6 +95,33 @@ describe('paquete que se llena solo', () => {
     expect(comidasDePaquete({})).toBe('Cualquier comida');
     expect(esDeLaComida({ comidas: [1] }, 5)).toBe(false);
     expect(esDeLaComida({}, 5)).toBe(true);
+  });
+});
+
+describe('solo mi lista del menú', () => {
+  const deLista: PaqueteDeRecetas = { id: 'l', nombre: 'Rápidos de mi lista', recipeIds: [], comidas: [1], reglas: { maxMin: 5, soloLista: true } };
+  const LISTA = ['cereales', 'tostada', 'arroz', 'revuelto', 'tortitas'];
+  it('las reglas solo buscan en la lista del coach', () => {
+    expect(resolverPaquetes([deLista], RECETARIO, LISTA)[0].recipeIds).toEqual(['cereales', 'tostada']);
+    // El mismo paquete sin la marca tira de todo el recetario.
+    expect(resolverPaquetes([{ ...deLista, reglas: { maxMin: 5 } }], RECETARIO, LISTA)[0].recipeIds).toEqual(['cereales', 'tostada', 'tostada-jamon']);
+  });
+  it('una fijada entra aunque no esté en la lista', () => {
+    expect(resolverPaquetes([{ ...deLista, recipeIds: ['sandwich'] }], RECETARIO, LISTA)[0].recipeIds).toEqual(['sandwich', 'cereales', 'tostada']);
+  });
+  it('sin lista propia cuentan las Rápidas', () => {
+    const conBasicas = RECETARIO.map(r => (r.id === 'tostada-jamon' ? { ...r, basica: true } : r));
+    expect([...idsDeLaLista(conBasicas, undefined)]).toEqual(['tostada-jamon']);
+    expect(resolverPaquetes([deLista], conBasicas)[0].recipeIds).toEqual(['tostada-jamon']);
+    expect(resolverPaquetes([deLista], conBasicas, [])[0].recipeIds).toEqual(['tostada-jamon']);
+  });
+  it('se guarda, se resume y sin saber la lista no filtra', () => {
+    expect(limpiarReglas({ soloLista: true, sin: [] })).toEqual({ soloLista: true });
+    expect(limpiarReglas({ soloLista: false, maxMin: 5 })).toEqual({ maxMin: 5 });
+    expect(reglasVacias({ soloLista: true })).toBe(false);
+    expect(resumenDeReglas({ soloLista: true, maxMin: 5 })).toBe('De tu lista · hasta 5 min');
+    expect(cumpleReglas(RECETARIO[2], { maxMin: 5, soloLista: true })).toBe(true);
+    expect(cumpleReglas(RECETARIO[2], { maxMin: 5, soloLista: true }, new Set(LISTA))).toBe(false);
   });
 });
 

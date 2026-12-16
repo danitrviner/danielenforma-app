@@ -63,6 +63,9 @@ export interface ReglasDePaquete {
   platos?: DishType[];
   con?: string[];
   sin?: string[];
+  /** Solo recetas de la lista del menú del coach (las que ha revisado), no de
+   *  todo el recetario. Las fijadas entran igual. */
+  soloLista?: boolean;
 }
 
 /** Conjunto de recetas con nombre que el coach monta una vez y reutiliza.
