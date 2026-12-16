@@ -225,6 +225,9 @@ export async function getOnboardingCompleto(email: string): Promise<string> {
     objetivo: {
       cuerpo: ob.goalBody ?? null,
       capacidad: ob.goalCapacity ?? null,
+      loQueQuiere: ob.goalMain ?? null,
+      en3MesesSeDariaPorSatisfecho: markAthleteText(ob.goalShortTerm),
+      enUnAnoLeGustaria: markAthleteText(ob.goalLongTerm),
       comoSeVeAlLograrlo: markAthleteText(ob.goalFreeText),
       paraCuandoYPorQue: markAthleteText(ob.goalTimelineMotivation),
       queEsperaDeSuEntrenador: markAthleteText(ob.coachExpectations),

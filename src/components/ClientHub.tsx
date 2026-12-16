@@ -11,10 +11,8 @@ import {
   Questionnaire, QuestionnaireAssignment, QuestionnaireResponse,
   OnboardingData, WeekDay, OnboardingTemplateQuestion, WeeklyMenu,
 } from '../types';
-import { computeAdherenceScore, scoreStyle, SIN_DATOS_ADHERENCIA } from '../utils/adherence';
 import { atletasActivos } from '../utils/atletas';
 import { makeId } from './nutrition/dietHelpers';
-import { computeAverageRir } from '../utils/rirStats';
 import { avisosActivos } from '../utils/avisosDelCoach';
 import { hoyIsoLocal } from '../utils/trainingWeek';
 import { leerSexo } from '../utils/athleteProfileSignals';
@@ -449,13 +447,7 @@ export default function ClientHub({
     c => c.userId === athlete.userId || c.email.toLowerCase() === athlete.email.toLowerCase()
   );
 
-  const adherence = computeAdherenceScore(assignments, athleteCheckins);
-  const adh        = adherence.hasData ? scoreStyle(adherence.score) : SIN_DATOS_ADHERENCIA;
-
   // ── Resumen del Hub (F3.13b) ──────────────────────────────────────────────
-  // RIR medio de las últimas 4 semanas (rirStats.ts) — el peso más reciente lo
-  // calcula ClientOverviewCard internamente con el mismo criterio.
-  const avgRir = computeAverageRir(athleteLogs);
   // "Próxima revisión" del handoff = el próximo check-in que el coach aún no
   // ha revisado (sin feedback ni aprobar) — es exactamente lo que Revisiones
   // resuelve, así que el CTA salta directo ahí.
@@ -688,7 +680,7 @@ export default function ClientHub({
           ClientFichaPanel), diseñados sin mirarse, con la nota del coach y la
           lista de actividad duplicadas cada una en el suyo. ClientFichaPanel
           es ahora el dueño de la ficha entera y monta la ficha viva por dentro
-          — ver la cabecera de ese archivo para el orden de los 4 bloques. */
+          — ver la cabecera de ese archivo (rediseño del 03-12-2026). */
       case 'ficha':
         return (
         <ClientFichaPanel
@@ -708,9 +700,6 @@ export default function ClientHub({
           coachReports={coachReports}
           athleteLogs={athleteLogs}
           bodyweightLogs={bodyweightLogs}
-          adherenceScore={adherence.hasData ? adherence.score : null}
-          adherenceStyle={adh}
-          averageRir={avgRir}
         />
       );
 

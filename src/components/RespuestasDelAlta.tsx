@@ -5,7 +5,7 @@ import { dishTypeLabel } from '../utils/dishTypes';
 import { athleteConditions, restrictionLabel } from '../utils/dietaryRestrictions';
 import {
   DIET_LABELS, EXP_LABELS, ACTIVITY_LABELS, GOAL_BODY_LABELS, GOAL_CAP_LABELS,
-  PROGRESS_FREQ_LABELS, TECHNIQUE_LABELS,
+  PROGRESS_FREQ_LABELS, TECHNIQUE_LABELS, GOAL_MAIN_LABELS,
 } from '../utils/etiquetasDelAlta';
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -62,13 +62,16 @@ function Fila({ children }: { children: React.ReactNode }) {
 const hay = (...vs: unknown[]) => vs.some(v => (Array.isArray(v) ? v.length > 0 : v != null && v !== '' && v !== false && v !== 0));
 
 function Objetivo({ ob }: { ob: OnboardingData }) {
-  if (!hay(ob.goalBody, ob.goalCapacity, ob.goalFreeText, ob.goalTimelineMotivation)) return null;
+  if (!hay(ob.goalMain, ob.goalShortTerm, ob.goalLongTerm, ob.goalBody, ob.goalCapacity, ob.goalFreeText, ob.goalTimelineMotivation)) return null;
   return (
     <Seccion titulo="Objetivo">
       <Fila>
+        {ob.goalMain && <Dato label="Quiere">{GOAL_MAIN_LABELS[ob.goalMain] ?? ob.goalMain}</Dato>}
         {ob.goalBody && <Dato label="Objetivo">{GOAL_BODY_LABELS[ob.goalBody] ?? ob.goalBody}</Dato>}
         {ob.goalCapacity && <Dato label="Capacidad">{GOAL_CAP_LABELS[ob.goalCapacity] ?? ob.goalCapacity}</Dato>}
       </Fila>
+      {ob.goalShortTerm && <Linea label="En 3 meses"><span className="italic">"{ob.goalShortTerm}"</span></Linea>}
+      {ob.goalLongTerm && <Linea label="En un año"><span className="italic">"{ob.goalLongTerm}"</span></Linea>}
       {ob.goalFreeText && <Linea label="Cómo se ve al conseguirlo"><span className="italic">"{ob.goalFreeText}"</span></Linea>}
       {ob.goalTimelineMotivation && <Linea label="Plazo y motivo"><span className="italic">"{ob.goalTimelineMotivation}"</span></Linea>}
     </Seccion>

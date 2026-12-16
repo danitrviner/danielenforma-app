@@ -50,3 +50,19 @@ export const PROGRESS_FREQ_LABELS: Record<string, string> = {
 export const TECHNIQUE_LABELS: Record<string, string> = {
   mala: 'Mala', regular: 'Regular', buena: 'Buena', muy_buena: 'Muy buena',
 };
+
+/** «¿Qué quieres conseguir?» del paso «Tu objetivo» (03-12-2026). Mismo orden
+ *  que las opciones del alta. */
+export const GOAL_MAIN_LABELS: Record<string, string> = {
+  perder_grasa:  'Perder grasa',
+  ganar_musculo: 'Ganar músculo',
+  recomposicion: 'Perder grasa y ganar músculo',
+  fuerza:        'Ganar fuerza o rendimiento',
+  salud:         'Salud y sentirme mejor',
+};
+
+/** Para las fichas anteriores al 03-12, que no tienen `goalMain`: el objetivo
+ *  que fijó el coach, sin el porcentaje de calorías de GOAL_BODY_LABELS. */
+export const GOAL_BODY_CORTO: Record<string, string> = {
+  reducir_grasa: 'Perder grasa', aumentar_musculo: 'Ganar músculo', mantener: 'Mantener',
+};
