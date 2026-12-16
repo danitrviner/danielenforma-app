@@ -124,6 +124,7 @@ const PRIORIDAD: Partial<Record<NotificationType, number>> = {
   revision_recordatorio: 2,
   revision_respondida: 3,
   coach_mensaje: 4,
+  tarea_revision: 4,
   note_reply: 5,
   coach_day_note: 6,
   report_sent: 7,

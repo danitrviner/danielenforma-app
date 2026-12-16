@@ -28,6 +28,11 @@ import { timingSafeEqual } from 'node:crypto';
 import type { UserProfile } from '../src/types.js';
 import { esAnonimizado, esArchivado } from '../src/utils/atletas.js';
 import { getAdminDb } from './_lib/auth.js';
+import { DIAS_EN_CURSO, ejerciciosEnCurso } from '../src/utils/ejerciciosEnCurso.js';
+import { diasEntreFechas } from '../src/utils/trainingWeek.js';
+
+/** Hoy en la hora de Dani y de sus atletas, no en la del servidor (UTC). */
+const hoyEnMadrid = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date());
 
 /** Lo ÚNICO que sale de aquí. */
 export interface AtletaParaClips {
@@ -90,6 +95,32 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const db = await getAdminDb();
   if (!db) {
     res.status(503).json({ error: 'Sin cuenta de servicio configurada' });
+    return;
+  }
+
+  // `?ejercicios=<email>`: los ejercicios que ese atleta entrena estas semanas,
+  // para que Clips empareje lo que Dani dice en alto («ahora sentadilla») con un
+  // ejercicio de verdad. Va en esta misma función y no en una ruta nueva porque
+  // el plan de Vercel solo admite 12. Solo ids y nombres.
+  const deQuien = typeof req.query.ejercicios === 'string' ? req.query.ejercicios.trim().toLowerCase() : '';
+  if (deQuien) {
+    try {
+      const asignaciones = (await db.collection('workoutAssignments').where('athleteId', '==', deQuien).get())
+        .docs.map(d => d.data() as { workoutId: string; date: string });
+      const hoy = hoyEnMadrid();
+      const idsDeRutina = [...new Set(asignaciones.filter(a => Math.abs(diasEntreFechas(hoy, a.date)) <= DIAS_EN_CURSO).map(a => a.workoutId))];
+      const rutinas = (await Promise.all(idsDeRutina.map(id => db.collection('workouts').doc(id).get())))
+        .filter(d => d.exists).map(d => ({ id: d.id, ...(d.data() as { name?: string; exercises?: { exerciseId: string }[] }) }));
+      const idsDeEjercicio = [...new Set(rutinas.flatMap(r => (r.exercises ?? []).map(e => e.exerciseId)))];
+      const fichas = (await Promise.all(idsDeEjercicio.map(id => db.collection('exercises').doc(id).get())))
+        .filter(d => d.exists).map(d => ({ id: d.id, name: String((d.data() as { name?: string }).name ?? d.id) }));
+      const ejercicios = ejerciciosEnCurso(asignaciones, rutinas, fichas, hoy);
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json({ ejercicios, total: ejercicios.length });
+    } catch (err) {
+      console.error('atletas-activos: no se pudieron leer los ejercicios', err);
+      res.status(500).json({ error: 'No se pudieron leer los ejercicios' });
+    }
     return;
   }
 

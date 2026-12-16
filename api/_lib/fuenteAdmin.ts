@@ -14,8 +14,8 @@
 //     como `sombra` para que no aparezca pendiente en la bandeja.
 import type {
   AiProposal, AthleteDietConfig, AthleteDossier, AthleteNutritionConfig, BodyMeasurement, BodyweightLog,
-  CardioAssignment, CardioSession, CoachClientTask, CoachReport, Diet, DietCompletionLog, DossierFact, Exercise,
-  KnowledgeNote, MealItem, Mesocycle, NutritionProgram, OnboardingData, OnboardingTemplate, PhotoAssignment,
+  CardioAssignment, CardioSession, CoachClientTask, CoachReport, Diet, DietCompletionLog, DossierFact, Exercise, ExercisePersonalNote,
+  KnowledgeNote, MealItem, Mesocycle, NotaRevision, NutritionProgram, OnboardingData, OnboardingTemplate, PhotoAssignment,
   PoliticaPropuesta, ProgressPhoto, Questionnaire, Recipe, QuestionnaireAssignment, QuestionnaireResponse, Roadmap, StepLog,
   TaskItem, UserProfile, WeeklyChallenge, WeightCheckIn, Workout, WorkoutAssignment, WorkoutLog, AutorPropuesta,
 } from '../../src/types.js';
@@ -257,6 +257,14 @@ export function fuenteAdmin(db: Firestore, coachUid: string): FuenteDeDatos {
       const ref = await col('coachClientTasks').add(sinIndefinidos(data));
       return { id: ref.id, ...data };
     },
+
+    getExerciseNotesForAthlete: email => todos<ExercisePersonalNote>('exerciseNotes', ['athleteId', '==', email]),
+    getNotasRevision: email => todos<NotaRevision>('notasRevision', ['athleteId', '==', email]),
+    createNotaRevision: async data => {
+      const ref = await col('notasRevision').add(sinIndefinidos(data));
+      return { id: ref.id, ...data };
+    },
+    updateNotaRevision: async (id, cambios) => { await col('notasRevision').doc(id).update(sinIndefinidos(cambios)); },
 
     // ── Ficha viva, propuestas, reportes, conocimiento ───────────────────────
     getDossier: async email => {

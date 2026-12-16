@@ -17,6 +17,65 @@ Mac está encendido. Esto es trabajo de la sesión de Clips, no de la app.
 - Las maquetas son el DOM y el CSS reales (`app.css`) capturados de `/dev/paseo?capitulo=inicio`
   `/dev/entreno` y `/dev/revision-coach` (las N), con solo lo nuevo añadido.
 
+## Estado de la construcción
+
+- **Fase 1 (tareas en la app):** PR 105. Corregido el 14-12: «lo pedido» NO incluye lo que genera el
+  plan con `createdBy: 'coach'` (revisiones, cuestionarios y fotos del bloque, días señalados con
+  `linkTab`); eso sigue en «Tareas pendientes».
+- **Fase 2 (tareas desde el asistente + avisos), OK de Dani el 14-12:** rama `claude/tareas-fase2`,
+  montada sobre el PR 98 del puente (lo necesita: registro de tools y aviso al aprobar).
+  - Tools: `get_tareas_atleta` y `propose_tareas_atleta` (`tareas` nuevas y `cerrar` = dar por
+    hechas; propuesta `tareasAtleta`). No hay `cerrar_tarea_atleta` aparte: va dentro de la segunda.
+    Retirar una tarea mal pedida = deshacer la propuesta.
+  - Avisos (`tarea_revision`): al aprobar (puente y botón de la app), al crearla a mano en la ficha,
+    y la mañana del día que vence (`api/recordatorio-tareas.ts`, cron 07:00 UTC, un aviso por atleta).
+  - Sin desplegar: el cron nuevo, la regla de `tasks` de la fase 1 y el enrutado de `puente.sh`.
+
+- **Fase 3 (notas de revisión), OK de Dani el 15-12:** rama `claude/tareas-fase3`, sobre la fase 2.
+  - Colección `notasRevision` (solo coach) y tarjeta «Notas de revisión» en Cliente › Revisión,
+    debajo de «Lo que pide decisión»: «Por aprobar» (propuestas `tareasAtleta` y `mensajeAtleta`
+    pendientes de ese atleta), «Le pedí» (sus tareas, solo lectura), «Prometí cambiar» y «Para el
+    próximo clip» (se marcan y se apuntan a mano). Lo cerrado sigue a la vista 14 días.
+  - Tools: `get_notas_revision`, `add_nota_revision` y `cerrar_nota_revision`. Escriben directas
+    (el atleta no las ve), como `add_coach_task`.
+  - Sin desplegar: la regla de `notasRevision`. Hasta entonces la tarjeta no puede guardar.
+  - Fuera de esta fase: pasar una nota a clave del resumen técnico (fase 4) y que se apunten solas
+    al grabar el clip (fase 5).
+
+- **Fase 4 (resumen técnico, solo notas), OK de Dani el 15-12:** rama `claude/tareas-fase4`, sobre la fase 3.
+  - `exerciseNotes` gana `claves {id, texto, fecha}[]` y `fechaRevision` (opcionales); `observation`
+    se sigue escribiendo con las claves unidas para los binarios viejos. Sin colección ni regla nueva.
+  - Franja «Resumen técnico» bajo la cabecera del ejercicio (B2): 3 y «Ver todas (N)». Una nota
+    vieja de texto libre sigue saliendo al pie; con claves, no se repite.
+  - Tools: `get_resumen_tecnico` (lo que tiene + ejercicios de sus rutinas de estas semanas) y
+    `propose_resumen_tecnico` (propuesta `resumenTecnico`; sustituye las del ejercicio; hasta 12
+    claves de 90 caracteres; lista vacía = quitar). Al aprobar avisa al atleta. Se deshace.
+  - Sale también en «Por aprobar» de Notas de revisión.
+  - Fuera de esta fase: el recorte del vídeo (fase 6), editar las claves a mano en la app, pasar
+    una nota de revisión a clave con un botón, y el historial de resúmenes anteriores (hoy solo
+    queda la foto de «deshacer» de la propuesta).
+
+- **Fase 5 (del clip a su sitio), OK de Dani el 15-12:** rama `claude/tareas-fase5`, sobre la fase 4.
+  Solo el lado de En Forma; lo de Clips (asignar vídeo a atleta, bloques por ejercicio) es de su sesión.
+  - Puente: `clips video <id> --tiempos` (la transcripción trozo a trozo con su minuto y segundo) y
+    `guion clip <email> [idDelVídeo]` (el protocolo: cada cosa dicha va a `propose_tareas_atleta`,
+    `add_nota_revision`, `propose_resumen_tecnico` o `cerrar_nota_revision`).
+  - `propose_resumen_tecnico` acepta `clip {video_id, start, end}`; se guarda en la nota y aún no
+    se enseña (fase 6).
+  - Para Clips: `GET /api/atletas-activos?ejercicios=<email>` (mismo secreto) →
+    `{ ejercicios: [{ exerciseId, nombre, dia }], total }`: los de sus rutinas de ±14 días. Va en la
+    función que ya existía, no en `/api/clips/ejercicios`, por el tope de 12 funciones.
+  - Sigue siendo el asistente quien lo dispara cuando Dani se lo pide: nada corre solo al subir un vídeo.
+
+- **Fase 6 (el recorte en el ejercicio), OK de Dani el 15-12:** rama `claude/tareas-fase6`, sobre la fase 5.
+  - En la franja, botón «Te lo explico en 48 s» (maqueta B2) cuando la nota guarda `clip`. Abre el
+    reproductor de Clips ahí mismo (`/embed/<id>?t=<start>&end=<end>`); no se carga hasta pulsar.
+    Debajo, el rango («9:30 – 10:18»).
+  - La dirección de Clips va en `VITE_CLIPS_URL` (por defecto la de producción). El CSP en modo
+    informe ya deja pasar ese marco.
+  - **Falta en Clips:** que `/embed/[id]` pare en `end`. Probado el 15-12: arranca en `t`, pero
+    sigue de largo. Y el vídeo tiene que ser público: uno privado sale como «Este vídeo es privado».
+
 ## Correcciones por ejercicio desde el clip (Dani, 14-12-2026)
 
 Dani dirá en alto el ejercicio al cambiar («ahora sentadilla»). Eso sustituye a la marca «técnica de…».

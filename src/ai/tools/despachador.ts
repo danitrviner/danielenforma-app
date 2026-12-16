@@ -17,6 +17,9 @@ import { getAlimentosAtleta, getRecetarioInfo, proposeAlimentoAtleta, proposeRec
 import type { AlimentoPropuesto, RecetaPropuesta } from './recetario.js';
 import { getMenuAMedida, proposeMenuOpciones } from './menuAMedida.js';
 import { getCalendarioRevisiones } from './calendario.js';
+import { getTareasAtleta, proposeTareasAtleta } from './tareas.js';
+import { getResumenTecnico, proposeResumenTecnico } from './resumenTecnico.js';
+import { addNotaRevision, cerrarNotaRevision, getNotasDeRevision } from './notas.js';
 import { getCobros, proposeBaja, proposeRegistrarCobro, proposeRenovacion } from './crm.js';
 import { addCoachTask, apuntarHecho, draftCheckinFeedback, proposeRespuestaRevision, proposeMensajeAtleta, generateReportDraft, leerExpediente, proposeDietUpdate, proposeDossierUpdate, proposeLevelLadder, proposeMesocycle, proposeMesocycleTemplate, proposeNutritionProgram, proposePeriodizationBlock, proposePublishBlock, proposeRoadmapItems, proposeSetupConfig, proposeSpecialDay, proposeWeekPlan, proposeWeeklyChallenge, proposeWorkoutDays, proposeWorkoutTemplate } from './propuestas.js';
 /* ── Consentimiento: UNA puerta, no una lista ────────────────────────────────
@@ -423,6 +426,33 @@ export async function executeTool(
       case 'propose_alimento_atleta':
         if (!email) return { content: 'Falta athlete_email', isError: true };
         return { content: await proposeAlimentoAtleta(email, input as AlimentoPropuesto, razon, chatId), isError: false };
+      case 'get_tareas_atleta':
+        if (!email) return { content: 'Falta athlete_email', isError: true };
+        return { content: await getTareasAtleta(email), isError: false };
+      case 'propose_tareas_atleta':
+        if (!email) return { content: 'Falta athlete_email', isError: true };
+        return { content: await proposeTareasAtleta(email, input, razon, chatId), isError: false };
+      case 'get_resumen_tecnico':
+        if (!email) return { content: 'Falta athlete_email', isError: true };
+        return { content: await getResumenTecnico(email), isError: false };
+      case 'propose_resumen_tecnico': {
+        if (!email) return { content: 'Falta athlete_email', isError: true };
+        const content = await proposeResumenTecnico(email, input, razon, chatId);
+        return { content, isError: (JSON.parse(content) as { valid?: boolean }).valid === false };
+      }
+      case 'get_notas_revision':
+        if (!email) return { content: 'Falta athlete_email', isError: true };
+        return { content: await getNotasDeRevision(email), isError: false };
+      case 'add_nota_revision': {
+        if (!email) return { content: 'Falta athlete_email', isError: true };
+        const content = await addNotaRevision(email, input);
+        return { content, isError: (JSON.parse(content) as { issues?: unknown }).issues !== undefined };
+      }
+      case 'cerrar_nota_revision': {
+        if (!email || typeof input.nota_id !== 'string' || !input.nota_id) return { content: 'Faltan athlete_email o nota_id', isError: true };
+        const content = await cerrarNotaRevision(email, input.nota_id, input.descartar === true);
+        return { content, isError: (JSON.parse(content) as { ok?: boolean }).ok === false };
+      }
       case 'get_calendario_revisiones':
         return { content: await getCalendarioRevisiones(input), isError: false };
       case 'get_cobros':

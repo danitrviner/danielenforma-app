@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { resumenDeNota } from '../../utils/resumenTecnico';
 import type { Exercise, UserProfile, Workout, WorkoutAssignment, WorkoutEntryLog, WorkoutLog } from '../../types';
 import { hoyIsoLocal, addDays } from '../../utils/trainingWeek';
 import { prefillWorkoutSets } from '../../utils/setPrefill';
@@ -83,6 +84,16 @@ const LOGS = [{
 function setsIniciales(fuera = false): SetInput[][] {
   return prefillWorkoutSets(WORKOUT, ANTERIOR, undefined, null, fuera);
 }
+
+// `?clip=<id>` pone un vídeo real de Clips; sin él, uno que no existe.
+const CLIP_DE_PRUEBA = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('clip');
+
+const RESUMEN_DE_PRUEBA = resumenDeNota({
+  clip: { videoId: CLIP_DE_PRUEBA || 'video-de-prueba', start: 570, end: 618 },
+  fechaRevision: '2026-12-05',
+  claves: ['Lleva el codo hacia la cadera al bajar.', 'Saca un poco el culo del banco.', 'No bloquees arriba: para un dedo antes.', 'Pies clavados: empuja el suelo.', 'Coge aire antes de sacar la barra.']
+    .map((texto, i) => ({ id: `c${i + 1}`, texto, fecha: '2026-12-05' })),
+});
 
 export default function EntrenoDevHarness() {
   const [sets, setSets] = useState(() => setsIniciales());
@@ -179,6 +190,7 @@ export default function EntrenoDevHarness() {
         varianteComoLlega={varianteComoLlega}
         getExercise={id => EJERCICIOS.find(e => e.id === id)}
         getPersonalNote={() => undefined}
+        getResumenTecnico={id => (id === EJERCICIOS[0]?.id ? RESUMEN_DE_PRUEBA : null)}
         logs={LOGS}
         exerciseProgressById={new Map()}
         handleFinish={terminar}

@@ -49,7 +49,7 @@ export const POR_CAMPO = [
   'notifications', 'tasks', 'coachNotes', 'coachClientTasks', 'athleteStatus',
   'coachReports', 'cardioAssignments', 'cardioSessions', 'cardioWeeklyGoals', 'cardioAplazos', 'revisionProgreso',
   'hrTests', 'hrvReadings', 'aiChats', 'aiProposals', 'coachDayNotes', 'cambiosAtleta', 'lecturasEtiqueta',
-  'contactos', 'mensajesCoach', 'planesSemanales',
+  'contactos', 'mensajesCoach', 'planesSemanales', 'notasRevision',
   // El autopiloto: cada episodio lleva el email del atleta y su historial.
   'episodios',
   // Notificaciones push (18-11-2026): sus tokens (userId + email) y la marca

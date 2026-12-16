@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { ResumenTecnico } from '../../utils/resumenTecnico';
 import {
   UserProfile, WorkoutAssignment, Workout, WorkoutEntryLog, WorkoutExercise, WorkoutLog, Exercise, CardioAssignment,
 } from '../../types';
@@ -81,6 +82,8 @@ interface Props {
   varianteComoLlega?: VarianteComoLlega;
   getExercise: (id: string) => Exercise | undefined;
   getPersonalNote: (exerciseId: string) => string | undefined;
+  /** Correcciones técnicas del ejercicio. Tiene que devolver SIEMPRE el mismo objeto: las tarjetas van con memo. */
+  getResumenTecnico?: (exerciseId: string) => ResumenTecnico | null;
   logs: WorkoutLog[];
   exerciseProgressById: Map<string, { progress: ExerciseBestProgress; trend: number[] }>;
   handleFinish: () => void | Promise<void>;
@@ -136,7 +139,7 @@ export default function WorkoutSessionPlayer({
   originales, onCambiarEjercicio, onDeshacerCambio,
   quePararon, marcarQueParo, preguntarQueParo,
   molestias, marcarMolestia, comoLlega, onComoLlega,
-  getExercise, getPersonalNote, logs, exerciseProgressById, handleFinish, isFinishing,
+  getExercise, getPersonalNote, getResumenTecnico, logs, exerciseProgressById, handleFinish, isFinishing,
   sessionStartedAt, completedDurationSeg,
   celebration, dismissCelebration, cerrarPlayer, sameDayCardio,
   videoTargetRef, setEditorTargetRef, firstSetRowTargetRef, onMarkActionDone,
@@ -704,6 +707,7 @@ export default function WorkoutSessionPlayer({
         exSets={exSets}
         prevEntry={prevEntry}
         personalNote={getPersonalNote(we.exerciseId)}
+        resumenTecnico={getResumenTecnico?.(we.exerciseId)}
         isVideoOpen={openVideoIdx === exIdx}
         onToggleVideo={cb.onToggleVideo}
         onOpenHistory={cb.onOpenHistory}
@@ -758,6 +762,7 @@ export default function WorkoutSessionPlayer({
         exSets: playerSets[exIdx] || [],
         prevEntry: prevEntries.find(e => e.exerciseId === we.exerciseId),
         personalNote: getPersonalNote(we.exerciseId),
+        resumenTecnico: getResumenTecnico?.(we.exerciseId),
         isVideoOpen: openVideoIdx === exIdx,
         onToggleVideo: cb.onToggleVideo,
         onOpenHistory: cb.onOpenHistory,

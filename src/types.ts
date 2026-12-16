@@ -54,7 +54,10 @@ export type NotificationType =
   | 'coach_mensaje'
   // Al coach: un atleta ha cambiado el mismo ejercicio por su sustituto varias
   // veces en pocas semanas (08-12-2026). Ver utils/cambioDeEjercicio.ts.
-  | 'cambio_ejercicio_repetido';
+  | 'cambio_ejercicio_repetido'
+  // Lo que Dani le pide en la revisión (14-12-2026): al dejárselo, y la mañana
+  // del día que vence (api/recordatorio-tareas.ts).
+  | 'tarea_revision';
 
 export interface AppNotification {
   id: string;                   // deterministic dedup key
@@ -584,7 +587,17 @@ export interface ExercisePersonalNote {
   athleteId: string; // email
   observation: string;
   updatedAt: string; // ISO timestamp
+  // ── Resumen técnico (15-12-2026): las correcciones de Dani a ESTE atleta en
+  // este ejercicio, una por línea. Opcional: los binarios viejos leen solo
+  // `observation`, que se sigue escribiendo con las claves unidas.
+  claves?: ClaveTecnica[];
+  /** Revisión de la que salen (YYYY-MM-DD). */
+  fechaRevision?: string;
+  /** Tramo del vídeo de esa revisión (segundos). Se guarda desde la fase 5; aún no se enseña. */
+  clip?: { videoId: string; start: number; end: number };
 }
+
+export interface ClaveTecnica { id: string; texto: string; fecha: string }
 
 // ─── CATÁLOGO DE MÁQUINAS DE GIMNASIO ─────────────────────────────────────────
 // Eje SEPARADO de `Exercise.equipment[]` (texto libre, taxonomía divergente): esto
@@ -2977,6 +2990,24 @@ export interface TaskItem {
   doneBy?: 'atleta' | 'coach';
 }
 
+/* Notas de revisión (15-12-2026): lo que Dani se apunta de una revisión y el
+   atleta NO ve. «Le pedí» no vive aquí: son las `tasks` del atleta. */
+export type TipoNotaRevision = 'promesa' | 'proximo';
+export interface NotaRevision {
+  id: string;
+  athleteId: string;      // email
+  /** `promesa` = «prometí cambiar» (pendiente de Dani); `proximo` = «para el próximo clip». */
+  tipo: TipoNotaRevision;
+  texto: string;
+  fecha: string;          // YYYY-MM-DD, la revisión de la que sale
+  origen: 'clips' | 'asistente' | 'coach';
+  clip?: { videoId: string; t: number };
+  exerciseId?: string;
+  estado: 'abierta' | 'hecha' | 'descartada';
+  cerradaEn?: string;     // ISO
+  createdAt: string;      // ISO
+}
+
 // Coach's own private to-do list ("enviar mensaje a X", "cambiar rutina a Y").
 // Never visible to athletes — separate from TaskItem, which is a task the
 // coach assigns TO an athlete.
@@ -3460,7 +3491,42 @@ export type AiProposalKind = 'diet' | 'mesocycle' | 'checkinFeedback' | 'periodi
   // Puente ampliado (12-2026): una receta del recetario (nueva o editada), un
   // alimento propio para un atleta, y un movimiento del CRM (cobro, renovación,
   // baja). Los tres se aprueban siempre a mano.
-  | 'receta' | 'alimentoAtleta' | 'crm' | 'menuAMedida';
+  | 'receta' | 'alimentoAtleta' | 'crm' | 'menuAMedida'
+  // Lo que Dani le pide al atleta en la revisión (14-12-2026): tareas nuevas en
+  // su Inicio y/o dar por hechas las que ya tenía.
+  | 'tareasAtleta'
+  // Las correcciones técnicas de un ejercicio para un atleta (15-12-2026): las
+  // ve bajo la cabecera del ejercicio al entrenar.
+  | 'resumenTecnico';
+
+/** Una tarea que Dani le pide al atleta, tal como se guardará en `tasks`. */
+export interface TareaPedida {
+  title: string;
+  detalle?: string;
+  dueDate?: string;        // YYYY-MM-DD
+  veces?: number;
+  exerciseId?: string;
+  clip?: { videoId: string; t: number };
+}
+
+export interface ResumenTecnicoProposalPayload {
+  exerciseId: string;
+  exerciseName: string;
+  /** Sustituyen a las que hubiera. Vacío = quitar el resumen. */
+  claves: string[];
+  fechaRevision: string;
+  /** El tramo del vídeo de la revisión donde Dani lo explica. */
+  clip?: { videoId: string; start: number; end: number };
+}
+
+export interface TareasAtletaProposalPayload {
+  nuevas: TareaPedida[];
+  /** Tareas que ya tiene y que Dani da por hechas. `title` es solo para leerla. */
+  cerrar: { taskId: string; title: string }[];
+  /** Revisión en la que se pidieron (YYYY-MM-DD). */
+  fechaRevision?: string;
+  origen: 'clips' | 'asistente';
+}
 
 /** Crear o editar una receta del recetario del coach. */
 export interface RecetaProposalPayload {
@@ -3653,6 +3719,8 @@ export interface MensajeAtletaProposalPayload {
 export type AiProposalPayload =
   | RecetaProposalPayload
   | MenuAMedidaProposalPayload
+  | TareasAtletaProposalPayload
+  | ResumenTecnicoProposalPayload
   | AlimentoAtletaProposalPayload
   | CrmProposalPayload
   | MensajeAtletaProposalPayload

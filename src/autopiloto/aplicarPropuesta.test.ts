@@ -350,3 +350,54 @@ describe('opciones de menú y platos privados (12-2026)', () => {
     expect((r.operaciones[0] as unknown as { receta: { ownerId: string; puestaPorCoach: boolean } }).receta).toMatchObject({ ownerId: 'u_ana', puestaPorCoach: true });
   });
 });
+
+describe('aplicarPropuesta · tareas del atleta', () => {
+  const pendiente = { id: 't1', athleteId: EMAIL, type: 'manual', title: 'Pésate', status: 'pending', createdBy: 'coach', createdAt: AHORA, veces: 3, vecesHechas: 1 };
+  const payload = (sobre: object = {}) => ({ nuevas: [{ title: 'Mándame el vídeo', detalle: 'de lado', dueDate: '2026-11-02', veces: 2, clip: { videoId: 'v1', t: 40 } }], cerrar: [], fechaRevision: '2026-10-29', origen: 'clips', ...sobre });
+
+  it('las nuevas se crean pendientes, de Dani, con su revisión y su minuto', async () => {
+    const r = ok(await aplicarPropuesta(propuesta('tareasAtleta', payload()), lector(), OPC));
+    expect(r.operaciones).toEqual([{ tipo: 'crearTarea', tarea: {
+      athleteId: EMAIL, type: 'manual', title: 'Mándame el vídeo', status: 'pending', createdBy: 'coach', createdAt: AHORA,
+      origen: 'clips', fechaRevision: '2026-10-29', detalle: 'de lado', dueDate: '2026-11-02', veces: 2, vecesHechas: 0, clip: { videoId: 'v1', t: 40 },
+    } }]);
+    expect(r.snapshotAntes).toEqual([]);
+  });
+
+  it('dar una por hecha la marca como del coach y guarda cómo estaba para deshacer', async () => {
+    const r = ok(await aplicarPropuesta(propuesta('tareasAtleta', payload({ nuevas: [], cerrar: [{ taskId: 't1', title: 'Pésate' }] })), lector({ tareas: async () => [pendiente] }), OPC));
+    expect(r.operaciones).toEqual([{ tipo: 'actualizarTarea', id: 't1', cambios: { status: 'done', doneAt: AHORA, doneBy: 'coach', vecesHechas: 3 } }]);
+    expect(r.snapshotAntes).toEqual([{ coleccion: 'tasks', id: 't1', datos: { status: 'pending', doneAt: null, doneBy: null, vecesHechas: 1 }, parcial: true }]);
+  });
+
+  it('si la tarea ya no existe no se aplica; si ya estaba hecha, se salta', async () => {
+    const cerrar = { nuevas: [], cerrar: [{ taskId: 't1', title: 'Pésate' }] };
+    expect((await aplicarPropuesta(propuesta('tareasAtleta', payload(cerrar)), lector({ tareas: async () => [] }), OPC)).ok).toBe(false);
+    expect((await aplicarPropuesta(propuesta('tareasAtleta', payload(cerrar)), lector({ tareas: async () => [{ ...pendiente, status: 'done' }] }), OPC)).ok).toBe(false);
+    const mixta = ok(await aplicarPropuesta(propuesta('tareasAtleta', payload({ cerrar: cerrar.cerrar })), lector({ tareas: async () => [{ ...pendiente, status: 'done' }] }), OPC));
+    expect(mixta.operaciones.map(o => o.tipo)).toEqual(['crearTarea']);
+  });
+});
+
+describe('aplicarPropuesta · resumen técnico', () => {
+  const payload = (claves: string[]) => ({ exerciseId: 'ex1', exerciseName: 'Press banca', claves, fechaRevision: '2026-12-05' });
+  const vieja = { id: `ex1_${EMAIL}`, exerciseId: 'ex1', athleteId: EMAIL, observation: 'Texto libre', updatedAt: 'ANTES' };
+
+  it('sin nota previa: la crea, y deshacer la borra', async () => {
+    const r = ok(await aplicarPropuesta(propuesta('resumenTecnico', payload(['Uno', 'Dos'])), lector({ notasDeEjercicio: async () => [] }), OPC));
+    expect(r.operaciones).toEqual([{ tipo: 'guardarNotaEjercicio', nota: {
+      exerciseId: 'ex1', athleteId: EMAIL, observation: 'Uno · Dos', fechaRevision: '2026-12-05', updatedAt: AHORA,
+      claves: [{ id: 'c1', texto: 'Uno', fecha: '2026-12-05' }, { id: 'c2', texto: 'Dos', fecha: '2026-12-05' }],
+    } }]);
+    expect(r.snapshotAntes).toEqual([{ coleccion: 'exerciseNotes', id: `ex1_${EMAIL}`, datos: null }]);
+  });
+
+  it('con nota previa: la sustituye y guarda la de antes entera', async () => {
+    const r = ok(await aplicarPropuesta(propuesta('resumenTecnico', payload(['Uno'])), lector({ notasDeEjercicio: async () => [vieja] }), OPC));
+    expect(r.snapshotAntes).toEqual([{ coleccion: 'exerciseNotes', id: `ex1_${EMAIL}`, datos: { exerciseId: 'ex1', athleteId: EMAIL, observation: 'Texto libre', updatedAt: 'ANTES' } }]);
+  });
+
+  it('quitar lo que no existe no hace nada', async () => {
+    expect((await aplicarPropuesta(propuesta('resumenTecnico', payload([])), lector({ notasDeEjercicio: async () => [] }), OPC)).ok).toBe(false);
+  });
+});

@@ -3,7 +3,7 @@
    implementará con el SDK de administración. */
 import {
   getDietsForAthlete, getMesocycles, getWorkouts, getRoadmap, getNutritionProgram, getAllUserProfiles,
-  getWorkoutAssignments, getAthleteNutritionConfig, getAthleteDietConfig, getExercises, getCheckIns, getResponsesForAthlete,
+  getWorkoutAssignments, getAthleteNutritionConfig, getAthleteDietConfig, getExercises, getCheckIns, getResponsesForAthlete, getTasksForAthlete, getExerciseNotesForAthlete,
 } from '../dbService.js';
 import { getDossier } from '../db/dossier.js';
 import { getRecipeById, getLimpiezaRecetario, getAccesoGlobalARecetas, getReglasDeReceta } from '../db/recipes.js';
@@ -31,6 +31,8 @@ export function lectorDeCliente(): LectorAplicacion {
     favoritasDelCoach: async () => (await getAccesoGlobalARecetas()).favoritas ?? [],
     alimentosPersonales: async email => (await getAlimentosPersonales(email)).map(({ personal: _p, ...f }) => f),
     ingestasAMedida: async email => ({ ...((await getReglasDeReceta(email)).ingestas ?? {}) }),
+    tareas: email => getTasksForAthlete(email),
+    notasDeEjercicio: email => getExerciseNotesForAthlete(email),
     documentoCrm: async (coleccion, id) => {
       const lista: { id: string }[] = coleccion === 'crmPagos' ? await getCrmPagos() : coleccion === 'crmServicios' ? await getCrmServicios() : await getCrmContactos();
       const d = lista.find(x => x.id === id);

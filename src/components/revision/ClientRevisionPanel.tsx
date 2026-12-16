@@ -66,6 +66,7 @@ import LoQueMeContaste from './LoQueMeContaste';
 import ComoVas from './ComoVas';
 import SemanaQueViene from './SemanaQueViene';
 import LoQuePideDecision from './LoQuePideDecision';
+import NotasDeRevision from './NotasDeRevision';
 import { usePendientesDeHipotesis } from './usePendientesDeHipotesis';
 import BodyMeasurementsPanel from '../BodyMeasurementsPanel';
 import ComparadorFotos from './ComparadorFotos';
@@ -594,6 +595,7 @@ export default function ClientRevisionPanel({
             hayBloque={!!mesoHoy}
             onAbrirSeguimiento={() => onGoToTab('entrenamientos')}
           />
+          <NotasDeRevision email={athlete.email} nombre={(athlete.displayName || '').split(' ')[0] || 'tu atleta'} />
           <MensajesCoachPanel athlete={athlete} cierre={cierrePorFirmar} />
           <RevisionCabecera
             athlete={athlete}

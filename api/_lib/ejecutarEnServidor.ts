@@ -10,6 +10,7 @@
 // servidor con `autor: 'asistente'`: es lo que hace que «Lo que he cambiado»
 // cuente también lo automático.
 import type { SnapshotDocumento } from '../../src/types.js';
+import { idDeNotaDeEjercicio } from '../../src/utils/resumenTecnico.js';
 import { COLECCION_DE_OPERACION, fotoDeCreacion, resolverReferencias, type LectorAplicacion, type Operacion } from '../../src/autopiloto/aplicarPropuesta.js';
 import { normalizeMuscleGroups } from '../../src/utils/normalizeMuscleGroups.js';
 import { normalizarFicha } from '../../src/utils/fichaViva.js';
@@ -83,6 +84,8 @@ export async function ejecutarEnServidor(db: Firestore, operaciones: Operacion[]
         case 'guardarRoadmap': { const { athleteId, ...resto } = op.roadmap; await guardarDoc('roadmaps', athleteId, resto); break; }
         case 'guardarPrograma': { const { athleteId, ...resto } = op.programa; await guardarDoc('nutritionPrograms', athleteId, resto); break; }
         case 'crearTarea': await crear(op, 'tasks', op.tarea); break;
+        case 'actualizarTarea': await actualizar('tasks', op.id, op.cambios); break;
+        case 'guardarNotaEjercicio': await guardarDoc('exerciseNotes', idDeNotaDeEjercicio(op.nota.exerciseId, op.nota.athleteId), op.nota); break;
         case 'guardarJuicioFicha': {
           const s = await col('athleteStatus').doc(op.athleteId).get();
           const actual = normalizarFicha(s.exists ? (s.data() as Record<string, unknown>) : undefined);
@@ -156,6 +159,8 @@ export function lectorDeServidor(fuente: FuenteDeDatos): LectorAplicacion {
     favoritasDelCoach: () => fuente.getFavoritasDelCoach(),
     alimentosPersonales: async email => (await fuente.getAlimentosPersonales(email)).map(({ personal: _p, ...f }) => f),
     ingestasAMedida: async email => ({ ...((await fuente.getReglasDeReceta(email)).ingestas ?? {}) }),
+    tareas: email => fuente.getTasksForAthlete(email),
+    notasDeEjercicio: email => fuente.getExerciseNotesForAthlete(email),
     documentoCrm: async (coleccion, id) => {
       const lista: { id: string }[] = coleccion === 'crmPagos' ? await fuente.getCrmPagos() : coleccion === 'crmServicios' ? await fuente.getCrmServicios() : await fuente.getCrmContactos();
       const d = lista.find(x => x.id === id);

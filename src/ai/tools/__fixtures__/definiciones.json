@@ -2747,6 +2747,264 @@
   }
  },
  {
+  "name": "get_tareas_atleta",
+  "description": "Lo que Dani le ha PEDIDO al atleta en sus revisiones (las tareas de «Te lo pedí en la revisión» de su Inicio): las pendientes con su id, fecha tope y cuántas veces lleva si es de varias, y las últimas hechas con el día y quién la marcó. No trae los avisos automáticos de la app. Mírala cuando Dani pregunte qué le pidió a alguien o si lo ha hecho, y siempre antes de propose_tareas_atleta.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "athlete_email": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "athlete_email"
+   ]
+  }
+ },
+ {
+  "name": "propose_tareas_atleta",
+  "description": "Crea una PROPUESTA con tareas que Dani le pide al atleta («mándame un vídeo de la sentadilla de lado», «pésate tres días esta semana») y/o da por hechas las que ya tenía. Úsala SOLO cuando Dani lo pida o lo haya dicho en su revisión: no inventes tareas. El título lo lee el atleta: en primera persona y con las palabras de Dani, una cosa concreta por tarea, sin mencionar al asistente. Como mucho 8 de una vez. Al aprobarla le salen las primeras en su Inicio, las marca él y le llega un aviso; con fecha tope le avisa además esa mañana. No es add_coach_task (eso es una nota para Dani) ni propose_mensaje_atleta (un mensaje no se marca como hecho).",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "athlete_email": {
+     "type": "string"
+    },
+    "tareas": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "titulo": {
+        "type": "string",
+        "description": "Qué tiene que hacer, hasta 90 caracteres: «Mándame un vídeo de la sentadilla de lado»"
+       },
+       "detalle": {
+        "type": "string",
+        "description": "Opcional, una línea más: «con el móvil a la altura de la cadera»"
+       },
+       "fecha_tope": {
+        "type": "string",
+        "description": "Opcional, YYYY-MM-DD. Solo si Dani dio un día"
+       },
+       "veces": {
+        "type": "number",
+        "description": "Opcional: cuántas veces hay que hacerla («pésate tres días» = 3)"
+       },
+       "exercise_id": {
+        "type": "string",
+        "description": "Opcional: el ejercicio del que habla (id de get_exercise_library)"
+       },
+       "clip": {
+        "type": "object",
+        "description": "Opcional: dónde lo dice Dani en el vídeo de la revisión",
+        "properties": {
+         "video_id": {
+          "type": "string"
+         },
+         "t": {
+          "type": "number",
+          "description": "Segundo del vídeo"
+         }
+        },
+        "required": [
+         "video_id",
+         "t"
+        ]
+       }
+      },
+      "required": [
+       "titulo"
+      ]
+     }
+    },
+    "cerrar": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Ids (de get_tareas_atleta) de las pendientes que Dani da por hechas"
+    },
+    "fecha_revision": {
+     "type": "string",
+     "description": "Opcional, YYYY-MM-DD: la revisión en la que se pidieron. Por defecto, hoy"
+    },
+    "rationale": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "athlete_email",
+    "rationale"
+   ]
+  }
+ },
+ {
+  "name": "get_notas_revision",
+  "description": "Las NOTAS DE REVISIÓN de un atleta, en tres listas: «le_pedi» (sus tareas y cómo van), «prometi_cambiar» (lo que Dani dijo que cambiaría y aún no ha hecho) y «para_el_proximo_clip» (lo que quiere tratar en la siguiente revisión). Las dos últimas son privadas de Dani: el atleta no las ve. Llámala antes de preparar una revisión, para saber qué quedó pendiente de la anterior, y antes de apuntar una nota, para no repetirla.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "athlete_email": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "athlete_email"
+   ]
+  }
+ },
+ {
+  "name": "add_nota_revision",
+  "description": "Apunta una NOTA PRIVADA de la revisión de un atleta. No pide aprobación porque el atleta no la ve. «promesa» = algo que Dani prometió cambiar («cambiarle la sentadilla por prensa si sigue la molestia»); «proximo» = algo para mirar o preguntar en el próximo clip («mirar si la 2.ª serie de press ya no se cae»). Úsala SOLO con lo que Dani haya dicho: no inventes notas. Una cosa por nota, con sus palabras. Si lo que dijo es algo que tiene que hacer el ATLETA, no va aquí: es propose_tareas_atleta.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "athlete_email": {
+     "type": "string"
+    },
+    "tipo": {
+     "type": "string",
+     "enum": [
+      "promesa",
+      "proximo"
+     ]
+    },
+    "texto": {
+     "type": "string",
+     "description": "Hasta 160 caracteres, una sola cosa"
+    },
+    "fecha": {
+     "type": "string",
+     "description": "Opcional, YYYY-MM-DD: la revisión de la que sale. Por defecto hoy"
+    },
+    "exercise_id": {
+     "type": "string",
+     "description": "Opcional: el ejercicio del que habla (id de get_exercise_library)"
+    },
+    "clip": {
+     "type": "object",
+     "description": "Opcional: dónde lo dice Dani en el vídeo",
+     "properties": {
+      "video_id": {
+       "type": "string"
+      },
+      "t": {
+       "type": "number",
+       "description": "Segundo del vídeo"
+      }
+     },
+     "required": [
+      "video_id",
+      "t"
+     ]
+    }
+   },
+   "required": [
+    "athlete_email",
+    "tipo",
+    "texto"
+   ]
+  }
+ },
+ {
+  "name": "cerrar_nota_revision",
+  "description": "Cierra una nota de revisión (id de get_notas_revision): hecha —Dani ya cambió lo que prometió, o ya lo trató en el clip— o descartada si ya no viene a cuento. No toca el plan del atleta ni le avisa. Para dar por hecha una TAREA del atleta es propose_tareas_atleta con «cerrar».",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "athlete_email": {
+     "type": "string"
+    },
+    "nota_id": {
+     "type": "string"
+    },
+    "descartar": {
+     "type": "boolean",
+     "description": "true = ya no viene a cuento (deja de salir). Por defecto se marca como hecha"
+    }
+   },
+   "required": [
+    "athlete_email",
+    "nota_id"
+   ]
+  }
+ },
+ {
+  "name": "get_resumen_tecnico",
+  "description": "Las CORRECCIONES TÉCNICAS que tiene un atleta en cada ejercicio (lo que lee bajo la cabecera del ejercicio al entrenar), y la lista de los ejercicios de sus rutinas de estas semanas con su id. Llámala antes de dejarle correcciones: para saber qué tenía ya y para usar el exercise_id correcto.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "athlete_email": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "athlete_email"
+   ]
+  }
+ },
+ {
+  "name": "propose_resumen_tecnico",
+  "description": "Crea una PROPUESTA con las correcciones técnicas de UN ejercicio para un atleta («lleva el codo hacia la cadera al bajar», «no bloquees arriba: para un dedo antes»). Úsala SOLO con lo que Dani haya corregido en su revisión: no inventes técnica. Las lee el atleta mientras entrena: una corrección por línea, hasta 90 caracteres, en imperativo y con las palabras de Dani, sin mencionar al asistente. Lo más importante primero: ve tres sin tocar nada. SUSTITUYE las que tuviera en ese ejercicio (las que sigan valiendo van otra vez). Lista vacía = quitarle el resumen. Un ejercicio por llamada.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "athlete_email": {
+     "type": "string"
+    },
+    "exercise_id": {
+     "type": "string",
+     "description": "Id del ejercicio (de get_resumen_tecnico › ejercicios_de_ahora)"
+    },
+    "claves": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Las correcciones, por orden de importancia. Como mucho 12"
+    },
+    "fecha_revision": {
+     "type": "string",
+     "description": "Opcional, YYYY-MM-DD: la revisión de la que salen. Por defecto hoy"
+    },
+    "clip": {
+     "type": "object",
+     "description": "Opcional: el tramo del vídeo de la revisión donde Dani corrige este ejercicio",
+     "properties": {
+      "video_id": {
+       "type": "string"
+      },
+      "start": {
+       "type": "number",
+       "description": "Segundo en que empieza"
+      },
+      "end": {
+       "type": "number",
+       "description": "Segundo en que acaba"
+      }
+     },
+     "required": [
+      "video_id",
+      "start",
+      "end"
+     ]
+    },
+    "rationale": {
+     "type": "string",
+     "description": "De dónde salen (qué dijo Dani, en qué vídeo)"
+    }
+   },
+   "required": [
+    "athlete_email",
+    "exercise_id",
+    "claves",
+    "rationale"
+   ]
+  }
+ },
+ {
   "name": "get_calendario_revisiones",
   "description": "El calendario de revisiones de Dani: qué día de la semana revisa a cada cliente (el que tiene elegido en su ficha; lunes si no se ha elegido) y la fecha de su próxima revisión, con cuándo se le abre, cuándo caduca, si está en pausa y si ya la ha enviado. Sin parámetros: todos los clientes activos o pausados y cuántos hay por día. Con «dia» (lunes…domingo, hoy, mañana o una fecha YYYY-MM-DD): solo los que se revisan ese día. Con «cliente» (nombre o email): la próxima revisión de ese cliente. Úsala para «¿quién tiene revisión el martes?» o «¿cuándo le toca a X?». Solo lectura.",
   "input_schema": {

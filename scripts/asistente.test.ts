@@ -133,3 +133,20 @@ describe('mandarAviso', () => {
     expect(await mandarAviso(db as unknown as Db, null, AVISO)).toMatch(/ya existía|NO mandado/);
   });
 });
+
+describe('clip con minutos y su guion', () => {
+  it('pone el minuto y el segundo de cada trozo, y se salta los rotos', async () => {
+    const { transcripcionConTiempos } = await import('./asistente');
+    expect(transcripcionConTiempos([
+      { start: 570.4, end: 590, text: ' ahora el press ' }, { start: 'x', text: 'roto' }, { start: 600, text: '' },
+    ])).toBe('[9:30 · 570 s] ahora el press');
+    expect(transcripcionConTiempos(undefined)).toBe('');
+  });
+
+  it('el guion manda cada cosa a su tool y no deja inventar', async () => {
+    const { guionDelClip } = await import('../src/ai/guionDelClip');
+    const g = guionDelClip('Ana', 'ana@x.com', 'v1');
+    for (const pieza of ['clips video v1 --tiempos', 'propose_tareas_atleta', 'add_nota_revision', 'propose_resumen_tecnico', 'cerrar_nota_revision', 'get_notas_revision']) expect(g).toContain(pieza);
+    expect(guionDelClip('Ana', 'ana@x.com')).toContain('clips ana@x.com');
+  });
+});
