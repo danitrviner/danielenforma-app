@@ -22,6 +22,7 @@ import { hoyIsoLocal } from '../utils/trainingWeek';
 import { resolveQuestions } from '../utils/questionnaireResolve';
 import { useToast } from '../hooks/useToast';
 import { Badge, Button, EmptyState, Icon, Skeleton } from './ui';
+import { LoQueTeHePedidoEntrada } from './tareas/TareasPedidas';
 
 // Diferido: arrastran recharts (344 KB) — igual que hacía ProfileScreen antes
 // de que estos paneles se movieran aquí (ver comentario más abajo).
@@ -567,6 +568,9 @@ export default function CheckInScreen({ profile, checkins }: CheckInScreenProps)
           </Suspense>
         </section>
       )}
+
+      {/* El sitio fijo de lo que pide Dani (14-12): pendientes y hechas. */}
+      <LoQueTeHePedidoEntrada email={profile.email} />
 
       {/* ── El hilo de revisiones (F3.13c) ───────────────────────────────────── */}
       <section id="revision-historial" className="scroll-mt-20">
