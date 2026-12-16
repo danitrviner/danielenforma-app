@@ -1,12 +1,15 @@
 import React, { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import type { Recipe } from '../types';
 import type { PaqueteDeRecetas, ReglasDePaquete } from '../utils/seleccionDeRecetas';
 import { esPlatoDelRecetario } from '../db/recetasHidratacion';
+import { getAccesoGlobalARecetas } from '../dbService';
+import { accesoGlobalKey } from '../hooks/useReglasDeReceta';
 import { normalizarTexto } from '../utils/busqueda';
 import { DISH_TYPES } from '../utils/dishTypes';
 import { macrosDeReceta } from '../utils/macrosDeReceta';
 import {
-  COMIDAS_DE_PAQUETE, NOMBRE_DE_COMIDA, TOPES_DE_MINUTOS, cumpleReglas, paqueteParaGuardar, recetasDePaquete, saborDeReceta,
+  COMIDAS_DE_PAQUETE, NOMBRE_DE_COMIDA, TOPES_DE_MINUTOS, cumpleReglas, idsDeLaLista, paqueteParaGuardar, recetasDePaquete, saborDeReceta,
 } from '../utils/paquetesDeRecetas';
 import { etiquetaDeTiempo } from '../utils/tiempoDeReceta';
 import { Icon, Sheet } from './ui';
@@ -17,7 +20,9 @@ import { Icon, Sheet } from './ui';
    Todo en una hoja (versión A de las maquetas, elegida por Dani el 15-12):
    nombre, para qué comida es, cómo se llena —por reglas o a mano— y debajo las
    recetas que lleva. Con reglas la lista se rellena sola y el coach puede
-   fijar una que no cumpla o quitar una que sí. Lo usan el tablero de recetas
+   fijar una que no cumpla o quitar una que sí. Las reglas buscan en la lista
+   del menú del coach o en todo el recetario («De dónde salen»); uno nuevo
+   empieza en la lista, que es lo que ha revisado. Lo usan el tablero de recetas
    del atleta, los filtros por dieta y el bloque «Ingestas» del creador de menús.
    ═══════════════════════════════════════════════════════════════════════════ */
 
@@ -49,7 +54,7 @@ function EditorAbierto({ paquete, recetas, onCerrar, onGuardar, onBorrar }: Prop
   const [comidas, setComidas] = useState<number[]>(paquete.comidas ?? []);
   // Uno nuevo y vacío empieza por reglas; el que ya trae recetas, a mano.
   const [porReglas, setPorReglas] = useState(!!paquete.reglas || (!paquete.id && paquete.recipeIds.length === 0));
-  const [reglas, setReglas] = useState<ReglasDePaquete>(paquete.reglas ?? {});
+  const [reglas, setReglas] = useState<ReglasDePaquete>(paquete.reglas ?? { soloLista: true });
   /** A mano: sus recetas. Con reglas: las fijadas. */
   const [ids, setIds] = useState<string[]>(paquete.recipeIds);
   const [quitadas, setQuitadas] = useState<string[]>(paquete.quitadas ?? []);
@@ -59,11 +64,14 @@ function EditorAbierto({ paquete, recetas, onCerrar, onGuardar, onBorrar }: Prop
 
   const platos = useMemo(() => recetas.filter(esPlatoDelRecetario), [recetas]);
   const porId = useMemo(() => new Map(recetas.map(r => [r.id, r])), [recetas]);
+  // La lista del menú del coach (misma clave que el resto de la app: ya está en caché).
+  const { data: global } = useQuery({ queryKey: accesoGlobalKey, queryFn: getAccesoGlobalARecetas, staleTime: 5 * 60_000 });
+  const lista = useMemo(() => idsDeLaLista(platos, global?.listaMenu), [platos, global?.listaMenu]);
   const borrador = useMemo(
     () => paqueteParaGuardar({ id: paquete.id, nombre, comidas, porReglas, reglas, recipeIds: ids, quitadas }),
     [paquete.id, nombre, comidas, porReglas, reglas, ids, quitadas],
   );
-  const dentro = useMemo(() => recetasDePaquete(borrador, platos, porId), [borrador, platos, porId]);
+  const dentro = useMemo(() => recetasDePaquete(borrador, platos, porId, lista), [borrador, platos, porId, lista]);
   const idsDentro = useMemo(() => new Set(dentro.map(r => r.id)), [dentro]);
   const fijadas = new Set(ids);
   // Las que ya no están en el recetario siguen contando: no se pierden al guardar.
@@ -85,7 +93,7 @@ function EditorAbierto({ paquete, recetas, onCerrar, onGuardar, onBorrar }: Prop
   const quitar = (r: Recipe) => {
     setIds(ids.filter(x => x !== r.id));
     // Si cumple las reglas volvería a entrar sola: se apunta como quitada.
-    if (porReglas && cumpleReglas(r, reglas) && !quitadas.includes(r.id)) setQuitadas([...quitadas, r.id]);
+    if (porReglas && cumpleReglas(r, reglas, lista) && !quitadas.includes(r.id)) setQuitadas([...quitadas, r.id]);
   };
   const anadir = (id: string) => { setIds([...ids, id]); setQuitadas(quitadas.filter(x => x !== id)); };
   const valido = nombre.trim().length > 0 && total > 0;
@@ -147,7 +155,7 @@ function EditorAbierto({ paquete, recetas, onCerrar, onGuardar, onBorrar }: Prop
         {porReglas && (
           <>
             <div className="border-t border-hairline" />
-            <BloqueReglas reglas={reglas} onChange={regla} />
+            <BloqueReglas reglas={reglas} onChange={regla} enLaLista={lista.size} listaPropia={(global?.listaMenu?.length ?? 0) > 0} />
           </>
         )}
 
@@ -274,10 +282,30 @@ function Alimentos({ titulo, valores, onChange, placeholder }: { titulo: string;
   );
 }
 
-function BloqueReglas({ reglas: g, onChange }: { reglas: ReglasDePaquete; onChange: (parche: Partial<ReglasDePaquete>) => void }) {
+function BloqueReglas({ reglas: g, onChange, enLaLista, listaPropia }: {
+  reglas: ReglasDePaquete; onChange: (parche: Partial<ReglasDePaquete>) => void;
+  /** Cuántas recetas tiene la lista del menú del coach, y si es suya o son las Rápidas. */
+  enLaLista: number; listaPropia: boolean;
+}) {
   const platos = g.platos ?? [];
   return (
     <div className="space-y-3">
+      <div className="space-y-1.5">
+        <p className={TITULILLO}>De dónde salen</p>
+        <div role="radiogroup" aria-label="De dónde salen" className="flex flex-wrap gap-1.5">
+          <button type="button" role="radio" aria-checked={!!g.soloLista} onClick={() => onChange({ soloLista: true })} className={pildora(!!g.soloLista)}>
+            <Icon name="checklist" size="s" />Solo mi lista del menú
+          </button>
+          <button type="button" role="radio" aria-checked={!g.soloLista} onClick={() => onChange({ soloLista: undefined })} className={pildora(!g.soloLista)}>Todo el recetario</button>
+        </div>
+        <p className="font-sans text-caption text-ink-3">
+          {g.soloLista
+            ? (listaPropia
+              ? `Tu lista del menú: ${fmt(enLaLista)} recetas, las que has revisado en Biblioteca › Recetas.`
+              : `Aún no tienes lista propia: cuentan las Rápidas (${fmt(enLaLista)}).`)
+            : 'Entra cualquier receta del recetario que cumpla, también las que no has revisado.'}
+        </p>
+      </div>
       <div className="space-y-1.5">
         <p className={TITULILLO}>Tiempo</p>
         <div className="flex flex-wrap gap-1.5">

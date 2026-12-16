@@ -104,8 +104,8 @@ export function useSeleccionDeRecetas(email: string | undefined): {
   const conReglas = hayPaquetesConReglas(paquetesGuardados);
   const { data: indice } = useQuery({ queryKey: ['indiceRecetas'], queryFn: cargarIndiceRecetas, staleTime: Infinity, enabled: conReglas });
   const paquetes = useMemo(
-    () => (conReglas && indice ? resolverPaquetes(paquetesGuardados, indice.filter(esPlatoDelRecetario)) : paquetesGuardados),
-    [conReglas, indice, paquetesGuardados],
+    () => (conReglas && indice ? resolverPaquetes(paquetesGuardados, indice.filter(esPlatoDelRecetario), global?.listaMenu) : paquetesGuardados),
+    [conReglas, indice, paquetesGuardados, global?.listaMenu],
   );
   return useMemo(
     () => ({ seleccion, paquetes, paquetesGuardados, perfiles, favoritasDelCoach }),
