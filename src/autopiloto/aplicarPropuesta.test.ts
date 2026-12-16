@@ -285,3 +285,119 @@ describe('aplicarPropuesta · respuesta a la revisión', () => {
     expect(r.resultEntityId).toBe('r1');
   });
 });
+
+describe('recetario, alimentos propios y CRM (12-2026)', () => {
+  it('editar una receta importada guarda la corrección de Dani y la foto deja la clave a null', async () => {
+    const r = ok(await aplicarPropuesta(
+      propuesta('receta', { origen: 'recetario', recetaId: 'r1', campos: { name: 'Bol', kcal: 400 } }, { athleteId: 'coach@x.com' }),
+      lector({ receta: async () => null, limpiezaRecetario: async () => ({ ediciones: { otra: { name: 'Otra', editadaEn: 'x' } } }), favoritasDelCoach: async () => [] }), OPC));
+    expect(r.operaciones.map(o => o.tipo)).toEqual(['editarRecetario']);
+    expect(r.snapshotAntes[0]).toMatchObject({ coleccion: 'recipeAccess', id: 'limpieza', parcial: true });
+    expect((r.snapshotAntes[0].datos as { ediciones: Record<string, unknown> }).ediciones).toEqual({ otra: { name: 'Otra', editadaEn: 'x' }, r1: null });
+  });
+
+  it('un alimento propio que el atleta ya tiene con ese nombre no se duplica', async () => {
+    const alimento = { id: 'pers_1', label: '100g Skyr', category: 'PROT' };
+    const r = await aplicarPropuesta(propuesta('alimentoAtleta', { alimento }),
+      lector({ alimentosPersonales: async () => [{ id: 'pers_0', label: '100g skyr', category: 'PROT' }] }), OPC);
+    expect(r.ok).toBe(false);
+  });
+
+  it('una renovación marca el servicio viejo, crea el nuevo y cuelga de él las cuotas', async () => {
+    const servicio = { clientId: 'u_ana', clientNombre: 'Ana', nombre: 'Trimestral', importeCents: 30000, fechaInicio: '2026-11-01', fechaFin: '2027-02-01' };
+    const pagos = [{ clientId: 'u_ana', clientNombre: 'Ana', concepto: 'Trimestral', importeCents: 30000, estado: 'pendiente', fechaEmision: '2026-11-01' }];
+    const r = ok(await aplicarPropuesta(
+      propuesta('crm', { accion: 'renovacion', clientId: 'u_ana', clientNombre: 'Ana', servicio, pagos, renuevaA: 's0' }),
+      lector({ documentoCrm: async () => ({ id: 's0', nombre: 'Trimestral' }) }), OPC));
+    expect(r.operaciones.map(o => o.tipo)).toEqual(['actualizarServicioCrm', 'crearServicioCrm', 'crearPagoCrm']);
+    expect((r.operaciones[2] as unknown as { pago: { servicioId: string } }).pago.servicioId).toBe('$ref:servicio');
+    expect(r.snapshotAntes[0]).toMatchObject({ coleccion: 'crmServicios', id: 's0' });
+  });
+
+  it('no cobra dos veces el mismo pago ni renueva dos veces el mismo servicio', async () => {
+    const cobro = await aplicarPropuesta(
+      propuesta('crm', { accion: 'cobro', clientId: 'u_ana', clientNombre: 'Ana', pagoId: 'p9', cambios: { estado: 'pagado', fechaCobro: '2026-10-29' } }),
+      lector({ documentoCrm: async () => ({ id: 'p9', estado: 'pagado' }) }), OPC);
+    expect(cobro.ok).toBe(false);
+    const renovacion = await aplicarPropuesta(
+      propuesta('crm', { accion: 'renovacion', clientId: 'u_ana', clientNombre: 'Ana', servicio: {}, pagos: [], renuevaA: 's0' }),
+      lector({ documentoCrm: async () => ({ id: 's0', resultadoRenovacion: 'renovado' }) }), OPC);
+    expect(renovacion.ok).toBe(false);
+  });
+
+  it('la baja de un cliente con cuenta solo toca su estado, y la foto guarda el de antes', async () => {
+    const r = ok(await aplicarPropuesta(
+      propuesta('crm', { accion: 'baja', clientId: 'u_ana', clientNombre: 'Ana', donde: 'perfil', cambios: { estadoCrm: 'baja', fechaBaja: '2026-10-29', motivoBaja: 'precio' } }),
+      lector({ documentoCrm: async () => null }), OPC));
+    expect(r.operaciones).toEqual([{ tipo: 'actualizarPerfil', userId: 'u_ana', cambios: { estadoCrm: 'baja', fechaBaja: '2026-10-29', motivoBaja: 'precio' } }]);
+    expect(r.snapshotAntes[0]).toMatchObject({ coleccion: 'user_profiles', id: 'u_ana', parcial: true, datos: { estadoCrm: null } });
+  });
+});
+
+describe('opciones de menú y platos privados (12-2026)', () => {
+  it('las opciones por comida sustituyen el mapa de ingestas y la foto guarda el de antes', async () => {
+    const antes = { '0_1': { fruta: 'mas' } };
+    const ingestas = { ...antes, '1_3': { recetas: { recetas: [{ id: 'r1', nombre: 'Bol' }] } } };
+    const r = ok(await aplicarPropuesta(propuesta('menuAMedida', { ingestas }), lector({ ingestasAMedida: async () => antes }), OPC));
+    expect(r.operaciones).toEqual([{ tipo: 'guardarIngestas', email: EMAIL, ingestas }]);
+    expect(r.snapshotAntes).toEqual([{ coleccion: 'athleteRecipeRules', id: EMAIL, datos: { ingestas: antes }, parcial: true }]);
+  });
+
+  it('un plato privado nace con el atleta como dueño, no con el coach', async () => {
+    const r = ok(await aplicarPropuesta(
+      propuesta('receta', { origen: 'nueva', campos: { name: 'Wetaca · Arroz', puestaPorCoach: true, fuente: 'Wetaca' }, ownerUid: 'u_ana' }),
+      lector({ receta: async () => null, limpiezaRecetario: async () => ({}), favoritasDelCoach: async () => [] }), OPC));
+    expect((r.operaciones[0] as unknown as { receta: { ownerId: string; puestaPorCoach: boolean } }).receta).toMatchObject({ ownerId: 'u_ana', puestaPorCoach: true });
+  });
+});
+
+describe('aplicarPropuesta · tareas del atleta', () => {
+  const pendiente = { id: 't1', athleteId: EMAIL, type: 'manual', title: 'Pésate', status: 'pending', createdBy: 'coach', createdAt: AHORA, veces: 3, vecesHechas: 1 };
+  const payload = (sobre: object = {}) => ({ nuevas: [{ title: 'Mándame el vídeo', detalle: 'de lado', dueDate: '2026-11-02', veces: 2, clip: { videoId: 'v1', t: 40 } }], cerrar: [], fechaRevision: '2026-10-29', origen: 'clips', ...sobre });
+
+  it('las nuevas se crean pendientes, de Dani, con su revisión y su minuto', async () => {
+    const r = ok(await aplicarPropuesta(propuesta('tareasAtleta', payload()), lector(), OPC));
+    expect(r.operaciones).toEqual([{ tipo: 'crearTarea', tarea: {
+      athleteId: EMAIL, type: 'manual', title: 'Mándame el vídeo', status: 'pending', createdBy: 'coach', createdAt: AHORA,
+      origen: 'clips', fechaRevision: '2026-10-29', detalle: 'de lado', dueDate: '2026-11-02', veces: 2, vecesHechas: 0, clip: { videoId: 'v1', t: 40 },
+    } }]);
+    expect(r.snapshotAntes).toEqual([]);
+  });
+
+  it('dar una por hecha la marca como del coach y guarda cómo estaba para deshacer', async () => {
+    const r = ok(await aplicarPropuesta(propuesta('tareasAtleta', payload({ nuevas: [], cerrar: [{ taskId: 't1', title: 'Pésate' }] })), lector({ tareas: async () => [pendiente] }), OPC));
+    expect(r.operaciones).toEqual([{ tipo: 'actualizarTarea', id: 't1', cambios: { status: 'done', doneAt: AHORA, doneBy: 'coach', vecesHechas: 3 } }]);
+    expect(r.snapshotAntes).toEqual([{ coleccion: 'tasks', id: 't1', datos: { status: 'pending', doneAt: null, doneBy: null, vecesHechas: 1 }, parcial: true }]);
+  });
+
+  it('si la tarea ya no existe no se aplica; si ya estaba hecha, se salta', async () => {
+    const cerrar = { nuevas: [], cerrar: [{ taskId: 't1', title: 'Pésate' }] };
+    expect((await aplicarPropuesta(propuesta('tareasAtleta', payload(cerrar)), lector({ tareas: async () => [] }), OPC)).ok).toBe(false);
+    expect((await aplicarPropuesta(propuesta('tareasAtleta', payload(cerrar)), lector({ tareas: async () => [{ ...pendiente, status: 'done' }] }), OPC)).ok).toBe(false);
+    const mixta = ok(await aplicarPropuesta(propuesta('tareasAtleta', payload({ cerrar: cerrar.cerrar })), lector({ tareas: async () => [{ ...pendiente, status: 'done' }] }), OPC));
+    expect(mixta.operaciones.map(o => o.tipo)).toEqual(['crearTarea']);
+  });
+});
+
+describe('aplicarPropuesta · resumen técnico', () => {
+  const payload = (claves: string[]) => ({ exerciseId: 'ex1', exerciseName: 'Press banca', claves, fechaRevision: '2026-12-05' });
+  const vieja = { id: `ex1_${EMAIL}`, exerciseId: 'ex1', athleteId: EMAIL, observation: 'Texto libre', updatedAt: 'ANTES' };
+
+  it('sin nota previa: la crea, y deshacer la borra', async () => {
+    const r = ok(await aplicarPropuesta(propuesta('resumenTecnico', payload(['Uno', 'Dos'])), lector({ notasDeEjercicio: async () => [] }), OPC));
+    expect(r.operaciones).toEqual([{ tipo: 'guardarNotaEjercicio', nota: {
+      exerciseId: 'ex1', athleteId: EMAIL, observation: 'Uno · Dos', fechaRevision: '2026-12-05', updatedAt: AHORA,
+      claves: [{ id: 'c1', texto: 'Uno', fecha: '2026-12-05' }, { id: 'c2', texto: 'Dos', fecha: '2026-12-05' }],
+    } }]);
+    expect(r.snapshotAntes).toEqual([{ coleccion: 'exerciseNotes', id: `ex1_${EMAIL}`, datos: null }]);
+  });
+
+  it('con nota previa: la sustituye y guarda la de antes entera', async () => {
+    const r = ok(await aplicarPropuesta(propuesta('resumenTecnico', payload(['Uno'])), lector({ notasDeEjercicio: async () => [vieja] }), OPC));
+    expect(r.snapshotAntes).toEqual([{ coleccion: 'exerciseNotes', id: `ex1_${EMAIL}`, datos: { exerciseId: 'ex1', athleteId: EMAIL, observation: 'Texto libre', updatedAt: 'ANTES' } }]);
+  });
+
+  it('quitar lo que no existe no hace nada', async () => {
+    expect((await aplicarPropuesta(propuesta('resumenTecnico', payload([])), lector({ notasDeEjercicio: async () => [] }), OPC)).ok).toBe(false);
+  });
+});

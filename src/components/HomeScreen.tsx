@@ -23,6 +23,7 @@ import { ventanaCardio } from '../utils/ventanaHistorial';
 import { lunesDe } from '../utils/cardioProgression';
 import { objetivoDelDia } from '../utils/objetivoDelDia';
 import PendingTasksPanel from './PendingTasksPanel';
+import { TareasDeRevisionCard } from './tareas/TareasPedidas';
 import SolicitudConsentimientoIA from './SolicitudConsentimientoIA';
 import NovedadesSheet from './NovedadesSheet';
 import { NOVEDADES } from '../data/novedades';
@@ -327,6 +328,9 @@ export default function HomeScreen({ profile, checkins, onNavigate, onProfileCha
           </span>
         ) : undefined}
       />
+
+      {/* Lo que Dani pidió en la revisión, lo primero (14-12, variante A1). */}
+      <TareasDeRevisionCard email={profile.email} />
 
       {/* Tras tres días sin registrar nada: vuelta sin culpa (29-10). */}
       <VueltaCard profile={profile} />

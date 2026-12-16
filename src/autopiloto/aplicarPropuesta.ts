@@ -32,15 +32,18 @@ import type {
   DossierPatch, Exercise, LevelLadder, Mesocycle, MesocycleTemplate, MesocycleTemplateProposalPayload,
   NutritionPhase, NutritionProgram, NutritionProgramProposalPayload, PeriodizationBlockPayload, PhotoAssignment,
   PublishBlockProposalPayload, QuestionnaireAssignment, Roadmap, RoadmapProposalPayload, SetupConfigProposalPayload,
-  SnapshotDocumento, SpecialDayProposalPayload, TaskItem, TemplateStage, UserProfile, WeekDay, WeekPlanProposalPayload,
+  SnapshotDocumento, SpecialDayProposalPayload, ResumenTecnicoProposalPayload, ExercisePersonalNote, TareasAtletaProposalPayload, TaskItem, TemplateStage, UserProfile, WeekDay, WeekPlanProposalPayload,
   WeeklyChallenge, WeeklyChallengeProposalPayload, WeightCheckIn, Workout, WorkoutAssignment, WorkoutDaysProposalPayload, QuestionnaireResponse, RespuestaRevisionProposalPayload, MensajeCoach, MensajeAtletaProposalPayload,
   WorkoutExercise, WorkoutLog, WorkoutTemplateProposalPayload,
+  AlimentoAtletaProposalPayload, CrmProposalPayload, MealItem, Recipe, RecetaProposalPayload, MenuAMedidaProposalPayload,
 } from '../types.js';
+import type { EdicionDeReceta, LimpiezaRecetario } from '../utils/recetarioVigente.js';
+import { idDeNotaDeEjercicio, notaConClaves } from '../utils/resumenTecnico.js';
 import { rirDescendente, subirSeries, programarEnSemanas } from '../utils/semanasDelBloque.js';
 import { programarAjuste } from '../utils/semanasNutricion.js';
 import { objetivoDeDieta } from '../utils/macrosLegado.js';
 import { vueltasDelCiclo } from '../utils/progression.js';
-import { sesionesDeMesociclo, fechasDelMesociclo, cicloDiasDeMeso } from '../utils/asignacionMesociclo.js';
+import { sesionesDeMesociclo, cicloDiasDeMeso, asignacionesQueFaltan } from '../utils/asignacionMesociclo.js';
 import { prescripcionDeSemana, ZONA2_BASE_MIN_DEFECTO } from '../utils/cardioProgression.js';
 import { isoWeekKey, isoWeekBounds } from '../utils/challengeOptions.js';
 import { nombreDeSesion } from '../utils/nombresMeso.js';
@@ -74,6 +77,21 @@ export interface LectorAplicacion {
    *  (17-11-2026). Opcional: sin él, las sesiones se guardan sin la entrada y
    *  marcadas para que el editor del mesociclo se la ponga al abrir el bloque. */
   registros?(email: string): Promise<Pick<WorkoutLog, 'date' | 'entries'>[]>;
+  // Puente ampliado (12-2026). Sin ellos, esas propuestas no se pueden aplicar
+  // (no habría con qué deshacerlas) y se dice.
+  receta?(id: string): Promise<Recipe | null>;
+  limpiezaRecetario?(): Promise<LimpiezaRecetario>;
+  favoritasDelCoach?(): Promise<string[]>;
+  /** El banco propio del atleta tal y como está guardado (sin la marca `personal`). */
+  alimentosPersonales?(email: string): Promise<MealItem[]>;
+  /** Las ingestas a medida guardadas del atleta (`athleteRecipeRules.ingestas`), o {} si no hay. */
+  ingestasAMedida?(email: string): Promise<Record<string, unknown>>;
+  /** Las tareas del atleta (`tasks`), para dar por hecha una que ya tiene. */
+  tareas?(email: string): Promise<TaskItem[]>;
+  /** Las notas por ejercicio del atleta (`exerciseNotes`), para el resumen técnico. */
+  notasDeEjercicio?(email: string): Promise<ExercisePersonalNote[]>;
+  /** Un documento del CRM (`crmPagos`, `crmServicios`, `crmContactos`) sin su id, o null. */
+  documentoCrm?(coleccion: 'crmPagos' | 'crmServicios' | 'crmContactos', id: string): Promise<Record<string, unknown> | null>;
 }
 
 export interface OpcionesAplicacion {
@@ -97,6 +115,8 @@ export type Operacion =
   | { tipo: 'guardarRoadmap'; roadmap: Roadmap }
   | { tipo: 'guardarPrograma'; programa: NutritionProgram }
   | { tipo: 'crearTarea'; tarea: Omit<TaskItem, 'id'> }
+  | { tipo: 'actualizarTarea'; id: string; cambios: Partial<Omit<TaskItem, 'id'>> }
+  | { tipo: 'guardarNotaEjercicio'; nota: Omit<ExercisePersonalNote, 'id'> }
   | { tipo: 'guardarJuicioFicha'; athleteId: string; patch: DossierPatch }
   | { tipo: 'actualizarPerfil'; userId: string; cambios: Partial<UserProfile> }
   | { tipo: 'guardarConfigNutricion'; config: AthleteNutritionConfig }
@@ -108,7 +128,20 @@ export type Operacion =
   | { tipo: 'crearPlantillaMesociclo'; ref: string; plantilla: Omit<MesocycleTemplate, 'id'> }
   | { tipo: 'feedbackCheckin'; checkInId: string; feedback: string }
   | { tipo: 'responderRevision'; responseId: string; respuesta: { texto: string; enviadaEn: string } }
-  | { tipo: 'enviarMensaje'; mensaje: MensajeCoach };
+  | { tipo: 'enviarMensaje'; mensaje: MensajeCoach }
+  | { tipo: 'crearReceta'; ref: string; receta: Omit<Recipe, 'id'> }
+  | { tipo: 'actualizarReceta'; id: string; cambios: Partial<Recipe> }
+  /** Edición del coach superpuesta al índice del recetario (`recipeAccess/limpieza`). */
+  | { tipo: 'editarRecetario'; id: string; edicion: EdicionDeReceta }
+  | { tipo: 'favoritasDelCoach'; favoritas: string[] }
+  | { tipo: 'guardarAlimentoPersonal'; email: string; alimento: Omit<MealItem, 'id'> }
+  /** Sustituye ENTERO el mapa de ingestas a medida del atleta. */
+  | { tipo: 'guardarIngestas'; email: string; ingestas: Record<string, Record<string, unknown>> }
+  | { tipo: 'crearPagoCrm'; pago: Record<string, unknown> }
+  | { tipo: 'actualizarPagoCrm'; id: string; cambios: Record<string, unknown> }
+  | { tipo: 'crearServicioCrm'; ref: string; servicio: Record<string, unknown> }
+  | { tipo: 'actualizarServicioCrm'; id: string; cambios: Record<string, unknown> }
+  | { tipo: 'actualizarContactoCrm'; id: string; cambios: Record<string, unknown> };
 
 /** El motivo del asistente, en el tipo del canal de mensajes (types.ts `TipoMensajeCoach`). */
 export function tipoDeMensaje(motivo: MensajeAtletaProposalPayload['motivo']): MensajeCoach['tipo'] {
@@ -123,12 +156,16 @@ export const COLECCION_DE_OPERACION: Record<Operacion['tipo'], string> = {
   crearMesociclo: 'mesocycles', actualizarMesociclo: 'mesocycles',
   crearRutina: 'workouts', actualizarRutina: 'workouts',
   crearAsignacion: 'workoutAssignments', actualizarAsignacion: 'workoutAssignments',
-  guardarRoadmap: 'roadmaps', guardarPrograma: 'nutritionPrograms', crearTarea: 'tasks',
+  guardarRoadmap: 'roadmaps', guardarPrograma: 'nutritionPrograms', crearTarea: 'tasks', actualizarTarea: 'tasks', guardarNotaEjercicio: 'exerciseNotes',
   guardarJuicioFicha: 'athleteStatus', actualizarPerfil: 'user_profiles',
   guardarConfigNutricion: 'athleteNutritionConfigs', guardarConfigDieta: 'athleteDietConfigs',
   asignarCuestionario: 'questionnaireAssignments', asignarFotos: 'photoAssignments', crearCardio: 'cardioAssignments',
   guardarReto: 'weeklyChallenges', crearPlantillaMesociclo: 'mesocycleTemplates', feedbackCheckin: 'checkins',
   responderRevision: 'questionnaireResponses', enviarMensaje: 'mensajesCoach',
+  crearReceta: 'recipes', actualizarReceta: 'recipes', editarRecetario: 'recipeAccess', favoritasDelCoach: 'recipeAccess',
+  guardarAlimentoPersonal: 'alimentosPersonales', guardarIngestas: 'athleteRecipeRules',
+  crearPagoCrm: 'crmPagos', actualizarPagoCrm: 'crmPagos', crearServicioCrm: 'crmServicios',
+  actualizarServicioCrm: 'crmServicios', actualizarContactoCrm: 'crmContactos',
 };
 
 export type ResultadoAplicacion =
@@ -152,6 +189,7 @@ const REF = (nombre: string) => `$ref:${nombre}`;
 function conObjetivo<T extends Pick<Diet, 'objetivo' | 'budget'>>(d: T): T {
   return d.objetivo ? d : { ...d, objetivo: objetivoDeDieta(d) };
 }
+
 
 const sinId = <T extends { id: string }>(doc: T): Record<string, unknown> => {
   const { id: _id, ...resto } = doc;
@@ -575,11 +613,8 @@ export async function aplicarPropuesta(
       if (sesiones.length === 0) {
         return { ok: false, motivo: `«${mesocycleName}» todavía no tiene sesiones. Aprueba antes la propuesta de sesiones y vuelve a aprobar esta.` };
       }
-      const ocupadas = new Set(yaAsignadas.filter(a => a.mesocycleId === mesocycleId).map(a => `${a.workoutId}_${a.date}`));
-      for (const f of fechasDelMesociclo(meso, sesiones.length)) {
-        const workoutId = sesiones[f.dayIdx]?.id;
-        if (!workoutId || ocupadas.has(`${workoutId}_${f.date}`)) continue;
-        ops.push({ tipo: 'crearAsignacion', asignacion: { workoutId, athleteId: p.athleteId, mesocycleId, date: f.date, status: 'pending' } });
+      for (const f of asignacionesQueFaltan(meso, sesiones, yaAsignadas)) {
+        ops.push({ tipo: 'crearAsignacion', asignacion: { workoutId: f.workoutId, athleteId: p.athleteId, mesocycleId, date: f.date, status: 'pending' } });
       }
       return { ok: true, operaciones: ops, snapshotAntes: antes, resultEntityId: mesocycleId };
     }
@@ -675,10 +710,153 @@ export async function aplicarPropuesta(
       return { ok: true, operaciones: ops, snapshotAntes: antes, resultEntityId: id };
     }
 
+    case 'receta': {
+      const { origen, recetaId, campos, favorita, ownerUid } = p.payload as RecetaProposalPayload;
+      if (!lector.receta || !lector.limpiezaRecetario || !lector.favoritasDelCoach) return { ok: false, motivo: SIN_LECTOR };
+      let resultado: { resultEntityId?: string; resultEntityRef?: string };
+      if (origen === 'nueva') {
+        ops.push({ tipo: 'crearReceta', ref: 'receta', receta: {
+          ownerId: ownerUid ?? opciones.coachUid, categories: [], ingredients: [], extras: [], steps: [], ...campos,
+        } });
+        resultado = { resultEntityRef: 'receta' };
+      } else {
+        if (!recetaId) return { ok: false, motivo: 'La propuesta no dice qué receta edita.' };
+        const previa = await lector.receta(recetaId);
+        if (origen === 'coach') {
+          if (!previa) return { ok: false, motivo: 'La receta que edita esta propuesta ya no existe.' };
+          antes.push(foto('recipes', recetaId, sinId(previa)));
+          ops.push({ tipo: 'actualizarReceta', id: recetaId, cambios: campos });
+        } else {
+          // Importada: el índice va dentro de la app, así que la edición se
+          // superpone (y el documento se actualiza para quien abra su ficha).
+          const { intakeTypes: _c, stepsText: _s, ...deIndice } = campos;
+          const limpieza = await lector.limpiezaRecetario();
+          antes.push(foto('recipeAccess', 'limpieza', { ediciones: { ...(limpieza.ediciones ?? {}), [recetaId]: limpieza.ediciones?.[recetaId] ?? null } }, true));
+          ops.push({ tipo: 'editarRecetario', id: recetaId, edicion: { ...deIndice, editadaEn: ahora } });
+          if (previa) {
+            antes.push(foto('recipes', recetaId, sinId(previa)));
+            ops.push({ tipo: 'actualizarReceta', id: recetaId, cambios: deIndice });
+          }
+        }
+        resultado = { resultEntityId: recetaId };
+      }
+      if (favorita !== undefined) {
+        const actuales = await lector.favoritasDelCoach();
+        const id = recetaId ?? REF('receta');
+        const nuevas = favorita ? [...new Set([...actuales, id])] : actuales.filter(x => x !== id);
+        antes.push(foto('recipeAccess', 'global', { favoritas: actuales }, true));
+        ops.push({ tipo: 'favoritasDelCoach', favoritas: nuevas });
+      }
+      return { ok: true, operaciones: ops, snapshotAntes: antes, ...resultado };
+    }
+
+    case 'tareasAtleta': {
+      const { nuevas, cerrar, fechaRevision, origen } = p.payload as TareasAtletaProposalPayload;
+      if (cerrar.length > 0) {
+        if (!lector.tareas) return { ok: false, motivo: SIN_LECTOR };
+        const suyas = await lector.tareas(p.athleteId);
+        for (const c of cerrar) {
+          const t = suyas.find(x => x.id === c.taskId);
+          if (!t) return { ok: false, motivo: `La tarea «${c.title}» ya no existe.` };
+          if (t.status === 'done') continue;
+          antes.push(foto('tasks', t.id, { status: t.status, doneAt: t.doneAt ?? null, doneBy: t.doneBy ?? null, vecesHechas: t.vecesHechas ?? null }, true));
+          ops.push({ tipo: 'actualizarTarea', id: t.id, cambios: {
+            status: 'done', doneAt: ahora, doneBy: 'coach', ...(t.veces ? { vecesHechas: t.veces } : {}),
+          } });
+        }
+      }
+      for (const n of nuevas) {
+        ops.push({ tipo: 'crearTarea', tarea: {
+          athleteId: p.athleteId, type: 'manual', title: n.title, status: 'pending', createdBy: 'coach', createdAt: ahora,
+          origen, ...(fechaRevision ? { fechaRevision } : {}),
+          ...(n.detalle ? { detalle: n.detalle } : {}), ...(n.dueDate ? { dueDate: n.dueDate } : {}),
+          ...(n.veces && n.veces > 1 ? { veces: n.veces, vecesHechas: 0 } : {}),
+          ...(n.exerciseId ? { exerciseId: n.exerciseId } : {}), ...(n.clip ? { clip: n.clip } : {}),
+        } });
+      }
+      if (ops.length === 0) return { ok: false, motivo: 'No queda nada que hacer: esas tareas ya estaban hechas.' };
+      return { ok: true, operaciones: ops, snapshotAntes: antes, resultEntityId: p.athleteId };
+    }
+
+    case 'resumenTecnico': {
+      const { exerciseId, claves, fechaRevision, clip } = p.payload as ResumenTecnicoProposalPayload;
+      if (!lector.notasDeEjercicio) return { ok: false, motivo: SIN_LECTOR };
+      const id = idDeNotaDeEjercicio(exerciseId, p.athleteId);
+      const actual = (await lector.notasDeEjercicio(p.athleteId)).find(n => n.exerciseId === exerciseId);
+      if (!actual && claves.length === 0) return { ok: false, motivo: 'No hay resumen técnico que quitar en ese ejercicio.' };
+      antes.push(foto('exerciseNotes', id, actual ? sinId(actual) : null));
+      ops.push({ tipo: 'guardarNotaEjercicio', nota: notaConClaves(exerciseId, p.athleteId, claves, fechaRevision, ahora, clip) });
+      return { ok: true, operaciones: ops, snapshotAntes: antes, resultEntityId: id };
+    }
+
+    case 'menuAMedida': {
+      const { ingestas } = p.payload as MenuAMedidaProposalPayload;
+      if (!lector.ingestasAMedida) return { ok: false, motivo: SIN_LECTOR };
+      antes.push(foto('athleteRecipeRules', p.athleteId, { ingestas: await lector.ingestasAMedida(p.athleteId) }, true));
+      ops.push({ tipo: 'guardarIngestas', email: p.athleteId, ingestas });
+      return { ok: true, operaciones: ops, snapshotAntes: antes, resultEntityId: p.athleteId };
+    }
+
+    case 'alimentoAtleta': {
+      const { alimento } = p.payload as AlimentoAtletaProposalPayload;
+      if (!lector.alimentosPersonales) return { ok: false, motivo: SIN_LECTOR };
+      const actuales = await lector.alimentosPersonales(p.athleteId);
+      if (actuales.some(f => f.mode === alimento.mode && f.label.trim().toLowerCase() === alimento.label.trim().toLowerCase())) {
+        return { ok: false, motivo: `Ya tiene un alimento que se llama «${alimento.label}».` };
+      }
+      antes.push(foto('alimentosPersonales', p.athleteId, actuales.length > 0 ? { ownerEmail: p.athleteId, foods: actuales } : null));
+      ops.push({ tipo: 'guardarAlimentoPersonal', email: p.athleteId, alimento });
+      return { ok: true, operaciones: ops, snapshotAntes: antes, resultEntityId: p.athleteId };
+    }
+
+    case 'crm': {
+      const v = p.payload as CrmProposalPayload;
+      if (!lector.documentoCrm) return { ok: false, motivo: SIN_LECTOR };
+      const sello = { updatedAt: ahora };
+      if (v.accion === 'cobro') {
+        const previo = await lector.documentoCrm('crmPagos', v.pagoId);
+        if (!previo) return { ok: false, motivo: 'El pago de esta propuesta ya no existe.' };
+        if (previo.estado === 'pagado' && v.cambios.estado === 'pagado') return { ok: false, motivo: 'Ese pago ya está cobrado.' };
+        antes.push(foto('crmPagos', v.pagoId, previo));
+        ops.push({ tipo: 'actualizarPagoCrm', id: v.pagoId, cambios: { ...v.cambios, ...sello } });
+        return { ok: true, operaciones: ops, snapshotAntes: antes, resultEntityId: v.pagoId };
+      }
+      if (v.accion === 'pagoSuelto') {
+        ops.push({ tipo: 'crearPagoCrm', pago: { ...v.pago, createdAt: ahora, ...sello } });
+        return { ok: true, operaciones: ops, snapshotAntes: antes };
+      }
+      if (v.accion === 'renovacion') {
+        if (v.renuevaA) {
+          const viejo = await lector.documentoCrm('crmServicios', v.renuevaA);
+          if (!viejo) return { ok: false, motivo: 'El servicio que se renueva ya no existe.' };
+          if (viejo.resultadoRenovacion === 'renovado') return { ok: false, motivo: 'Ese servicio ya consta como renovado.' };
+          antes.push(foto('crmServicios', v.renuevaA, viejo));
+          ops.push({ tipo: 'actualizarServicioCrm', id: v.renuevaA, cambios: { resultadoRenovacion: 'renovado', ...sello } });
+        }
+        ops.push({ tipo: 'crearServicioCrm', ref: 'servicio', servicio: { ...v.servicio, createdAt: ahora, ...sello } });
+        for (const pago of v.pagos) ops.push({ tipo: 'crearPagoCrm', pago: { ...pago, servicioId: REF('servicio'), createdAt: ahora, ...sello } });
+        return { ok: true, operaciones: ops, snapshotAntes: antes, resultEntityRef: 'servicio' };
+      }
+      if (v.donde === 'perfil') {
+        const perfil = (await lector.perfil(p.athleteId));
+        if (!perfil || perfil.userId !== v.clientId) return { ok: false, motivo: 'No encuentro el perfil de ese cliente.' };
+        antes.push(foto('user_profiles', perfil.userId, { estadoCrm: perfil.estadoCrm ?? null, fechaBaja: perfil.fechaBaja ?? null, motivoBaja: perfil.motivoBaja ?? null, motivoBajaDetalle: perfil.motivoBajaDetalle ?? null }, true));
+        ops.push({ tipo: 'actualizarPerfil', userId: perfil.userId, cambios: v.cambios as Partial<UserProfile> });
+        return { ok: true, operaciones: ops, snapshotAntes: antes, resultEntityId: perfil.userId };
+      }
+      const contacto = await lector.documentoCrm('crmContactos', v.clientId);
+      if (!contacto) return { ok: false, motivo: 'No encuentro ese contacto en el CRM.' };
+      antes.push(foto('crmContactos', v.clientId, contacto));
+      ops.push({ tipo: 'actualizarContactoCrm', id: v.clientId, cambios: { ...v.cambios, ...sello } });
+      return { ok: true, operaciones: ops, snapshotAntes: antes, resultEntityId: v.clientId };
+    }
+
     case 'latido':
       return { ok: false, motivo: 'Lo que hizo el latido ya está aplicado: solo se puede deshacer.' };
   }
 }
+
+const SIN_LECTOR = 'Esta versión de la app no sabe aplicar esta propuesta todavía: apruébala desde una versión al día.';
 
 /** Sustituye los `$ref:<nombre>` que haya en `valor` por los ids reales. */
 export function resolverReferencias<T>(valor: T, refs: Record<string, string>): T {
@@ -707,5 +885,6 @@ export function esCreacion(op: Operacion): boolean {
   return op.tipo === 'crearDieta' || op.tipo === 'crearMesociclo' || op.tipo === 'crearRutina'
     || op.tipo === 'crearAsignacion' || op.tipo === 'crearTarea' || op.tipo === 'asignarCuestionario'
     || op.tipo === 'asignarFotos' || op.tipo === 'crearCardio' || op.tipo === 'crearPlantillaMesociclo'
-    || op.tipo === 'guardarReto' || op.tipo === 'enviarMensaje';
+    || op.tipo === 'guardarReto' || op.tipo === 'enviarMensaje'
+    || op.tipo === 'crearReceta' || op.tipo === 'crearPagoCrm' || op.tipo === 'crearServicioCrm';
 }

@@ -1,7 +1,7 @@
 /* ═══════════════════════════════════════════════════════════════════════════
    EL PUENTE DEL ASISTENTE (25-11-2026): las tools de En Forma sin la API.
 
-   El asistente de la app es un modelo llamado por API que usa 51 tools. Esto
+   El asistente de la app es un modelo llamado por API que usa 53 tools. Esto
    pone ESAS MISMAS tools —mismos lectores, mismos validadores, mismas
    propuestas— al alcance de una sesión de Claude Code en el ordenador de Dani,
    que es quien piensa. No hay llamada de pago: solo cambia quién decide.
@@ -21,13 +21,14 @@
      npx tsx scripts/asistente.ts esquema <tool>
      npx tsx scripts/asistente.ts contexto [prompt|doctrina|perfil|instrucciones]
      npx tsx scripts/asistente.ts guion <mes_nuevo|revision|renovar_mes> <email>
+     npx tsx scripts/asistente.ts guion clip <email> [idDelVídeo]
      npx tsx scripts/asistente.ts tool <nombre> '<json>' [--escribir]
      npx tsx scripts/asistente.ts pendientes [email]
-     npx tsx scripts/asistente.ts aprobar <idPropuesta> [--nota "…"] [--escribir]
+     npx tsx scripts/asistente.ts aprobar <idPropuesta> [--nota "…"] [--sin-aviso] [--escribir]
      npx tsx scripts/asistente.ts rechazar <idPropuesta> "<motivo>" [--escribir]
      npx tsx scripts/asistente.ts clips <email> [--n 5] [--completo]
      npx tsx scripts/asistente.ts clips recientes [--n 10]
-     npx tsx scripts/asistente.ts clips video <id>
+     npx tsx scripts/asistente.ts clips video <id> [--tiempos]
 
    Credenciales: la cuenta de servicio de En Forma (GOOGLE_APPLICATION_CREDENTIALS,
    ./serviceAccount.json o ~/en-forma/serviceAccount.json). `clips` lee, y solo
@@ -39,6 +40,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { getMessaging } from 'firebase-admin/messaging';
 import { fuenteAdmin, leerDoctrina, leerInstruccionesFijas, uidDelCoach } from '../api/_lib/fuenteAdmin.js';
 import { ejecutarEnServidor, lectorDeServidor } from '../api/_lib/ejecutarEnServidor.js';
 import { TOOL_DEFINITIONS, executeTool, usarFuenteDeDatos } from '../src/ai/tools.server.js';
@@ -47,7 +49,11 @@ import { SYSTEM_PROMPT } from '../src/ai/systemPrompt.js';
 import { DOCTRINA_DEFAULTS, buildDoctrinaBlock } from '../src/ai/doctrina.js';
 import { renderPerfilProgramacion } from '../src/ai/perfilProgramacion.js';
 import { TAREAS } from '../src/ai/tareas.js';
+import { guionDelClip, ID_GUION_DEL_CLIP } from '../src/ai/guionDelClip.js';
 import { aplicarPropuesta } from '../src/autopiloto/aplicarPropuesta.js';
+import { avisoAlAprobar, type AvisoDeAprobacion } from '../src/autopiloto/avisoAlAprobar.js';
+import { crearAvisoUnaVez } from '../api/_lib/db-admin.js';
+import { avisarPorPush, type Mensajeria } from '../api/_lib/push.js';
 import { hoyIsoLocal, isoLocal } from '../src/utils/trainingWeek.js';
 import type { AiProposal } from '../src/types.js';
 
@@ -159,10 +165,62 @@ function enseñarApuntes(apuntes: Apunte[]): void {
   for (const a of apuntes) decir(`· ${a.metodo}: ${recorta(JSON.stringify(a.args), 6000)}`);
 }
 
+/** «crearAsignacion ×24 (2026-12-09 → 2027-03-01), crearTarea ×1» */
+export function resumirOperaciones(ops: { tipo: string; asignacion?: { date?: string } }[]): string {
+  const porTipo = new Map<string, { n: number; fechas: string[] }>();
+  for (const o of ops) {
+    const g = porTipo.get(o.tipo) ?? { n: 0, fechas: [] };
+    g.n++;
+    if (o.asignacion?.date) g.fechas.push(o.asignacion.date);
+    porTipo.set(o.tipo, g);
+  }
+  return [...porTipo.entries()].map(([tipo, g]) => {
+    const f = [...g.fechas].sort();
+    return `${tipo} ×${g.n}${f.length ? ` (${f[0]} → ${f[f.length - 1]})` : ''}`;
+  }).join(', ');
+}
+
+/** El circuito entero en seco: lo que una propuesta recién ensayada haría al
+ *  aprobarla, con el mismo `aplicarPropuesta` y contra los datos reales. Sin
+ *  esto, «la propuesta es válida» no decía si después se podría aplicar. */
+async function ensayarAprobacion(apuntes: Apunte[], fuente: FuenteDeDatos, coachUid: string): Promise<void> {
+  const creadas = apuntes.filter(a => a.metodo === 'createAiProposal');
+  for (const [i, a] of creadas.entries()) {
+    const p = { ...(a.args[0] as object), id: `SECO_PROPUESTA_${i + 1}` } as AiProposal;
+    const ahora = new Date().toISOString();
+    try {
+      const decision = await aplicarPropuesta(p, lectorDeServidor(fuente), { coachUid, ahora });
+      if (decision.ok === false) { decir(`\n── Si se aprobara ahora: NO se podría aplicar → ${decision.motivo}`); continue; }
+      const aviso = avisoAlAprobar(p, ahora);
+      decir(`\n── Si se aprobara ahora (${decision.operaciones.length} operaciones): ${resumirOperaciones(decision.operaciones as never) || 'nada que escribir (ya estaba hecho)'}`);
+      decir(aviso ? `   Avisaría al atleta: «${aviso.aviso.title}»` : '   No avisa al atleta.');
+    } catch (err) {
+      decir(`\n── Si se aprobara ahora: FALLARÍA → ${(err as Error)?.message ?? err}`);
+    }
+  }
+}
+
 // ── Órdenes ──────────────────────────────────────────────────────────────────
 
+/** El aviso al atleta de una propuesta recién aplicada: la campana y el móvil.
+ *  Mismo camino que el servidor (`crearAvisoUnaVez` + `avisarPorPush`): el
+ *  aviso se crea una sola vez y suena una sola vez. Nunca lanza: la propuesta
+ *  ya está aplicada, el aviso es un extra y se cuenta lo que pasó. */
+export async function mandarAviso(db: FirebaseFirestore.Firestore, mensajeria: Mensajeria | null, a: AvisoDeAprobacion): Promise<string> {
+  try {
+    const nuevo = await crearAvisoUnaVez(db, a.clave, a.aviso);
+    if (!nuevo) return 'Aviso: ya existía, no se repite.';
+    const r = await avisarPorPush(db, mensajeria, a.aviso.recipientEmail, [{ ...a.aviso, id: a.clave }]);
+    if (r.enviados > 0) return `Aviso mandado al móvil (${r.enviados} dispositivo${r.enviados === 1 ? '' : 's'}) y a su campana.`;
+    const porQue = r.motivo === 'sin_tokens' ? 'no tiene los avisos activados en ningún dispositivo' : r.motivo === 'sin_mensajeria' ? 'no hay mensajería configurada' : r.motivo ?? 'el envío no llegó a ningún dispositivo';
+    return `Aviso en su campana; al móvil no (${porQue}).`;
+  } catch (err) {
+    return `Aviso NO mandado: ${(err as Error)?.message ?? err}`;
+  }
+}
+
 /** Lo que se aprueba desde aquí queda igual que aprobado con el botón de la app. */
-async function aprobar(db: FirebaseFirestore.Firestore, fuente: FuenteDeDatos, coachUid: string, id: string, nota: string, escribir: boolean): Promise<void> {
+async function aprobar(db: FirebaseFirestore.Firestore, fuente: FuenteDeDatos, coachUid: string, id: string, nota: string, escribir: boolean, sinAviso = false): Promise<void> {
   const snap = await db.collection('aiProposals').doc(id).get();
   if (!snap.exists) throw new Error(`No existe la propuesta ${id}.`);
   const p = { id: snap.id, ...(snap.data() as object) } as AiProposal;
@@ -172,9 +230,11 @@ async function aprobar(db: FirebaseFirestore.Firestore, fuente: FuenteDeDatos, c
   if (decision.ok === false) throw new Error(`No se puede aplicar: ${decision.motivo}`);
   decir(`Propuesta ${id} · ${p.kind} · ${p.athleteId}\n«${p.summary}»`);
   decir(`Operaciones (${decision.operaciones.length}): ${decision.operaciones.map(o => o.tipo).join(', ')}`);
+  const aviso = sinAviso ? null : avisoAlAprobar(p, ahora);
   if (!escribir) {
     decir('\n── EN SECO: no se ha aplicado. Detalle de lo que se escribiría: ──');
     decir(recorta(JSON.stringify(decision.operaciones, null, 1), 12000));
+    decir(aviso ? `\nAl aplicar se avisaría a ${p.athleteId}: «${aviso.aviso.title}» — ${aviso.aviso.body}` : '\nAl aplicar no se avisa al atleta (este tipo de propuesta no avisa).');
     return;
   }
   const ejec = await ejecutarEnServidor(db, decision.operaciones);
@@ -191,6 +251,7 @@ async function aprobar(db: FirebaseFirestore.Firestore, fuente: FuenteDeDatos, c
     at: ahora, kind: 'aprobacion', text: notaLimpia ? `${p.summary} — ${notaLimpia}` : p.summary, proposalId: p.id, chatId: p.chatId,
   }]);
   decir(`\nAPLICADA${resultEntityId ? ` (id de lo creado: ${resultEntityId})` : ''}. Se puede deshacer desde Propuestas en la app.`);
+  if (aviso) decir(await mandarAviso(db, getMessaging(getApps().find(a => a.name === '[DEFAULT]')) as unknown as Mensajeria, aviso));
 }
 
 async function rechazar(db: FirebaseFirestore.Firestore, id: string, motivo: string, escribir: boolean): Promise<void> {
@@ -237,12 +298,30 @@ async function loQueDijo(db: FirebaseFirestore.Firestore, videoId: string): Prom
   return t.exists ? String((t.data() as { fullText?: string }).fullText ?? '') : '';
 }
 
-async function enseñarVideo(db: FirebaseFirestore.Firestore, v: VideoDeClips, maxTexto: number): Promise<void> {
+const minuto = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+
+/** La transcripción trozo a trozo, con el segundo en que empieza cada uno
+ *  («[9:30 · 570 s] ahora el press…»). Vacía si el vídeo no guarda los trozos. */
+export function transcripcionConTiempos(trozos: unknown): string {
+  if (!Array.isArray(trozos)) return '';
+  return (trozos as { start?: unknown; text?: unknown }[])
+    .filter(s => Number.isFinite(Number(s?.start)) && typeof s?.text === 'string' && s.text.trim())
+    .map(s => `[${minuto(Number(s.start))} · ${Math.floor(Number(s.start))} s] ${String(s.text).trim()}`)
+    .join('\n');
+}
+
+async function enseñarVideo(db: FirebaseFirestore.Firestore, v: VideoDeClips, maxTexto: number, conTiempos = false): Promise<void> {
   decir(`## ${cabeceraDe(v)}`);
-  if (v.spokenTasks?.length) decir(`Tareas que Dani dijo en voz alta:\n${v.spokenTasks.map(t => `- ${t.text} (min ${Math.floor(t.t / 60)}:${String(Math.floor(t.t % 60)).padStart(2, '0')})`).join('\n')}`);
+  if (v.spokenTasks?.length) decir(`Tareas que Dani dijo en voz alta:\n${v.spokenTasks.map(t => `- ${t.text} (min ${minuto(t.t)} · ${Math.floor(t.t)} s)`).join('\n')}`);
   if (v.ai?.summary) decir(`Resumen: ${v.ai.summary}`);
   if (v.ai?.keyPoints?.length) decir(`Puntos clave:\n${v.ai.keyPoints.map(k => `- ${k}`).join('\n')}`);
   if (v.ai?.tasks?.length) decir(`Tareas del resumen:\n${v.ai.tasks.map(t => `- ${t}`).join('\n')}`);
+  if (conTiempos) {
+    const t = await db.collection('videos').doc(v.id).collection('transcript').doc('main').get();
+    const porTrozos = t.exists ? transcripcionConTiempos((t.data() as { segments?: unknown }).segments) : '';
+    if (porTrozos) { decir(`Lo que dijo Dani, con el minuto de cada trozo (aproximado):\n${porTrozos}\n`); return; }
+    decir('(este vídeo no guarda los trozos con su minuto: va el texto seguido)');
+  }
   const dicho = await loQueDijo(db, v.id);
   decir(dicho ? `Lo que dijo Dani:\n${recorta(dicho, maxTexto)}\n` : '(sin transcripción)\n');
 }
@@ -251,7 +330,7 @@ async function enseñarVideo(db: FirebaseFirestore.Firestore, v: VideoDeClips, m
  *    clips <email>         los vídeos asignados a ese atleta, con lo que dijo;
  *    clips recientes       los últimos vídeos, estén asignados o no (para emparejarlos a mano);
  *    clips video <id>      un vídeo entero. */
-async function clips(args: string[], cuantos: number, completo: boolean): Promise<void> {
+async function clips(args: string[], cuantos: number, completo: boolean, conTiempos = false): Promise<void> {
   const db = abrirClips();
   const leer = (docs: FirebaseFirestore.QueryDocumentSnapshot[]): VideoDeClips[] => docs.map(d => ({ id: d.id, ...(d.data() as object) }));
   const porFecha = (a: VideoDeClips, b: VideoDeClips) => aMilis(b.createdAt) - aMilis(a.createdAt);
@@ -260,7 +339,7 @@ async function clips(args: string[], cuantos: number, completo: boolean): Promis
     if (!args[1]) throw new Error('Falta el id del vídeo.');
     const d = await db.collection('videos').doc(args[1]).get();
     if (!d.exists) throw new Error(`Clips no tiene el vídeo ${args[1]}.`);
-    await enseñarVideo(db, { id: d.id, ...(d.data() as object) }, Number.MAX_SAFE_INTEGER);
+    await enseñarVideo(db, { id: d.id, ...(d.data() as object) }, Number.MAX_SAFE_INTEGER, conTiempos);
     return;
   }
   if (args[0] === 'recientes') {
@@ -293,7 +372,7 @@ async function principal(): Promise<void> {
   const escribir = banderas.escribir === true;
 
   if (!orden || orden === 'ayuda') {
-    decir('Órdenes: tools [texto] · esquema <tool> · contexto [prompt|doctrina|perfil|instrucciones] · guion <tarea> <email> · tool <nombre> \'<json>\' [--escribir] · pendientes [email] · aprobar <id> [--nota "…"] [--escribir] · rechazar <id> "<motivo>" [--escribir] · clips <email>|recientes|video <id> [--n 5] [--completo]');
+    decir('Órdenes: tools [texto] · esquema <tool> · contexto [prompt|doctrina|perfil|instrucciones] · guion <tarea> <email> · tool <nombre> \'<json>\' [--escribir] · pendientes [email] · aprobar <id> [--nota "…"] [--sin-aviso] [--escribir] · rechazar <id> "<motivo>" [--escribir] · clips <email>|recientes|video <id> [--n 5] [--completo]');
     return;
   }
   if (orden === 'tools') {
@@ -311,7 +390,7 @@ async function principal(): Promise<void> {
     return;
   }
   if (orden === 'clips') {
-    await clips(resto, Number(banderas.n) || (resto[0] === 'recientes' ? 10 : 5), banderas.completo === true);
+    await clips(resto, Number(banderas.n) || (resto[0] === 'recientes' ? 10 : 5), banderas.completo === true, banderas.tiempos === true);
     return;
   }
 
@@ -336,10 +415,12 @@ async function principal(): Promise<void> {
     return;
   }
   if (orden === 'guion') {
+    const delClip = resto[0] === ID_GUION_DEL_CLIP;
     const tarea = TAREAS.find(t => t.id === resto[0]);
-    if (!tarea || !resto[1]) throw new Error(`Uso: guion <${TAREAS.map(t => t.id).join('|')}> <email>`);
+    if ((!tarea && !delClip) || !resto[1]) throw new Error(`Uso: guion <${[...TAREAS.map(t => t.id), ID_GUION_DEL_CLIP].join('|')}> <email> [idDelVídeo]`);
     const perfil = await real.getUserProfileByEmail(resto[1]);
     if (!perfil) throw new Error(`No existe ningún cliente con email ${resto[1]}.`);
+    if (delClip || !tarea) { decir(guionDelClip(perfil.displayName ?? resto[1], perfil.email, resto[2])); return; }
     decir(tarea.prompt(perfil.displayName ?? resto[1], perfil.email));
     return;
   }
@@ -356,7 +437,7 @@ async function principal(): Promise<void> {
 
   if (orden === 'aprobar') {
     if (!resto[0]) throw new Error('Falta el id de la propuesta.');
-    await aprobar(db, fuente, coachUid, resto[0], typeof banderas.nota === 'string' ? banderas.nota : '', escribir);
+    await aprobar(db, fuente, coachUid, resto[0], typeof banderas.nota === 'string' ? banderas.nota : '', escribir, banderas['sin-aviso'] === true);
     return;
   }
   if (orden === 'tool') {
@@ -366,6 +447,7 @@ async function principal(): Promise<void> {
     decir(content);
     if (isError) process.exitCode = 2;
     enseñarApuntes(apuntes);
+    if (!escribir) await ensayarAprobacion(apuntes, fuente, coachUid);
     return;
   }
   throw new Error(`Orden desconocida: ${orden}. Prueba «ayuda».`);

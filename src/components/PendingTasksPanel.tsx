@@ -4,7 +4,7 @@ import { UserProfile, WeightCheckIn, TaskType, Questionnaire, PhotoAssignment } 
 import { getTasksForAthlete, getAssignmentsForAthlete, getResponsesForAthlete, getQuestionnaireById, getPhotoAssignmentsForAthlete, getProgressPhotos, getMesocycles } from '../dbService';
 import { isDueToday, isOverdue, hasAnsweredThisOccurrence, todayStr, ScheduleContext } from '../utils/questionnaireSchedule';
 import { hasUploadedThisOccurrence } from '../utils/photoSchedule';
-import { tareasVigentes } from '../utils/tareasDelAtleta';
+import { tareasVigentes, textoVencimiento, esPedidaPorDani } from '../utils/tareasDelAtleta';
 import { idsDeCuestionariosDeCierre } from '../utils/cicloRevision';
 import { Skeleton } from './ui';
 import { ListRow } from './ui';
@@ -38,24 +38,6 @@ const TYPE_COLOR: Record<TaskType, string> = {
 function listaNatural(partes: string[]): string {
   if (partes.length <= 1) return partes[0] ?? '';
   return `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}`;
-}
-
-/** "Para hoy" / "Para mañana" / "Se te pasó el lunes", en vez de
- *  "Vence: 2026-09-06" — una fecha de máquina en la pantalla de Inicio. */
-function textoVencimiento(fechaIso: string): string {
-  const [y, m, d] = fechaIso.split('-').map(Number);
-  if (!y || !m || !d) return fechaIso;
-  const objetivo = new Date(y, m - 1, d);
-  if (isNaN(objetivo.getTime())) return fechaIso;
-  const hoy = new Date();
-  hoy.setHours(0, 0, 0, 0);
-  const dias = Math.round((objetivo.getTime() - hoy.getTime()) / 86_400_000);
-  const largo = objetivo.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
-  if (dias === 0) return 'Para hoy';
-  if (dias === 1) return 'Para mañana';
-  if (dias > 1) return `Para el ${largo}`;
-  if (dias === -1) return 'Se te pasó ayer';
-  return `Se te pasó el ${largo}`;
 }
 
 export default function PendingTasksPanel({ profile, checkins, onNavigate }: Props) {
@@ -120,7 +102,9 @@ export default function PendingTasksPanel({ profile, checkins, onNavigate }: Pro
 
   // Las de ciclo (revisión, cuestionario, foto) caducan solas a la semana;
   // antes se acumulaban vencidas desde septiembre (ver utils/tareasDelAtleta.ts).
-  const manualTasks = tareasVigentes(tasks, todayStr());
+  // Las que pide Dani tienen su tarjeta («Te lo pedí en la revisión», 14-12):
+  // aquí saldrían dos veces.
+  const manualTasks = tareasVigentes(tasks, todayStr()).filter(t => !esPedidaPorDani(t));
 
   const due = useMemo(
     () => assignments.filter(a => a.active && isOverdue(a, scheduleCtx) && !hasAnsweredThisOccurrence(a, responses, scheduleCtx)),
@@ -240,7 +224,7 @@ export default function PendingTasksPanel({ profile, checkins, onNavigate }: Pro
                 : 'bg-raised border border-hairline rounded-control'}
               leading={<span className={`material-symbols-outlined flex-shrink-0 ${row.urgent ? 'text-warning' : TYPE_COLOR[row.type]}`}>{row.urgent ? 'warning' : TYPE_ICON[row.type]}</span>}
               title={row.title}
-              subtitle={row.dueDate ? textoVencimiento(row.dueDate) : undefined}
+              subtitle={row.dueDate ? textoVencimiento(row.dueDate, todayStr()) : undefined}
               chevron
             />
           ))}

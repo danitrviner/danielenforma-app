@@ -45,6 +45,7 @@ const TYPE_ICON: Record<AppNotification['type'], string> = {
   cuestionario_nuevo:      'assignment_late',
   coach_mensaje:           'chat',
   cambio_ejercicio_repetido: 'swap_horiz',
+  tarea_revision:          'task_alt',
 };
 
 export default function NotificationBell({ recipientEmail, onNavigate, mutedTypes }: Props) {

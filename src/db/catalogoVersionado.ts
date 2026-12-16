@@ -173,7 +173,28 @@ export async function marcarCatalogoCambiado(
   }
 
   const anterior = leerSelloLocal(CLAVE_VERSION_LOCAL(nombre));
+
+  /* Adelantar el sello solo vale si la copia local estaba al día JUSTO antes
+   * de esta escritura. Si otro escritor tocó el catálogo entre medias —otro
+   * dispositivo, o un script con el Admin SDK como el puente del asistente
+   * (`scripts/asistente.ts`)—, el sello remoto ya no es el nuestro y a la copia
+   * local le faltan sus documentos. Adelantarlo ahí era tapar ese hueco para
+   * siempre: sello local == remoto, caché servida, y las rutinas que el puente
+   * creó para un mesociclo no aparecían en la pestaña Ejercicios de ese
+   * navegador (08-12-2026). Una lectura del sello por escritura a cambio de no
+   * servir nunca un catálogo incompleto. */
+  let otroEscribio = false;
   if (anterior) {
+    try {
+      const remoto = await getDoc(doc(db, 'catalogos', nombre));
+      otroEscribio = remoto.exists() && remoto.data().version !== anterior.version;
+    } catch {
+      otroEscribio = true;
+    }
+  }
+  if (anterior && otroEscribio) {
+    try { localStorage.removeItem(CLAVE_VERSION_LOCAL(nombre)); } catch {}
+  } else if (anterior) {
     try {
       // Se conserva `n` tal cual. En un alta la caché tendrá un documento de
       // más (`size >= n` sigue cumpliéndose) y en una baja tendrá uno menos,

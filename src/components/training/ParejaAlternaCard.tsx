@@ -1,4 +1,6 @@
 import React from 'react';
+import FranjaResumenTecnico from './FranjaResumenTecnico';
+import type { ResumenTecnico } from '../../utils/resumenTecnico';
 import { Exercise, WorkoutEntryLog, WorkoutExercise } from '../../types';
 import { Icon } from '../ui';
 import { expandSetGroups } from '../../utils/setGroups';
@@ -38,6 +40,7 @@ export interface LadoDePareja {
   exSets: SetInput[];
   prevEntry: WorkoutEntryLog | undefined;
   personalNote: string | undefined;
+  resumenTecnico?: ResumenTecnico | null;
   isVideoOpen: boolean;
   onToggleVideo: () => void;
   onOpenHistory: () => void;
@@ -185,6 +188,10 @@ export default function ParejaAlternaCard({ lados, restTimer, onSkipRest, onAddR
               : `Tu entrenador quiere que grabes la serie ${l.we.recordVideoSet} de ${nombres[k].toLowerCase()}`}
           </p>
         </div>
+      ))}
+
+      {lados.map((l, k) => l.resumenTecnico && (
+        <React.Fragment key={k}><FranjaResumenTecnico resumen={l.resumenTecnico} nombre={nombres[k]} /></React.Fragment>
       ))}
 
       {restTimer && (

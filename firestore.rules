@@ -833,9 +833,12 @@ service cloud.firestore {
     match /tasks/{docId} {
       allow read: if isCoach()
                   || (request.auth != null && request.auth.token.email == resource.data.athleteId && request.auth.token.email_verified == true);
-      allow create: if isCoach();
-      allow update, delete: if isCoach()
-                            || (request.auth != null && request.auth.token.email == resource.data.athleteId && request.auth.token.email_verified == true);
+      allow create, delete: if isCoach();
+      // 14-12-2026: el atleta solo MARCA lo que Dani le pide. Antes podía
+      // editar y borrar cualquier campo de sus tareas (título, fecha…).
+      allow update: if isCoach()
+                    || (request.auth != null && request.auth.token.email == resource.data.athleteId && request.auth.token.email_verified == true
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'doneAt', 'doneBy', 'vecesHechas']));
     }
 
     // ── resources (coachId = UID del coach; lectura para cualquier atleta autenticado) ──
@@ -856,6 +859,12 @@ service cloud.firestore {
 
     // ── coachNotes (private to-do list — never visible to athletes) ──────────
     match /coachNotes/{docId} {
+      allow read, write: if isCoach();
+    }
+
+    // ── notasRevision (15-12-2026: lo que Dani se apunta de una revisión) ────
+    // «Prometí cambiar» y «para el próximo clip». El atleta no las ve nunca.
+    match /notasRevision/{docId} {
       allow read, write: if isCoach();
     }
 

@@ -1,4 +1,6 @@
 import { useRecienHecho } from '../../hooks/useRecienHecho';
+import FranjaResumenTecnico from './FranjaResumenTecnico';
+import type { ResumenTecnico } from '../../utils/resumenTecnico';
 import { useTamanoQueCabe } from '../../hooks/useTamanoQueCabe';
 import React from 'react';
 import { Exercise, WorkoutEntryLog, WorkoutExercise } from '../../types';
@@ -35,6 +37,8 @@ interface Props {
   exSets: SetInput[];
   prevEntry: WorkoutEntryLog | undefined;
   personalNote: string | undefined;
+  /** Correcciones de Dani en este ejercicio; ausente = no hay franja. */
+  resumenTecnico?: ResumenTecnico | null;
   isVideoOpen: boolean;
   onToggleVideo: () => void;
   onOpenHistory: () => void;
@@ -95,7 +99,7 @@ interface Props {
 // (ver los `useEstable`/useMemo de WorkoutSessionPlayer.tsx y el
 // updateSet/addSetRow corregidos en TrainingScreen.tsx).
 export default React.memo(function ExerciseCard({
-  we, exIdx, ex, exSets, prevEntry, personalNote, isVideoOpen, onToggleVideo, onOpenHistory,
+  we, exIdx, ex, exSets, prevEntry, personalNote, resumenTecnico, isVideoOpen, onToggleVideo, onOpenHistory,
   onUpdateSet, onMarkDone, onAddRow, noteValue, onNoteChange,
   restTimer, onSkipRest, onAddRestSeconds,
   videoTargetRef, setEditorTargetRef, firstSetRowTargetRef, cambios,
@@ -354,6 +358,8 @@ export default React.memo(function ExerciseCard({
           </p>
         </div>
       )}
+
+      {resumenTecnico && <FranjaResumenTecnico resumen={resumenTecnico} />}
 
       {restTimer && (
         <div className="px-4 pt-4">

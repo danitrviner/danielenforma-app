@@ -168,7 +168,12 @@ export function tipoDeDecision(p: Pick<AiProposal, 'kind' | 'payload' | 'baseEnt
     case 'workoutTemplate': return 'mesociclo';
     case 'workoutDays': return 'sesiones';
     case 'publishBlock': return 'publicar_bloque';
-    case 'setupConfig': return 'setup';
+    case 'setupConfig':
+    case 'receta':
+    case 'menuAMedida':
+    case 'alimentoAtleta': return 'setup';
+    // Dinero y bajas: siempre lo decide Dani, nunca con aviso ni solo.
+    case 'crm': return 'renovacion';
     case 'roadmap':
     case 'levelLadder':
     case 'specialDay': return 'roadmap';
@@ -188,7 +193,10 @@ export function tipoDeDecision(p: Pick<AiProposal, 'kind' | 'payload' | 'baseEnt
       const pct = Math.abs(despues - antes) / antes;
       return pct <= 0.05 ? 'ajuste_kcal_pequeno' : pct <= 0.10 ? 'ajuste_kcal_medio' : 'ajuste_kcal_grande';
     }
-    case 'mensajeAtleta': return 'mensaje_atleta';
+    case 'mensajeAtleta':
+    // Lo que Dani le pide llega al atleta firmado por él, igual que un mensaje.
+    case 'tareasAtleta': return 'mensaje_atleta';
+    case 'resumenTecnico': return 'mensaje_atleta';
     case 'latido': return 'progresion_programada';
   }
 }

@@ -221,6 +221,35 @@ describe('marcarCatalogoCambiado', () => {
     expect(r.map(x => x.id)).toEqual(['a', 'b']);
   });
 
+  /* 08-12-2026: el puente del asistente creó las rutinas de un mesociclo y
+     subió el sello; luego el coach editó otra rutina en un navegador que aún
+     no había releído. Adelantar su sello daba su caché (sin las rutinas del
+     puente) por buena para siempre. */
+  it('si otro escribió desde la última lectura, invalida el sello en vez de adelantarlo', async () => {
+    sellar('v1', 3);
+    estado.versionDoc = { version: 'v2-del-puente' };
+    await marcarCatalogoCambiado('ejercicios');
+    expect(localStorage.getItem(CLAVE_LOCAL)).toBeNull();
+    expect(firebaseMock.setDoc).toHaveBeenCalledTimes(1);
+
+    // La siguiente lectura va al servidor y trae lo del otro escritor.
+    const nueva = (vi.mocked(firebaseMock.setDoc).mock.calls[0] as unknown as [unknown, { version: string }, unknown])[1].version;
+    estado.versionDoc = { version: nueva };
+    estado.docsCache = [{ id: 'a', data: {} }, { id: 'b', data: {} }, { id: 'c', data: {} }];
+    estado.docsCompletos = [{ id: 'a', data: {} }, { id: 'b', data: {} }, { id: 'c', data: {} }, { id: 'del-puente', data: {} }];
+    const r = await leerCatalogo('ejercicios', 'exercises', mapear);
+    expect(r.map(x => x.id)).toContain('del-puente');
+  });
+
+  it('si el sello remoto sigue siendo el suyo, lo adelanta (sin relectura)', async () => {
+    sellar('v1', 3);
+    estado.versionDoc = { version: 'v1' };
+    await marcarCatalogoCambiado('ejercicios');
+    const sello = JSON.parse(localStorage.getItem(CLAVE_LOCAL)!);
+    expect(sello.version).not.toBe('v1');
+    expect(sello.n).toBe(3);
+  });
+
   it('no inventa un sello si este dispositivo nunca leyó el catálogo', async () => {
     localStorage.removeItem(CLAVE_LOCAL);
     await marcarCatalogoCambiado('ejercicios');

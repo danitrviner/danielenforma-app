@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { TaskItem, TaskType } from '../types';
-import { getTasksForAthlete, createTask, updateTask } from '../dbService';
+import { getTasksForAthlete, createTask, updateTask, createNotificationDeduped } from '../dbService';
+import { avisoDeTareasNuevas } from '../utils/avisosDeTareas';
 import { Skeleton } from './ui';
 import { ListRow, Button } from './ui';
 
@@ -37,6 +38,8 @@ export default function TaskManagerPanel({ athleteEmail }: Props) {
     }),
     onSuccess: task => {
       queryClient.setQueryData<TaskItem[]>(queryKey, prev => [...(prev ?? []), task]);
+      const a = avisoDeTareasNuevas(athleteEmail, [task.title], `notif_tarea_${task.id}`, new Date().toISOString());
+      if (a) createNotificationDeduped(a.clave, a.aviso).catch(err => console.warn('No se pudo avisar de la tarea:', err));
       setTitle(''); setDueDate(''); setType('manual'); setShowForm(false);
     },
     onError: err => console.error(err),

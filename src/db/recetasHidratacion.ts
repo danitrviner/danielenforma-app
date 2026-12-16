@@ -1,6 +1,6 @@
-import { grupoDeReceta } from '../utils/grupoDeReceta';
-import { Recipe } from '../types';
-import { minutosDeReceta } from '../utils/tiempoDeReceta';
+import { grupoDeReceta } from '../utils/grupoDeReceta.js';
+import { Recipe } from '../types.js';
+import { minutosDeReceta } from '../utils/tiempoDeReceta.js';
 
 /**
  * `ownerId` del recetario importado (8.850 recetas). Es un centinela, no un UID

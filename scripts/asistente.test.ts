@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { fuenteEnSeco, leerArgumentos, leerEntrada, leerEnv, type Apunte } from './asistente';
+import { fuenteEnSeco, leerArgumentos, leerEntrada, leerEnv, mandarAviso, type Apunte } from './asistente';
 import type { FuenteDeDatos } from '../src/ai/tools/datos';
 
 /* El puente del asistente para Claude Code. Lo que NO puede fallar es el modo
@@ -64,5 +64,89 @@ describe('argumentos y entrada', () => {
   });
   it('lee un .env con y sin comillas y salta lo que no es una variable', () => {
     expect(leerEnv('# comentario\nA=1\nB="dos palabras"\n\nC=\'x\'\nsin igual')).toEqual({ A: '1', B: 'dos palabras', C: 'x' });
+  });
+});
+
+/* El aviso al atleta al aprobar desde el puente (08-12-2026): se crea una vez
+   en su campana, suena una vez en su móvil, y nunca tumba la aprobación. */
+describe('mandarAviso', () => {
+  type Doc = Record<string, unknown>;
+  function firestoreFalso(inicial: Record<string, Record<string, Doc>>) {
+    const datos: Record<string, Record<string, Doc>> = JSON.parse(JSON.stringify(inicial));
+    return {
+      datos,
+      collection(coleccion: string) {
+        return {
+          where: (campo: string, _op: string, valor: unknown) => ({
+            get: async () => ({ docs: Object.entries(datos[coleccion] ?? {}).filter(([, d]) => d[campo] === valor).map(([id, d]) => ({ id, data: () => d, ref: { delete: async () => { delete datos[coleccion][id]; } } })) }),
+          }),
+          doc: (id: string) => ({
+            create: async (v: Doc) => {
+              datos[coleccion] ??= {};
+              if (datos[coleccion][id]) throw Object.assign(new Error('ALREADY_EXISTS'), { code: 6 });
+              datos[coleccion][id] = v;
+            },
+          }),
+        };
+      },
+    };
+  }
+  const AVISO = {
+    clave: 'notif_mc_propuesta_p1',
+    aviso: { recipientEmail: 'ana@x.com', type: 'coach_mensaje' as const, title: 'Dani te ha escrito', body: 'Hola', link: 'home', createdAt: '2026-12-08T10:00:00.000Z', read: false },
+  };
+  const fcm = (ok = true) => {
+    const enviar = vi.fn(async (m: { tokens: string[] }) => ({ successCount: ok ? m.tokens.length : 0, failureCount: ok ? 0 : m.tokens.length, responses: m.tokens.map(() => ({ success: ok })) }));
+    return { enviar, mensajeria: { sendEachForMulticast: enviar } };
+  };
+  type Db = Parameters<typeof mandarAviso>[0];
+
+  it('crea el aviso en la campana y lo manda al móvil', async () => {
+    const db = firestoreFalso({ pushTokens: { t1: { email: 'ana@x.com', token: 'tok-1' } } });
+    const { enviar, mensajeria } = fcm();
+    const dicho = await mandarAviso(db as unknown as Db, mensajeria, AVISO);
+    expect(dicho).toContain('mandado al móvil (1 dispositivo)');
+    expect(db.datos.notifications['notif_mc_propuesta_p1']).toMatchObject({ id: 'notif_mc_propuesta_p1', recipientEmail: 'ana@x.com', title: 'Dani te ha escrito' });
+    expect(enviar).toHaveBeenCalledTimes(1);
+    expect(enviar.mock.calls[0][0].tokens).toEqual(['tok-1']);
+  });
+
+  it('si el aviso ya existía no suena otra vez', async () => {
+    const db = firestoreFalso({ pushTokens: { t1: { email: 'ana@x.com', token: 'tok-1' } }, notifications: { notif_mc_propuesta_p1: { id: 'notif_mc_propuesta_p1' } } });
+    const { enviar, mensajeria } = fcm();
+    expect(await mandarAviso(db as unknown as Db, mensajeria, AVISO)).toContain('ya existía');
+    expect(enviar).not.toHaveBeenCalled();
+  });
+
+  it('sin dispositivos queda en la campana y lo dice', async () => {
+    const db = firestoreFalso({ pushTokens: {} });
+    const { enviar, mensajeria } = fcm();
+    const dicho = await mandarAviso(db as unknown as Db, mensajeria, AVISO);
+    expect(dicho).toContain('campana');
+    expect(dicho).toContain('no tiene los avisos activados');
+    expect(db.datos.notifications['notif_mc_propuesta_p1']).toBeTruthy();
+    expect(enviar).not.toHaveBeenCalled();
+  });
+
+  it('un fallo no lanza: la propuesta ya está aplicada', async () => {
+    const db = { collection: () => { throw new Error('sin red'); } };
+    expect(await mandarAviso(db as unknown as Db, null, AVISO)).toMatch(/ya existía|NO mandado/);
+  });
+});
+
+describe('clip con minutos y su guion', () => {
+  it('pone el minuto y el segundo de cada trozo, y se salta los rotos', async () => {
+    const { transcripcionConTiempos } = await import('./asistente');
+    expect(transcripcionConTiempos([
+      { start: 570.4, end: 590, text: ' ahora el press ' }, { start: 'x', text: 'roto' }, { start: 600, text: '' },
+    ])).toBe('[9:30 · 570 s] ahora el press');
+    expect(transcripcionConTiempos(undefined)).toBe('');
+  });
+
+  it('el guion manda cada cosa a su tool y no deja inventar', async () => {
+    const { guionDelClip } = await import('../src/ai/guionDelClip');
+    const g = guionDelClip('Ana', 'ana@x.com', 'v1');
+    for (const pieza of ['clips video v1 --tiempos', 'propose_tareas_atleta', 'add_nota_revision', 'propose_resumen_tecnico', 'cerrar_nota_revision', 'get_notas_revision']) expect(g).toContain(pieza);
+    expect(guionDelClip('Ana', 'ana@x.com')).toContain('clips ana@x.com');
   });
 });
