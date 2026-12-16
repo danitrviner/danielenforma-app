@@ -34,7 +34,9 @@ function sinIndefinidos<T>(obj: T): T {
   return obj;
 }
 
-const CON_SELLO = new Set(['workouts', 'exercises', 'mesocycleTemplates']);
+// Las del CRM también llevan sello: el panel del coach las sirve de su copia
+// local mientras no cambie (`catalogos/{nombre}`).
+const CON_SELLO = new Set(['workouts', 'exercises', 'mesocycleTemplates', 'crmPagos', 'crmServicios', 'crmContactos']);
 
 export class ErrorDeEjecucionServidor extends Error {
   constructor(readonly hechas: number, readonly total: number, readonly operacion: Operacion, readonly causa: unknown) {
@@ -98,6 +100,29 @@ export async function ejecutarEnServidor(db: Firestore, operaciones: Operacion[]
         case 'feedbackCheckin': await actualizar('checkins', op.checkInId, { coachFeedback: op.feedback, approved: true, approvedAt: new Date() }); break;
         case 'responderRevision': await actualizar('questionnaireResponses', op.responseId, { respuestaCoach: op.respuesta, reviewedAt: op.respuesta.enviadaEn }); break;
         case 'enviarMensaje': await crear(op, 'mensajesCoach', op.mensaje, undefined, op.mensaje.id); break;
+        case 'crearReceta': await crear(op, 'recipes', op.receta, op.ref); break;
+        case 'actualizarReceta': await actualizar('recipes', op.id, op.cambios); break;
+        case 'editarRecetario': await actualizar('recipeAccess', 'limpieza', { updatedAt: new Date().toISOString(), ediciones: { [op.id]: op.edicion } }); break;
+        case 'favoritasDelCoach': await actualizar('recipeAccess', 'global', { favoritas: op.favoritas, updatedAt: new Date().toISOString() }); break;
+        case 'guardarAlimentoPersonal': {
+          // El documento se reescribe entero (como en la app): se parte de lo que hay AHORA.
+          const ref = col('alimentosPersonales').doc(op.email);
+          const actuales = ((await ref.get()).data() as { foods?: object[] } | undefined)?.foods ?? [];
+          const id = `pers_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+          await ref.set(sinIndefinidos({ ownerEmail: op.email, foods: [...actuales, { ...op.alimento, id }], actualizadoEn: new Date().toISOString() }));
+          break;
+        }
+        // `mergeFields`: con `merge` los mapas se mezclan y una comida quitada no se borraría.
+        case 'guardarIngestas':
+          await col('athleteRecipeRules').doc(op.email).set(
+            sinIndefinidos({ athleteId: op.email, ingestas: op.ingestas, updatedAt: new Date().toISOString() }) as object,
+            { mergeFields: ['athleteId', 'ingestas', 'updatedAt'] });
+          break;
+        case 'crearPagoCrm': await crear(op, 'crmPagos', op.pago); break;
+        case 'actualizarPagoCrm': await actualizar('crmPagos', op.id, op.cambios); break;
+        case 'crearServicioCrm': await crear(op, 'crmServicios', op.servicio, op.ref); break;
+        case 'actualizarServicioCrm': await actualizar('crmServicios', op.id, op.cambios); break;
+        case 'actualizarContactoCrm': await actualizar('crmContactos', op.id, op.cambios); break;
       }
       hechas++;
     } catch (err) {
@@ -126,6 +151,18 @@ export function lectorDeServidor(fuente: FuenteDeDatos): LectorAplicacion {
     checkin: async id => (await fuente.getCheckIns()).find(c => c.id === id) ?? null,
     ficha: email => fuente.getDossier(email),
     respuestaCuestionario: async (email, id) => (await fuente.getResponsesForAthlete(email)).find(r => r.id === id) ?? null,
+    receta: id => fuente.getRecetaPorId(id),
+    limpiezaRecetario: () => fuente.getLimpiezaRecetario(),
+    favoritasDelCoach: () => fuente.getFavoritasDelCoach(),
+    alimentosPersonales: async email => (await fuente.getAlimentosPersonales(email)).map(({ personal: _p, ...f }) => f),
+    ingestasAMedida: async email => ({ ...((await fuente.getReglasDeReceta(email)).ingestas ?? {}) }),
+    documentoCrm: async (coleccion, id) => {
+      const lista: { id: string }[] = coleccion === 'crmPagos' ? await fuente.getCrmPagos() : coleccion === 'crmServicios' ? await fuente.getCrmServicios() : await fuente.getCrmContactos();
+      const d = lista.find(x => x.id === id);
+      if (!d) return null;
+      const { id: _id, ...resto } = d;
+      return resto as Record<string, unknown>;
+    },
   };
 }
 

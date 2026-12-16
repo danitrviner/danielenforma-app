@@ -6,6 +6,9 @@ import {
   getWorkoutAssignments, getAthleteNutritionConfig, getAthleteDietConfig, getExercises, getCheckIns, getResponsesForAthlete,
 } from '../dbService.js';
 import { getDossier } from '../db/dossier.js';
+import { getRecipeById, getLimpiezaRecetario, getAccesoGlobalARecetas, getReglasDeReceta } from '../db/recipes.js';
+import { getAlimentosPersonales } from '../db/nutrition.js';
+import { getCrmContactos, getCrmPagos, getCrmServicios } from '../db/crm.js';
 import type { LectorAplicacion } from './aplicarPropuesta.js';
 
 export function lectorDeCliente(): LectorAplicacion {
@@ -23,5 +26,17 @@ export function lectorDeCliente(): LectorAplicacion {
     checkin: async id => (await getCheckIns()).find(c => c.id === id) ?? null,
     ficha: email => getDossier(email),
     respuestaCuestionario: async (email, id) => (await getResponsesForAthlete(email)).find(r => r.id === id) ?? null,
+    receta: id => getRecipeById(id),
+    limpiezaRecetario: () => getLimpiezaRecetario(),
+    favoritasDelCoach: async () => (await getAccesoGlobalARecetas()).favoritas ?? [],
+    alimentosPersonales: async email => (await getAlimentosPersonales(email)).map(({ personal: _p, ...f }) => f),
+    ingestasAMedida: async email => ({ ...((await getReglasDeReceta(email)).ingestas ?? {}) }),
+    documentoCrm: async (coleccion, id) => {
+      const lista: { id: string }[] = coleccion === 'crmPagos' ? await getCrmPagos() : coleccion === 'crmServicios' ? await getCrmServicios() : await getCrmContactos();
+      const d = lista.find(x => x.id === id);
+      if (!d) return null;
+      const { id: _id, ...resto } = d;
+      return resto as Record<string, unknown>;
+    },
   };
 }
