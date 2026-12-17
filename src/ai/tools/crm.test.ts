@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { debeDe, deudas, servicioVigente } from './crm';
+import { debeDe, deudas, leerTelefono, servicioVigente } from './crm';
 import type { CrmPago, CrmServicio } from '../../features/crm/types';
 
 const pago = (p: Partial<CrmPago>): CrmPago => ({ id: 'x', clientId: 'c1', clientNombre: 'Ana', concepto: 'Cuota', importeCents: 10000, estado: 'pendiente', fechaEmision: '2026-12-01', ...p } as CrmPago);
@@ -52,5 +52,17 @@ describe('servicioVigente', () => {
     expect(servicioVigente([viejo, actual], '2026-12-08')?.id).toBe('actual');
     expect(servicioVigente([viejo], '2026-12-08')?.id).toBe('viejo');
     expect(servicioVigente([{ ...actual, archivado: true } as CrmServicio], '2026-12-08')).toBeNull();
+  });
+});
+
+describe('teléfono de un alta', () => {
+  it('sin prefijo es de España; con «+» se separa', () => {
+    expect(leerTelefono('612 345 678')).toEqual({ prefijo: '+34', numero: '612345678' });
+    expect(leerTelefono('+34 612-345-678')).toEqual({ prefijo: '+34', numero: '612345678' });
+    expect(leerTelefono('+44 7700900123')).toEqual({ prefijo: '+44', numero: '7700900123' });
+  });
+  it('lo que no es un teléfono no cuela', () => {
+    expect(leerTelefono('mi móvil')).toBeNull();
+    expect(leerTelefono(612345678)).toBeNull();
   });
 });

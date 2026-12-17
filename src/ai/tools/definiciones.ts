@@ -1452,6 +1452,40 @@ export const TOOL_DEFINITIONS = [
     },
   },
   {
+    name: 'propose_alta',
+    description:
+      'Crea una PROPUESTA de ALTA de cliente en el CRM: la persona y su primer servicio con sus cuotas. Con «nuevo» crea el contacto (alguien que aún no está en el CRM; comprueba que no esté ya); con athlete_email o contacto da de alta a alguien que ya estaba (un lead o una baja pasa a activo). «importe» es el total en euros; «cuotas» lo reparte en pagos mensuales; «ya_cobrado» marca como cobradas las cuotas con fecha de hoy o anterior. No crea su cuenta en la app ni le manda la invitación, y no cobra nada: lo anota cuando Dani la apruebe. Si ya tiene un servicio en curso no es un alta: usa propose_renovacion.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        nuevo: {
+          type: 'object',
+          description: 'La persona, SOLO si aún no está en el CRM',
+          properties: {
+            nombre: { type: 'string', description: 'Nombre y apellidos' },
+            email: { type: 'string' },
+            telefono: { type: 'string', description: 'Con o sin prefijo, p. ej. "+34 612345678"' },
+            origen: { type: 'string', enum: ['instagram', 'referido', 'ads', 'whatsapp', 'otro'] },
+            notas: { type: 'string' },
+          },
+          required: ['nombre'],
+        },
+        athlete_email: { type: 'string', description: 'Email del cliente si ya tiene cuenta en la app' },
+        contacto: { type: 'string', description: 'Nombre del contacto del CRM que ya existe y no tiene cuenta en la app' },
+        nombre: { type: 'string', description: 'Nombre del servicio (por defecto «Asesoría N meses»)' },
+        importe: { type: 'number', description: 'Total del servicio en euros' },
+        meses: { type: 'number', description: 'Duración en meses (3 trimestral, 6 semestral, 12 anual)' },
+        cuotas: { type: 'number', description: 'En cuántos pagos mensuales se reparte (por defecto 1)' },
+        fecha_inicio: { type: 'string', description: 'YYYY-MM-DD (por defecto, hoy)' },
+        primer_cobro: { type: 'string', description: 'YYYY-MM-DD de la primera cuota (por defecto, fecha_inicio)' },
+        ya_cobrado: { type: 'boolean', description: 'true si las cuotas con fecha de hoy o anterior ya están cobradas' },
+        metodo: { type: 'string', enum: ['transferencia', 'tarjeta', 'bizum', 'efectivo', 'stripe', 'otro'], description: 'Cómo pagó lo ya cobrado' },
+        rationale: { type: 'string' },
+      },
+      required: ['importe', 'meses', 'rationale'],
+    },
+  },
+  {
     name: 'propose_baja',
     description:
       'Crea una PROPUESTA para anotar la BAJA de un cliente en el CRM (estado, fecha y motivo). Solo la anota: no le quita el acceso a la app, no lo archiva, no toca sus pagos ni le avisa. Nada cambia hasta que Dani la apruebe.',
@@ -1535,6 +1569,7 @@ export function toolStatusLabel(name: string, input: Record<string, unknown>): s
     case 'get_cobros': return `Consultando los cobros${who}…`;
     case 'propose_registrar_cobro': return `Preparando el cobro${who}…`;
     case 'propose_renovacion': return `Preparando la renovación${who}…`;
+    case 'propose_alta': return `Preparando el alta${who}…`;
     case 'propose_baja': return `Preparando la baja${who}…`;
     default: return `Ejecutando ${name}…`;
   }

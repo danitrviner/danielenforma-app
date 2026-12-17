@@ -141,7 +141,8 @@ export type Operacion =
   | { tipo: 'actualizarPagoCrm'; id: string; cambios: Record<string, unknown> }
   | { tipo: 'crearServicioCrm'; ref: string; servicio: Record<string, unknown> }
   | { tipo: 'actualizarServicioCrm'; id: string; cambios: Record<string, unknown> }
-  | { tipo: 'actualizarContactoCrm'; id: string; cambios: Record<string, unknown> };
+  | { tipo: 'actualizarContactoCrm'; id: string; cambios: Record<string, unknown> }
+  | { tipo: 'crearContactoCrm'; ref: string; contacto: Record<string, unknown> };
 
 /** El motivo del asistente, en el tipo del canal de mensajes (types.ts `TipoMensajeCoach`). */
 export function tipoDeMensaje(motivo: MensajeAtletaProposalPayload['motivo']): MensajeCoach['tipo'] {
@@ -165,7 +166,7 @@ export const COLECCION_DE_OPERACION: Record<Operacion['tipo'], string> = {
   crearReceta: 'recipes', actualizarReceta: 'recipes', editarRecetario: 'recipeAccess', favoritasDelCoach: 'recipeAccess',
   guardarAlimentoPersonal: 'alimentosPersonales', guardarIngestas: 'athleteRecipeRules',
   crearPagoCrm: 'crmPagos', actualizarPagoCrm: 'crmPagos', crearServicioCrm: 'crmServicios',
-  actualizarServicioCrm: 'crmServicios', actualizarContactoCrm: 'crmContactos',
+  actualizarServicioCrm: 'crmServicios', actualizarContactoCrm: 'crmContactos', crearContactoCrm: 'crmContactos',
 };
 
 export type ResultadoAplicacion =
@@ -825,6 +826,26 @@ export async function aplicarPropuesta(
         ops.push({ tipo: 'crearPagoCrm', pago: { ...v.pago, createdAt: ahora, ...sello } });
         return { ok: true, operaciones: ops, snapshotAntes: antes };
       }
+      if (v.accion === 'alta') {
+        let clientId = v.clientId;
+        if (v.contactoNuevo) {
+          ops.push({ tipo: 'crearContactoCrm', ref: 'contacto', contacto: { ...v.contactoNuevo, createdAt: ahora, ...sello } });
+          clientId = REF('contacto');
+        } else if (v.activar === 'perfil') {
+          const perfil = await lector.perfil(p.athleteId);
+          if (!perfil || perfil.userId !== v.clientId) return { ok: false, motivo: 'No encuentro el perfil de ese cliente.' };
+          antes.push(foto('user_profiles', perfil.userId, { estadoCrm: perfil.estadoCrm ?? null }, true));
+          ops.push({ tipo: 'actualizarPerfil', userId: perfil.userId, cambios: { estadoCrm: 'activo' } });
+        } else if (v.activar === 'contacto') {
+          const contacto = await lector.documentoCrm('crmContactos', v.clientId);
+          if (!contacto) return { ok: false, motivo: 'No encuentro ese contacto en el CRM.' };
+          antes.push(foto('crmContactos', v.clientId, contacto));
+          ops.push({ tipo: 'actualizarContactoCrm', id: v.clientId, cambios: { estadoCrm: 'activo', ...sello } });
+        }
+        ops.push({ tipo: 'crearServicioCrm', ref: 'servicio', servicio: { ...v.servicio, clientId, createdAt: ahora, ...sello } });
+        for (const pago of v.pagos) ops.push({ tipo: 'crearPagoCrm', pago: { ...pago, clientId, servicioId: REF('servicio'), createdAt: ahora, ...sello } });
+        return { ok: true, operaciones: ops, snapshotAntes: antes, resultEntityRef: 'servicio' };
+      }
       if (v.accion === 'renovacion') {
         if (v.renuevaA) {
           const viejo = await lector.documentoCrm('crmServicios', v.renuevaA);
@@ -886,5 +907,5 @@ export function esCreacion(op: Operacion): boolean {
     || op.tipo === 'crearAsignacion' || op.tipo === 'crearTarea' || op.tipo === 'asignarCuestionario'
     || op.tipo === 'asignarFotos' || op.tipo === 'crearCardio' || op.tipo === 'crearPlantillaMesociclo'
     || op.tipo === 'guardarReto' || op.tipo === 'enviarMensaje'
-    || op.tipo === 'crearReceta' || op.tipo === 'crearPagoCrm' || op.tipo === 'crearServicioCrm';
+    || op.tipo === 'crearReceta' || op.tipo === 'crearPagoCrm' || op.tipo === 'crearServicioCrm' || op.tipo === 'crearContactoCrm';
 }

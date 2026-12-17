@@ -3557,6 +3557,9 @@ export interface AlimentoAtletaProposalPayload {
 export type CrmProposalPayload =
   | { accion: 'cobro'; clientId: string; clientNombre: string; pagoId: string; cambios: Record<string, unknown> }
   | { accion: 'pagoSuelto'; clientId: string; clientNombre: string; pago: Record<string, unknown> }
+  /** Alta en el CRM: contacto nuevo (o uno que ya estaba, que pasa a activo) con su primer servicio y sus cuotas.
+   *  Con `contactoNuevo`, `clientId` es la referencia `$ref:contacto` hasta que se crea. */
+  | { accion: 'alta'; clientId: string; clientNombre: string; contactoNuevo?: Record<string, unknown>; activar?: 'perfil' | 'contacto'; servicio: Record<string, unknown>; pagos: Record<string, unknown>[] }
   | { accion: 'renovacion'; clientId: string; clientNombre: string; servicio: Record<string, unknown>; pagos: Record<string, unknown>[]; renuevaA?: string }
   | { accion: 'baja'; clientId: string; clientNombre: string; /** id del perfil (tiene cuenta) o del contacto del CRM. */ donde: 'perfil' | 'contacto'; cambios: Record<string, unknown> };
 
