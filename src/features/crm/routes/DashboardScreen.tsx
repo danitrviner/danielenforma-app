@@ -13,6 +13,8 @@ import { useServicios } from '../hooks/useServicios';
 import { ingresosPorServicio } from '../lib/ingresosPorServicio';
 import { tiempoRelativo, hoyISO, aDiaISO } from '../lib/fechas';
 import MetricCard from '../components/MetricCard';
+import BandejaDeHoy from '../components/BandejaDeHoy';
+import { bandejaDeHoy } from '../lib/bandeja';
 import RecurringRevenueCard from '../components/RecurringRevenueCard';
 import EmptyState from '../components/EmptyState';
 import ErrorState from '../components/ErrorState';
@@ -62,12 +64,19 @@ export default function DashboardScreen() {
   /* Las métricas de valor razonan POR CLIENTE, así que hacen falta los
      movimientos y los servicios agrupados por su id. Se hace una vez aquí y
      no dentro de cada métrica: son los mismos dos recorridos para las cinco. */
-  const { data: servicios = [] } = useServicios();
+  const { data: servicios = [], isPending: cargandoServicios, isError: errorServicios } = useServicios();
   // Por cliente FUSIONADO (lib/clavesDelCliente.ts): si no, un cliente con
   // cobros en su contacto y en su perfil contaba como dos en LTV y churn.
   const indiceClaves = useMemo(() => indiceDeClaves(clientes), [clientes]);
   const porClienteMovimientos = useMemo(() => agruparPorCliente(pagos, indiceClaves), [pagos, indiceClaves]);
   const porClienteServicios = useMemo(() => agruparPorCliente(servicios, indiceClaves), [servicios, indiceClaves]);
+
+  // Con una lectura a medias la bandeja mentiría («nadie debe»): no se pinta.
+  const bandejaLista = !clientesSinDato && !pagosSinDato && !cargandoServicios && !errorServicios;
+  const bandeja = useMemo(
+    () => bandejaDeHoy(clientes, servicios, pagos, hoy),
+    [clientes, servicios, pagos, hoy],
+  );
 
   const recurrente = useMemo(() => mrr(servicios, hoy), [servicios, hoy]);
   const churnMes = useMemo(
@@ -125,6 +134,8 @@ export default function DashboardScreen() {
       <header>
         <h1 className="font-sans font-bold text-title-m text-ink">Resumen</h1>
       </header>
+
+      {bandejaLista ? <BandejaDeHoy bandeja={bandeja} /> : <Skeleton className="h-[180px] w-full" />}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
         <MetricCard
