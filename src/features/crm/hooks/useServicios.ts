@@ -4,6 +4,7 @@ import {
   updateCrmServicio, archivarCrmServicio, desarchivarCrmServicio,
 } from '../../../dbService';
 import { crmKeys } from '../lib/crmQueries';
+import { clavesDe, type ConClaves } from '../lib/clavesDelCliente';
 import { hoyISO } from '../lib/fechas';
 import type { Cliente, CrmServicio, Periodicidad, TipoDeServicio, TipoServicio } from '../types';
 
@@ -48,11 +49,13 @@ export function useServicios() {
   });
 }
 
-export function useServiciosDe(clientId?: string) {
+/** Recibe el cliente (no solo su id) para incluir lo apuntado a su contacto
+ *  antes de registrarse — ver lib/clavesDelCliente.ts. */
+export function useServiciosDe(cliente?: ConClaves) {
   return useQuery({
-    queryKey: crmKeys.serviciosDe(clientId ?? ''),
-    queryFn: () => getCrmServiciosByCliente(clientId!),
-    enabled: Boolean(clientId),
+    queryKey: crmKeys.serviciosDe(cliente?.id ?? ''),
+    queryFn: () => getCrmServiciosByCliente(clavesDe(cliente!)),
+    enabled: Boolean(cliente?.id),
   });
 }
 

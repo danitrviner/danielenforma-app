@@ -5,6 +5,7 @@ import { useSuscripcionesDe } from '../hooks/useSuscripciones';
 import { formatEuros } from '../lib/dinero';
 import { formatDia, tiempoRelativo, hoyISO } from '../lib/fechas';
 import { renovacionesDelMes, mesDe, tasaDeRenovacion } from '../lib/metricas';
+import { estadoDeRenovacion } from '../lib/renovaciones';
 import DataTable, { Columna } from './DataTable';
 import EmptyState from './EmptyState';
 import MetricCard from './MetricCard';
@@ -43,7 +44,7 @@ const RESULTADO: Record<ResultadoRenovacion, { label: string; tone: 'success' | 
 
 export default function RenovacionesTab({ cliente, coachEmail }: { cliente: Cliente; coachEmail: string }) {
   const { showToast } = useToast();
-  const { data: servicios = [], isPending, isError } = useServiciosDe(cliente.id);
+  const { data: servicios = [], isPending, isError } = useServiciosDe(cliente);
   const { data: suscripciones = [] } = useSuscripcionesDe(cliente.id);
   const actualizar = useActualizarServicio(cliente.id);
   const [mes, setMes] = useState(() => mesDe(hoyISO()));
@@ -106,7 +107,25 @@ export default function RenovacionesTab({ cliente, coachEmail }: { cliente: Clie
       header: 'Cómo acabó',
       width: '210px',
       render: s => {
-        const r = s.resultadoRenovacion ?? 'pendiente';
+        /* «En curso» y «renovado» deducido (ya hay un contrato posterior) no
+           ofrecen renovar: la renovación recién creada salía como
+           «Pendiente» con su enlace «renovado», y pulsarlo creaba un tercer
+           contrato con otro cobro (Javier Muñoz, 17-12-2026). */
+        const estadoR = estadoDeRenovacion(s, servicios, hoy);
+        // Aún se puede perder a mitad de contrato (una baja): eso sí se deja.
+        if (estadoR === 'en_curso') return (
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <Badge tone="neutral">En curso</Badge>
+            <button
+              type="button"
+              onClick={e => { e.stopPropagation(); void marcar(s, 'perdido'); }}
+              className="font-mono text-caption text-ink-3 hover:text-accent-ink underline underline-offset-2 transition-colors"
+            >perdido</button>
+          </div>
+        );
+        const r: ResultadoRenovacion = estadoR;
+        const deducido = r === 'renovado' && s.resultadoRenovacion !== 'renovado';
+        if (deducido) return <Badge tone="success">Renovado</Badge>;
         return (
           <div className="flex items-center gap-1.5 flex-wrap">
             <Badge tone={RESULTADO[r].tone}>{RESULTADO[r].label}</Badge>

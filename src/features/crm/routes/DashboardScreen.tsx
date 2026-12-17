@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useClientes } from '../hooks/useClientes';
+import { agruparPorCliente, indiceDeClaves } from '../lib/clavesDelCliente';
 import { useReuniones } from '../hooks/useReuniones';
 import { usePagos } from '../hooks/usePagos';
 import { formatEuros, sumaCobrado, pendienteDe, ingresosPorMes } from '../lib/dinero';
@@ -62,16 +63,11 @@ export default function DashboardScreen() {
      movimientos y los servicios agrupados por su id. Se hace una vez aquí y
      no dentro de cada métrica: son los mismos dos recorridos para las cinco. */
   const { data: servicios = [] } = useServicios();
-  const porClienteMovimientos = useMemo(() => {
-    const m = new Map<string, typeof pagos>();
-    for (const p of pagos) m.set(p.clientId, [...(m.get(p.clientId) ?? []), p]);
-    return m;
-  }, [pagos]);
-  const porClienteServicios = useMemo(() => {
-    const m = new Map<string, typeof servicios>();
-    for (const sv of servicios) m.set(sv.clientId, [...(m.get(sv.clientId) ?? []), sv]);
-    return m;
-  }, [servicios]);
+  // Por cliente FUSIONADO (lib/clavesDelCliente.ts): si no, un cliente con
+  // cobros en su contacto y en su perfil contaba como dos en LTV y churn.
+  const indiceClaves = useMemo(() => indiceDeClaves(clientes), [clientes]);
+  const porClienteMovimientos = useMemo(() => agruparPorCliente(pagos, indiceClaves), [pagos, indiceClaves]);
+  const porClienteServicios = useMemo(() => agruparPorCliente(servicios, indiceClaves), [servicios, indiceClaves]);
 
   const recurrente = useMemo(() => mrr(servicios, hoy), [servicios, hoy]);
   const churnMes = useMemo(

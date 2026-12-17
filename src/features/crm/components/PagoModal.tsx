@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { useToast } from '../../../hooks/useToast';
-import { useCrearPago, useActualizarPago } from '../hooks/usePagos';
+import { useCrearPago, useActualizarPago, usePagosDe } from '../hooks/usePagos';
+import { cuotaQueCasa } from '../lib/cobroSuelto';
 import { parseEurosACents, formatEuros, centsAInputEuros } from '../lib/dinero';
-import { hoyISO } from '../lib/fechas';
+import { hoyISO, formatDia } from '../lib/fechas';
 import { EscrituraEncolada } from '../../../db/crm';
 import Modal, { Campo, inputClass, BotonPrimario, BotonSecundario } from './Modal';
 import ClienteSelector from './ClienteSelector';
@@ -49,12 +50,19 @@ export default function PagoModal({ cliente, pago, coachEmail, onCerrar }: Props
   const importeInvalido = importe.trim().length > 0 && importeCents === null;
   const mutando = crear.isPending || actualizar.isPending;
 
+  // Si ese cobro es una cuota que ya estaba apuntada, se marca la cuota en vez
+  // de crear un pago nuevo: si no, cuenta dos veces (sigue debiendo y suma).
+  const { data: pagosDelCliente = [] } = usePagosDe(modoEdicion ? undefined : clienteSeleccionado ?? undefined);
+  const cuota = modoEdicion || estado !== 'pagado' ? null : cuotaQueCasa(pagosDelCliente, importeCents);
+  const [usarCuota, setUsarCuota] = useState(true);
+  const marcarCuota = Boolean(cuota) && usarCuota;
+
   // En modo edición no hace falta clienteSeleccionado: el cliente ya está
   // fijado por `pago.clientId` y no se reasigna (ver comentario de arriba);
   // el ClienteSelector ni se monta en ese modo, así que exigirlo aquí dejaría
   // el botón deshabilitado para siempre al editar.
   const puedeGuardar =
-    (modoEdicion || Boolean(clienteSeleccionado)) && concepto.trim().length > 0 &&
+    (modoEdicion || Boolean(clienteSeleccionado)) && (marcarCuota || concepto.trim().length > 0) &&
     !importeInvalido && Boolean(fechaEmision) && !mutando;
 
   const guardar = async () => {
@@ -73,6 +81,13 @@ export default function PagoModal({ cliente, pago, coachEmail, onCerrar }: Props
           },
         });
         showToast('Pago actualizado', 'success');
+      } else if (marcarCuota && cuota) {
+        await actualizar.mutateAsync({
+          id: cuota.id,
+          clientId: clienteSeleccionado?.id ?? cuota.clientId,
+          updates: { estado: 'pagado', fechaCobro },
+        });
+        showToast('Cuota marcada como cobrada', 'success');
       } else if (clienteSeleccionado) {
         await crear.mutateAsync({
           cliente: clienteSeleccionado,
@@ -179,6 +194,16 @@ export default function PagoModal({ cliente, pago, coachEmail, onCerrar }: Props
           <Campo label="Fecha de cobro">
             <input className={inputClass} type="date" value={fechaCobro} onChange={e => setFechaCobro(e.target.value)} />
           </Campo>
+        )}
+
+        {cuota && (
+          <label className="flex items-start gap-2 rounded-control bg-warning/10 border border-warning/25 p-3 font-sans text-caption text-ink cursor-pointer">
+            <input type="checkbox" className="mt-0.5" checked={usarCuota} onChange={e => setUsarCuota(e.target.checked)} />
+            <span>
+              Tiene pendiente «{cuota.concepto}»{cuota.numeroCuota && cuota.totalCuotas ? ` (cuota ${cuota.numeroCuota}/${cuota.totalCuotas})` : ''} del {formatDia(cuota.fechaEmision)}.
+              Marcar esa cuota como cobrada en vez de crear un pago nuevo.
+            </span>
+          </label>
         )}
       </div>
     </Modal>

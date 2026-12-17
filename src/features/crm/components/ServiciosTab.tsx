@@ -14,7 +14,7 @@ import { useConfirm } from '../../../hooks/useConfirm';
 export default function ServiciosTab({ cliente, coachEmail }: { cliente: Cliente; coachEmail: string }) {
   const { showToast } = useToast();
   const { confirm, ConfirmDialog } = useConfirm();
-  const { data: servicios = [], isPending, isError } = useServiciosDe(cliente.id);
+  const { data: servicios = [], isPending, isError } = useServiciosDe(cliente);
   const archivar = useArchivarServicio(cliente.id);
   const [modalAbierto, setModalAbierto] = useState(false);
   const [verArchivados, setVerArchivados] = useState(false);
