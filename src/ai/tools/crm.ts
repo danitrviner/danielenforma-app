@@ -182,7 +182,7 @@ const TIPOS_DE_SERVICIO: Record<number, { tipoServicio: string; periodicidad: st
 async function crearPropuestaCrm(cliente: ClienteCrm, payload: CrmProposalPayload, summary: string, cambios: string[], rationale: string, chatId: string) {
   return createAiProposal({
     // Solo agrupa la tarjeta en Propuestas: un contacto sin email va con su id.
-    athleteId: cliente.email ?? `crm:${cliente.clientId}`,
+    athleteId: cliente.email ?? (cliente.clientId.startsWith('$ref:') ? `crm:nuevo:${cliente.nombre}` : `crm:${cliente.clientId}`),
     kind: 'crm', status: 'proposed', chatId, summary, rationale: rationale || '', payload, cambios, createdAt: new Date().toISOString(),
   });
 }
@@ -339,4 +339,117 @@ export async function proposeBaja(quien: QuienEs, input: BajaPropuesta, rational
     cambios: { estadoCrm: 'baja', fechaBaja: fecha, motivoBaja: motivo, ...(detalle ? { motivoBajaDetalle: detalle } : {}) },
   }, `Baja de ${cliente.nombre} (${motivo})`, cambios, rationale, chatId);
   return toResult({ proposalCreated: true, proposalId: proposal.id, cambios, avisos, note: NOTA_PROPUESTA });
+}
+
+// ── Alta ─────────────────────────────────────────────────────────────────────
+
+export interface AltaPropuesta extends RenovacionPropuesta { nuevo?: unknown; metodo?: unknown }
+
+const ORIGENES_DE_CONTACTO = ['instagram', 'referido', 'ads', 'whatsapp', 'otro'];
+
+/** «612 345 678» o «+34 612345678» → el par que guarda el CRM. */
+export function leerTelefono(crudo: unknown): { prefijo: string; numero: string } | null {
+  if (typeof crudo !== 'string') return null;
+  const limpio = crudo.replace(/[\s().-]/g, '');
+  if (/^\d{6,12}$/.test(limpio)) return { prefijo: '+34', numero: limpio };
+  // Con «+»: España primero; el resto, prefijo de dos cifras.
+  const m = /^\+(34|\d{2})(\d{6,12})$/.exec(limpio);
+  return m ? { prefijo: `+${m[1]}`, numero: m[2] } : null;
+}
+
+/**
+ * El alta de un cliente en el CRM: la persona (un contacto nuevo, o uno que ya
+ * estaba como lead) y su primer servicio con las cuotas. No crea su cuenta en
+ * la app ni le manda nada: eso sigue siendo la invitación de siempre.
+ */
+export async function proposeAlta(quien: QuienEs, input: AltaPropuesta, rationale: string, chatId: string): Promise<string> {
+  const hoy = hoyIsoLocal();
+  const issues: string[] = [];
+  const nuevo = input.nuevo && typeof input.nuevo === 'object' ? input.nuevo as Record<string, unknown> : null;
+  let cliente: ClienteCrm | null = null;
+  let contactoNuevo: Record<string, unknown> | undefined;
+  let activar: 'perfil' | 'contacto' | undefined;
+  let estadoAntes = 'activo';
+  const [perfiles, contactos, servicios] = await Promise.all([getAllUserProfiles(), getCrmContactos(), getCrmServicios()]);
+
+  if (nuevo) {
+    if (quien.athlete_email || quien.contacto) issues.push('Pasa «nuevo» (persona que aún no está en el CRM) O athlete_email/contacto (ya está), no las dos cosas.');
+    const nombre = typeof nuevo.nombre === 'string' ? nuevo.nombre.trim() : '';
+    if (nombre.length < 3) issues.push('«nuevo.nombre» es el nombre y apellidos de la persona.');
+    const email = typeof nuevo.email === 'string' && nuevo.email.trim() ? nuevo.email.trim().toLowerCase() : undefined;
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) issues.push('«nuevo.email» no parece un email.');
+    const telefono = nuevo.telefono === undefined ? undefined : leerTelefono(nuevo.telefono);
+    if (telefono === null) issues.push('«nuevo.telefono» no parece un teléfono (p. ej. "+34 612345678").');
+    const origen = typeof nuevo.origen === 'string' ? nuevo.origen : undefined;
+    if (origen && !ORIGENES_DE_CONTACTO.includes(origen)) issues.push(`«nuevo.origen» debe ser uno de: ${ORIGENES_DE_CONTACTO.join(', ')}.`);
+    // Que no esté ya: un alta duplicada es justo lo que descuadra el CRM.
+    const yaContacto = contactos.filter(c => !c.archivado && ((email && c.email?.toLowerCase() === email) || (nombre && coincide(c.nombre ?? '', nombre))));
+    const yaPerfil = perfiles.filter(p => p.role === 'client' && ((email && p.email?.toLowerCase() === email) || (nombre && coincide(p.displayName ?? '', nombre))));
+    if (yaPerfil.length) issues.push(`Ya hay cuenta en la app que coincide: ${yaPerfil.map(p => `${p.displayName} (${p.email})`).join(' · ')}. Si es esa persona, repite con su athlete_email en vez de «nuevo».`);
+    else if (yaContacto.length) issues.push(`Ya hay un contacto en el CRM que coincide: ${yaContacto.map(c => `${c.nombre} [${c.estadoCrm}]`).join(' · ')}. Si es esa persona, repite con «contacto» en vez de «nuevo».`);
+    const notas = typeof nuevo.notas === 'string' && nuevo.notas.trim() ? nuevo.notas.trim().slice(0, 500) : undefined;
+    contactoNuevo = { nombre, ...(email ? { email } : {}), ...(telefono ? { telefono } : {}), ...(origen ? { origen } : {}), ...(notas ? { notas } : {}), estadoCrm: 'activo' };
+    cliente = { clientId: '$ref:contacto', nombre, email };
+  } else {
+    const r = await resolverCliente(quien);
+    if (r.ok === false) return toResult({ valid: false, issues: [`${r.error} Si la persona aún no está en el CRM, pásala en «nuevo: { nombre, email?, telefono?, origen? }».`] });
+    cliente = r.cliente;
+    estadoAntes = cliente.perfil?.estadoCrm ?? cliente.contacto?.estadoCrm ?? 'activo';
+    if (estadoAntes !== 'activo') activar = cliente.perfil ? 'perfil' : 'contacto';
+    const suyos = servicios.filter(s => s.clientId === cliente!.clientId && !s.archivado);
+    const enCurso = suyos.find(s => s.fechaInicio <= hoy && (!s.fechaFin || s.fechaFin >= hoy));
+    if (enCurso) issues.push(`${cliente.nombre} ya tiene un servicio en curso («${enCurso.nombre}», ${enCurso.fechaInicio} → ${enCurso.fechaFin ?? 'sin fin'}): eso no es un alta. Usa propose_renovacion (renovacion o upsell).`);
+  }
+
+  const meses = Number(input.meses);
+  if (!Number.isInteger(meses) || meses < 1 || meses > 24) issues.push('«meses» es la duración del servicio: un entero entre 1 y 24.');
+  if (!esNumero(input.importe) || input.importe <= 0 || input.importe > 20000) issues.push('«importe» es el total del servicio en euros (mayor que 0).');
+  const cuotas = input.cuotas === undefined ? 1 : Number(input.cuotas);
+  if (!Number.isInteger(cuotas) || cuotas < 1 || cuotas > 24) issues.push('«cuotas» es un entero entre 1 y 24 (por defecto 1).');
+  for (const campo of ['fecha_inicio', 'primer_cobro'] as const) if (input[campo] !== undefined && !esFecha(input[campo])) issues.push(`${campo} debe ser YYYY-MM-DD.`);
+  const metodo = typeof input.metodo === 'string' ? input.metodo : undefined;
+  if (metodo && !METODOS.includes(metodo)) issues.push(`metodo debe ser uno de: ${METODOS.join(', ')}.`);
+  if (issues.length || !cliente) return toResult({ valid: false, issues, note: 'Corrige esto y vuelve a llamar a propose_alta.' });
+
+  const cents = Math.round((input.importe as number) * 100);
+  const inicio = esFecha(input.fecha_inicio) ? input.fecha_inicio : hoy;
+  const fin = sumarMeses(inicio, meses);
+  const clase = TIPOS_DE_SERVICIO[meses] ?? { tipoServicio: 'otro', periodicidad: 'unico' };
+  const nombre = typeof input.nombre === 'string' && input.nombre.trim() ? input.nombre.trim() : `Asesoría ${meses} ${meses === 1 ? 'mes' : 'meses'}`;
+  const coach = coachActual().email;
+  const primerCobro = esFecha(input.primer_cobro) ? input.primer_cobro : inicio;
+  const yaCobrado = input.ya_cobrado === true;
+  const pagos = repartirEnCuotas(cents, cuotas).map((importeCents, i) => {
+    const fechaEmision = sumarMeses(primerCobro, i);
+    const cobrado = yaCobrado && fechaEmision <= hoy;
+    return {
+      clientId: cliente!.clientId, clientNombre: cliente!.nombre,
+      concepto: cuotas > 1 ? `${nombre} (${i + 1}/${cuotas})` : nombre, importeCents, tipo: 'alta',
+      estado: cobrado ? 'pagado' : 'pendiente', fechaEmision, ...(cobrado ? { fechaCobro: fechaEmision, ...(metodo ? { metodoPago: metodo } : {}) } : {}),
+      ...(cuotas > 1 ? { numeroCuota: i + 1, totalCuotas: cuotas } : {}), createdBy: coach,
+    };
+  });
+  const servicio = {
+    clientId: cliente.clientId, clientNombre: cliente.nombre, nombre, importeCents: cents, tipo: 'alta', ...clase,
+    fechaContratacion: hoy, fechaInicio: inicio, fechaFin: fin, createdBy: coach,
+  };
+  const cambios = [
+    contactoNuevo
+      ? `Contacto nuevo en el CRM: ${cliente.nombre}${contactoNuevo.email ? ` · ${contactoNuevo.email}` : ''}${contactoNuevo.origen ? ` · origen ${contactoNuevo.origen}` : ''} (activo)`
+      : activar ? `${cliente.nombre}: ${estadoAntes} → activo` : `${cliente.nombre} ya consta como activo: solo se le crea el servicio`,
+    `Servicio nuevo: «${nombre}» · ${enEuros(cents)} · ${inicio} → ${fin}`,
+    `Cuotas: ${pagos.map(p => `${enEuros(p.importeCents)} el ${p.fechaEmision}${p.estado === 'pagado' ? ' (cobrada)' : ''}`).join(' · ')}`,
+  ];
+  const proposal = await crearPropuestaCrm(cliente, {
+    accion: 'alta', clientId: cliente.clientId, clientNombre: cliente.nombre,
+    ...(contactoNuevo ? { contactoNuevo } : {}), ...(activar ? { activar } : {}), servicio, pagos,
+  }, `Alta de ${cliente.nombre}: ${nombre} · ${enEuros(cents)}`, cambios, rationale, chatId);
+  return toResult({
+    proposalCreated: true, proposalId: proposal.id, cambios,
+    avisos: [
+      'Esto es el alta en el CRM (persona, servicio y cuotas). NO crea su cuenta en la app ni le manda la invitación: eso lo hace Dani en Clientes.',
+      ...(estadoAntes === 'baja' ? ['Constaba de baja: vuelve a activo, pero su fecha y motivo de baja se quedan apuntados en su ficha.'] : []),
+    ],
+    note: NOTA_PROPUESTA,
+  });
 }

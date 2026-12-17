@@ -20,7 +20,7 @@ import { getCalendarioRevisiones } from './calendario.js';
 import { getTareasAtleta, proposeTareasAtleta } from './tareas.js';
 import { getResumenTecnico, proposeResumenTecnico } from './resumenTecnico.js';
 import { addNotaRevision, cerrarNotaRevision, getNotasDeRevision } from './notas.js';
-import { getCobros, proposeBaja, proposeRegistrarCobro, proposeRenovacion } from './crm.js';
+import { getCobros, proposeAlta, proposeBaja, proposeRegistrarCobro, proposeRenovacion } from './crm.js';
 import { addCoachTask, apuntarHecho, draftCheckinFeedback, proposeRespuestaRevision, proposeMensajeAtleta, generateReportDraft, leerExpediente, proposeDietUpdate, proposeDossierUpdate, proposeLevelLadder, proposeMesocycle, proposeMesocycleTemplate, proposeNutritionProgram, proposePeriodizationBlock, proposePublishBlock, proposeRoadmapItems, proposeSetupConfig, proposeSpecialDay, proposeWeekPlan, proposeWeeklyChallenge, proposeWorkoutDays, proposeWorkoutTemplate } from './propuestas.js';
 /* ── Consentimiento: UNA puerta, no una lista ────────────────────────────────
    Hasta el 28-10-2026 aquí había una lista blanca de diez tools «con datos de
@@ -461,6 +461,8 @@ export async function executeTool(
         return { content: await proposeRegistrarCobro(input, input, razon, chatId), isError: false };
       case 'propose_renovacion':
         return { content: await proposeRenovacion(input, input, razon, chatId), isError: false };
+      case 'propose_alta':
+        return { content: await proposeAlta(input, input, razon, chatId), isError: false };
       case 'propose_baja':
         return { content: await proposeBaja(input, input, razon, chatId), isError: false };
       case 'get_progress_metrics':

@@ -20,7 +20,7 @@ import { guardarRespuestaCoach } from '../db/questionnaires.js';
 import { crearMensajeCoach } from '../db/mensajesCoach.js';
 import { createRecipe, updateRecipe, guardarEdicionDeReceta, getAccesoGlobalARecetas, saveAccesoGlobalARecetas, saveReglasDeReceta } from '../db/recipes.js';
 import { crearAlimentoPersonal } from '../db/nutrition.js';
-import { createCrmPago, updateCrmPago, createCrmServicioConPago, updateCrmServicio, updateCrmContacto } from '../db/crm.js';
+import { createCrmPago, updateCrmPago, createCrmServicioConPago, updateCrmServicio, updateCrmContacto, createCrmContacto } from '../db/crm.js';
 import type { SnapshotDocumento } from '../types.js';
 import { fotoDeCreacion, resolverReferencias, type Operacion } from './aplicarPropuesta.js';
 
@@ -57,7 +57,7 @@ const QUE: Record<Operacion['tipo'], string> = {
   crearReceta: 'crear la receta', actualizarReceta: 'guardar la receta', editarRecetario: 'guardar la edición del recetario',
   favoritasDelCoach: 'guardar tus favoritas', guardarAlimentoPersonal: 'guardar el alimento', guardarIngestas: 'guardar las opciones de sus comidas',
   crearPagoCrm: 'registrar el pago', actualizarPagoCrm: 'actualizar el pago', crearServicioCrm: 'crear el servicio',
-  actualizarServicioCrm: 'actualizar el servicio', actualizarContactoCrm: 'actualizar el contacto',
+  actualizarServicioCrm: 'actualizar el servicio', actualizarContactoCrm: 'actualizar el contacto', crearContactoCrm: 'crear el contacto',
 };
 
 function describir(hechas: number, total: number, op: Operacion): string {
@@ -112,6 +112,7 @@ export async function ejecutarEnCliente(operaciones: Operacion[]): Promise<Resul
         case 'crearServicioCrm': { const { servicio } = await createCrmServicioConPago(op.servicio as never, { generarPago: false }); refs[op.ref] = servicio.id; creados.push(fotoDeCreacion(op, servicio.id)); break; }
         case 'actualizarServicioCrm': await updateCrmServicio(op.id, op.cambios); break;
         case 'actualizarContactoCrm': await updateCrmContacto(op.id, op.cambios); break;
+        case 'crearContactoCrm': { const c = await createCrmContacto(op.contacto as never); refs[op.ref] = c.id; creados.push(fotoDeCreacion(op, c.id)); break; }
       }
     } catch (err) {
       throw new ErrorDeEjecucion(i, operaciones.length, op, err);
