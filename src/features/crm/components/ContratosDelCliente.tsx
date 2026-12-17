@@ -89,9 +89,15 @@ function Tarjeta({ c, hoy, onCobrar, onEditar, onRenovar, onCerrar }: {
             Cobrar {c.siguiente.etiqueta ? `cuota ${c.siguiente.etiqueta.split('/')[0]}` : formatEuros(c.siguiente.faltaCents)}
           </Button>
         )}
-        <Button variant={c.tocaDecidir && !c.siguiente ? 'primary' : 'secondary'} size="s" onClick={() => onRenovar(s)}>
-          Renovar
-        </Button>
+        {/* Solo cuando toca decidir. Ofrecerlo siempre era la trampa del doble
+            toque: Javier Muñoz acabó con la renovación de su renovación, creada
+            seis segundos después (17-12-2026). Quien renueve con meses de
+            antelación tiene «Otro servicio». */}
+        {c.tocaDecidir && (
+          <Button variant={c.siguiente ? 'secondary' : 'primary'} size="s" onClick={() => onRenovar(s)}>
+            Renovar
+          </Button>
+        )}
         <Button variant="danger" size="s" onClick={() => onCerrar(s)}>
           {c.sePuedeCerrar ? 'Dejó el programa' : 'No renueva'}
         </Button>
