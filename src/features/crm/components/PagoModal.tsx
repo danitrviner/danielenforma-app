@@ -22,6 +22,8 @@ const TIPOS: { id: TipoMovimiento; label: string }[] = [
 interface Props {
   cliente?: Cliente;
   pago?: CrmPago;
+  /** Con `pago`: se abre ya en «Pagado» con fecha de hoy. Un toque y confirmar. */
+  cobrar?: boolean;
   coachEmail: string;
   onCerrar: () => void;
 }
@@ -30,7 +32,7 @@ interface Props {
 // existente. `clientId` nunca se reasigna en modo edición — un pago pertenece
 // a quien se creó, cambiar el dueño sería un cambio de propietario del dinero,
 // no una corrección.
-export default function PagoModal({ cliente, pago, coachEmail, onCerrar }: Props) {
+export default function PagoModal({ cliente, pago, cobrar, coachEmail, onCerrar }: Props) {
   const { showToast } = useToast();
   const crear = useCrearPago();
   const actualizar = useActualizarPago();
@@ -40,7 +42,7 @@ export default function PagoModal({ cliente, pago, coachEmail, onCerrar }: Props
   const [concepto, setConcepto] = useState(pago?.concepto ?? '');
   const [importe, setImporte] = useState(pago ? centsAInputEuros(pago.importeCents) : '');
   const [fechaEmision, setFechaEmision] = useState(pago?.fechaEmision ?? hoyISO());
-  const [estado, setEstado] = useState<EstadoPago>(pago?.estado ?? 'pendiente');
+  const [estado, setEstado] = useState<EstadoPago>(cobrar ? 'pagado' : pago?.estado ?? 'pendiente');
   // Por defecto renovación: la mayoría de cobros sueltos son de clientes que ya
   // estaban. El alta suele entrar por «Nuevo servicio», que ya lo pregunta.
   const [tipo, setTipo] = useState<TipoMovimiento>(pago?.tipo ?? 'renovacion');
@@ -80,7 +82,7 @@ export default function PagoModal({ cliente, pago, coachEmail, onCerrar }: Props
             fechaCobro: estado === 'pagado' ? fechaCobro : undefined,
           },
         });
-        showToast('Pago actualizado', 'success');
+        showToast(cobrar && estado === 'pagado' ? 'Cobrado' : 'Pago actualizado', 'success');
       } else if (marcarCuota && cuota) {
         await actualizar.mutateAsync({
           id: cuota.id,
@@ -116,13 +118,13 @@ export default function PagoModal({ cliente, pago, coachEmail, onCerrar }: Props
 
   return (
     <Modal
-      titulo={modoEdicion ? `Editar pago · ${pago!.clientNombre}` : 'Registrar pago'}
+      titulo={modoEdicion ? `${cobrar ? 'Cobrar' : 'Editar pago'} · ${pago!.clientNombre}` : 'Registrar pago'}
       onCerrar={onCerrar}
       footer={
         <>
           <BotonSecundario onClick={onCerrar}>Cancelar</BotonSecundario>
           <BotonPrimario onClick={guardar} disabled={!puedeGuardar}>
-            {mutando ? 'Guardando…' : modoEdicion ? 'Guardar cambios' : 'Registrar pago'}
+            {mutando ? 'Guardando…' : cobrar ? 'Marcar cobrado' : modoEdicion ? 'Guardar cambios' : 'Registrar pago'}
           </BotonPrimario>
         </>
       }

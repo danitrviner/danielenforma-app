@@ -1,14 +1,22 @@
 import React, { useState } from 'react';
+import { Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import CrmShell from '../routes/CrmShell';
 import DejoElProgramaModal from './DejoElProgramaModal';
 import { crmKeys } from '../lib/crmQueries';
-import BandejaDeHoy from './BandejaDeHoy';
-import { bandejaDeHoy } from '../lib/bandeja';
-import { hoyISO, aDiaISO } from '../lib/fechas';
+import { aDiaISO } from '../lib/fechas';
 import type { Cliente, CrmPago, CrmServicio } from '../types';
 
-// Banco de pruebas de «Qué hacer hoy» del CRM (ruta /dev/crm-bandeja). Datos
-// inventados y en memoria: no hay sesión de coach en desarrollo.
+/* Banco de pruebas del CRM entero (ruta /dev/crm-bandeja). No hay sesión de
+   coach en desarrollo, así que monta el CRM de verdad sobre una caché sembrada
+   con datos INVENTADOS: aquí no se lee ni se escribe Firestore.
+
+     ?en=/crm/clientes/lucia   qué pantalla del CRM enseñar (por defecto /crm)
+     ?vacia                    sin nada que hacer hoy
+     ?cerrar                   la hoja «Dejó el programa» suelta
+
+   Los enlaces de dentro cambian la URL real, no esta: para ir a otra pantalla
+   se cambia `?en=`. */
 const dia = (n: number) => aDiaISO(new Date(Date.now() + n * 86_400_000));
 const cli = (id: string, nombre: string): Cliente => ({ id, fuente: 'perfil', nombre, estadoCrm: 'activo' });
 const srv = (id: string, clientId: string, nombre: string, ini: number, fin: number, importeCents = 75000): CrmServicio => ({
@@ -17,68 +25,83 @@ const srv = (id: string, clientId: string, nombre: string, ini: number, fin: num
 });
 const pago = (id: string, clientId: string, clientNombre: string, servicioId: string, extra: Partial<CrmPago> = {}): CrmPago => ({
   id, clientId, clientNombre, servicioId, concepto: 'Cuota', importeCents: 25000, estado: 'pagado',
-  fechaEmision: dia(-40), createdAt: '', updatedAt: '', createdBy: '', ...extra,
+  fechaEmision: dia(-40), fechaCobro: dia(-40), tipo: 'alta', createdAt: '', updatedAt: '', createdBy: '', ...extra,
 });
+const cuotas = (clientId: string, nombre: string, servicioId: string, n: number, importeCents: number, primera: number, cobradas: number): CrmPago[] =>
+  Array.from({ length: n }, (_, i) => pago(`${servicioId}-${i + 1}`, clientId, nombre, servicioId, {
+    importeCents, numeroCuota: i + 1, totalCuotas: n, fechaEmision: dia(primera + i * 30),
+    estado: i < cobradas ? 'pagado' : 'pendiente', fechaCobro: i < cobradas ? dia(primera + i * 30) : undefined,
+    concepto: `Asesoría (${i + 1}/${n})`,
+  }));
 
-const CLIENTES = [
-  cli('lucia', 'Lucía Ferrer'), cli('marcos', 'Marcos Gil'), cli('pablo', 'Pablo Ortiz'), cli('sara', 'Sara Núñez'),
-  cli('iker', 'Iker Moreno'), cli('elena', 'Elena Ruiz'), cli('nora', 'Nora Vidal'), cli('hugo', 'Hugo Sanz'),
+const NOMBRES: [string, string][] = [
+  ['lucia', 'Lucía Ferrer'], ['marcos', 'Marcos Gil'], ['pablo', 'Pablo Ortiz'], ['sara', 'Sara Núñez'],
+  ['iker', 'Iker Moreno'], ['elena', 'Elena Ruiz'], ['nora', 'Nora Vidal'], ['hugo', 'Hugo Sanz'],
 ];
 const SERVICIOS = [
-  srv('s-lucia', 'lucia', 'Asesoría semestral', -60, 120), srv('s-marcos', 'marcos', 'Asesoría trimestral', -45, 45),
+  srv('s-lucia', 'lucia', 'Asesoría anual', -58, 307, 139700), srv('s-marcos', 'marcos', 'Asesoría trimestral', -42, 48),
   srv('s-pablo1', 'pablo', 'Asesoría trimestral', -5, 85), srv('s-pablo2', 'pablo', 'Asesoría trimestral', -5, 85),
-  srv('s-sara', 'sara', 'Asesoría trimestral', -20, 70, 39700), srv('s-iker', 'iker', 'Asesoría trimestral', -90, 0),
-  srv('s-nora', 'nora', 'Asesoría semestral', -30, 150), srv('s-hugo', 'hugo', 'Asesoría anual', -100, 265),
+  srv('s-sara', 'sara', 'Asesoría trimestral', -20, 70, 39700), srv('s-iker', 'iker', 'Asesoría trimestral', -90, 0, 30000),
+  srv('s-nora', 'nora', 'Asesoría semestral', -35, 145), srv('s-hugo', 'hugo', 'Asesoría anual', -100, 265, 90000),
+  srv('s-hugo0', 'hugo', 'Asesoría trimestral', -190, -100, 30000),
 ];
 const PAGOS = [
-  pago('p1', 'lucia', 'Lucía Ferrer', 's-lucia', { estado: 'pendiente', importeCents: 23283, fechaEmision: dia(-28), numeroCuota: 2, totalCuotas: 6 }),
-  pago('p2', 'marcos', 'Marcos Gil', 's-marcos', { estado: 'pendiente', fechaEmision: dia(-12), numeroCuota: 2, totalCuotas: 3 }),
-  pago('p3', 'pablo', 'Pablo Ortiz', 's-pablo1'), pago('p4', 'iker', 'Iker Moreno', 's-iker'),
-  pago('p5', 'nora', 'Nora Vidal', 's-nora'), pago('p6', 'hugo', 'Hugo Sanz', 's-hugo'),
-  pago('p7', 'nora', 'Nora Vidal', 's-nora', { estado: 'pendiente', fechaEmision: dia(5), numeroCuota: 3, totalCuotas: 4 }),
+  ...cuotas('lucia', 'Lucía Ferrer', 's-lucia', 6, 23283, -58, 1),
+  ...cuotas('marcos', 'Marcos Gil', 's-marcos', 3, 25000, -42, 1),
+  pago('p-pablo', 'pablo', 'Pablo Ortiz', 's-pablo1', { importeCents: 75000, fechaEmision: dia(-5), fechaCobro: dia(-5), tipo: 'renovacion' }),
+  pago('p-iker', 'iker', 'Iker Moreno', 's-iker', { importeCents: 30000, fechaEmision: dia(-90), fechaCobro: dia(-90) }),
+  ...cuotas('nora', 'Nora Vidal', 's-nora', 4, 18750, -35, 2).slice(0, 3),
+  pago('p-hugo', 'hugo', 'Hugo Sanz', 's-hugo', { importeCents: 90000, fechaEmision: dia(-100), fechaCobro: dia(-100), tipo: 'renovacion' }),
+  pago('p-hugo0', 'hugo', 'Hugo Sanz', 's-hugo0', { importeCents: 30000, fechaEmision: dia(-190), fechaCobro: dia(-190) }),
 ];
 
-// `?cerrar`: la hoja «Dejó el programa» con un semestral a 4 cuotas, una
-// cobrada y otra a medias. Caché propia y sembrada: aquí no se lee Firestore.
-function HojaDeCierre() {
-  const [qc] = useState(() => {
-    const c = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
-    c.setQueryData(crmKeys.pagosDe('bruno'), [1, 2, 3, 4].map(n => pago(`c${n}`, 'bruno', 'Bruno Salas', 's-bruno', {
-      importeCents: 18750, numeroCuota: n, totalCuotas: 4, fechaEmision: dia(-75 + n * 30),
-      estado: n === 1 ? 'pagado' : n === 2 ? 'parcial' : 'pendiente',
-      importeCobradoCents: n === 2 ? 10000 : undefined,
-    })));
-    return c;
-  });
-  const [abierta, setAbierta] = useState(true);
+function cacheSembrada(vacia: boolean): QueryClient {
+  const qc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+  const nombres = vacia ? NOMBRES.slice(6) : NOMBRES;
+  const ids = new Set(nombres.map(([id]) => id));
+  const servicios = SERVICIOS.filter(s => ids.has(s.clientId));
+  const pagos = PAGOS.filter(p => ids.has(p.clientId));
+  qc.setQueryData(crmKeys.perfiles, nombres.map(([id, nombre]) => ({
+    userId: id, displayName: nombre, email: `${id}@ejemplo.test`, role: 'client', estadoCrm: 'activo',
+    telefono: { prefijo: '+34', numero: '600000000' }, createdAt: dia(-200),
+  })));
+  qc.setQueryData(crmKeys.contactos, []);
+  qc.setQueryData(crmKeys.servicios, servicios);
+  qc.setQueryData(crmKeys.pagos, pagos);
+  qc.setQueryData(crmKeys.suscripciones, []);
+  qc.setQueryData(crmKeys.reuniones, []);
+  for (const id of ids) {
+    qc.setQueryData(crmKeys.serviciosDe(id), servicios.filter(s => s.clientId === id));
+    qc.setQueryData(crmKeys.pagosDe(id), pagos.filter(p => p.clientId === id));
+    qc.setQueryData(crmKeys.suscripcionesDe(id), []);
+    qc.setQueryData(crmKeys.reunionesDe(id), []);
+  }
+  return qc;
+}
+
+export default function BandejaCrmDevHarness() {
+  const q = new URLSearchParams(window.location.search);
+  const [qc] = useState(() => cacheSembrada(q.has('vacia')));
+  const [hoja, setHoja] = useState(q.has('cerrar'));
+  const en = q.get('en') || '/crm';
+  const [ruta, busqueda = ''] = en.split('?');
+
   return (
     <QueryClientProvider client={qc}>
       <div className="min-h-screen bg-bg p-4">
-        <button type="button" className="font-sans text-body-s text-accent-ink underline" onClick={() => setAbierta(true)}>Abrir la hoja</button>
-        {abierta && (
+        <div className="mx-auto max-w-3xl">
+          <Routes location={{ pathname: ruta, search: busqueda ? `?${busqueda}` : '', hash: '', state: null, key: 'banco' }}>
+            <Route path="/crm/*" element={<CrmShell coachEmail="coach@ejemplo.test" />} />
+          </Routes>
+        </div>
+        {hoja && (
           <DejoElProgramaModal
-            cliente={cli('bruno', 'Bruno Salas')}
-            servicio={srv('s-bruno', 'bruno', 'Asesoría semestral', -77, 105)}
-            onCerrar={() => setAbierta(false)}
+            cliente={cli('lucia', 'Lucía Ferrer')}
+            servicio={SERVICIOS[0]}
+            onCerrar={() => setHoja(false)}
           />
         )}
       </div>
     </QueryClientProvider>
-  );
-}
-
-export default function BandejaCrmDevHarness() {
-  if (new URLSearchParams(location.search).has('cerrar')) return <HojaDeCierre />;
-  const vacia = new URLSearchParams(location.search).has('vacia');
-  const bandeja = vacia
-    ? bandejaDeHoy(CLIENTES.slice(6), SERVICIOS.slice(6), PAGOS.slice(4, 6), hoyISO())
-    : bandejaDeHoy(CLIENTES, SERVICIOS, PAGOS, hoyISO());
-  return (
-    <div className="min-h-screen bg-bg p-4">
-      <div className="pantalla mx-auto max-w-xl space-y-4">
-        <h1 className="font-sans font-bold text-title-m text-ink">Resumen</h1>
-        <BandejaDeHoy bandeja={bandeja} />
-      </div>
-    </div>
   );
 }

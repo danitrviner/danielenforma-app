@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { useToast } from '../../../hooks/useToast';
 import { usePagosDe } from '../hooks/usePagos';
-import { useCerrarServicio } from '../hooks/useServicios';
+import { useCerrarServicio, useActualizarServicio } from '../hooks/useServicios';
 import { useGuardarCliente } from '../hooks/useClienteMutations';
-import { planDeCierre, ultimoDiaValido } from '../lib/abandono';
+import { planDeCierre, ultimoDiaValido, sePuedeCerrar } from '../lib/abandono';
 import { MOTIVOS } from '../lib/motivos';
 import { formatEuros } from '../lib/dinero';
 import { formatDia, hoyISO } from '../lib/fechas';
@@ -19,39 +19,53 @@ interface Props {
 
 /* «Dejó el programa» (lib/abandono.ts). La hoja dice antes de confirmar qué va
    a pasar con el dinero: lo cobrado se queda y las cuotas sin cobrar se anulan,
-   que es justo lo que no se puede deshacer con un toque. */
+   que es justo lo que no se puede deshacer con un toque.
+
+   Si el contrato YA terminó, la misma hoja sirve para «no renueva»: pide el
+   motivo y lo da por perdido, sin fecha que elegir y sin tocar ningún cobro
+   (lo que quedara por cobrar de un contrato cumplido se sigue debiendo). */
 export default function DejoElProgramaModal({ cliente, servicio, onCerrar }: Props) {
   const { showToast } = useToast();
   const hoy = hoyISO();
   const { data: pagos = [], isPending, isError } = usePagosDe(cliente);
   const cerrar = useCerrarServicio(cliente.id);
+  const actualizar = useActualizarServicio(cliente.id);
+  const terminado = !sePuedeCerrar(servicio, hoy);
+  const finReal = servicio.fechaFin && servicio.fechaFin < hoy ? servicio.fechaFin : hoy;
   const guardarCliente = useGuardarCliente();
 
-  const [fecha, setFecha] = useState(hoy);
+  const [fecha, setFecha] = useState(terminado ? finReal : hoy);
   const [motivo, setMotivo] = useState<MotivoBaja | ''>('');
   const [detalle, setDetalle] = useState('');
   const [darDeBaja, setDarDeBaja] = useState(cliente.estadoCrm !== 'baja');
 
   const plan = useMemo(() => planDeCierre(pagos.filter(p => p.servicioId === servicio.id)), [pagos, servicio.id]);
   const cuotas = plan.borrar.length + plan.recortar.length;
-  const fechaOk = ultimoDiaValido(servicio, fecha, hoy);
+  const fechaOk = terminado || ultimoDiaValido(servicio, fecha, hoy);
   const faltaDetalle = motivo === 'otro' && detalle.trim().length === 0;
-  const mutando = cerrar.isPending || guardarCliente.isPending;
+  const mutando = cerrar.isPending || actualizar.isPending || guardarCliente.isPending;
   // Sin los cobros leídos no se sabe qué se anula: no se deja confirmar a ciegas.
-  const puedeGuardar = !isPending && !isError && fechaOk && Boolean(motivo) && !faltaDetalle && !mutando;
+  const puedeGuardar = (terminado || (!isPending && !isError)) && fechaOk && Boolean(motivo) && !faltaDetalle && !mutando;
   const nombre = cliente.nombre.split(' ')[0];
 
   const confirmar = async () => {
     if (!motivo) return;
     try {
-      await cerrar.mutateAsync({ servicio, fecha, motivo, detalle, plan });
+      if (terminado) {
+        await actualizar.mutateAsync({ id: servicio.id, updates: {
+          resultadoRenovacion: 'perdido', motivoNoRenovacion: motivo,
+          motivoNoRenovacionDetalle: detalle.trim() || undefined,
+        } });
+      } else {
+        await cerrar.mutateAsync({ servicio, fecha, motivo, detalle, plan });
+      }
       if (darDeBaja) {
         await guardarCliente.mutateAsync({
           cliente,
           datos: { estadoCrm: 'baja', fechaBaja: fecha, motivoBaja: motivo, motivoBajaDetalle: detalle },
         });
       }
-      showToast(darDeBaja ? 'Servicio cerrado y cliente de baja' : 'Servicio cerrado', 'success');
+      showToast(`${terminado ? 'Marcado como perdido' : 'Servicio cerrado'}${darDeBaja ? ' y cliente de baja' : ''}`, 'success');
       onCerrar();
     } catch (err) {
       if (err instanceof EscrituraEncolada) {
@@ -65,7 +79,7 @@ export default function DejoElProgramaModal({ cliente, servicio, onCerrar }: Pro
 
   return (
     <Modal
-      titulo={`${nombre} dejó el programa`}
+      titulo={terminado ? `${nombre} no renueva` : `${nombre} dejó el programa`}
       onCerrar={onCerrar}
       footer={
         <>
@@ -77,16 +91,18 @@ export default function DejoElProgramaModal({ cliente, servicio, onCerrar }: Pro
       }
     >
       <div className="space-y-3">
-        <Campo
-          label="Último día"
-          error={fecha && !fechaOk ? `Entre el ${formatDia(servicio.fechaInicio)} y hoy.` : undefined}
-        >
-          <input
-            className={inputClass} type="date" value={fecha}
-            min={servicio.fechaInicio} max={hoy}
-            onChange={e => setFecha(e.target.value)}
-          />
-        </Campo>
+        {!terminado && (
+          <Campo
+            label="Último día"
+            error={fecha && !fechaOk ? `Entre el ${formatDia(servicio.fechaInicio)} y hoy.` : undefined}
+          >
+            <input
+              className={inputClass} type="date" value={fecha}
+              min={servicio.fechaInicio} max={hoy}
+              onChange={e => setFecha(e.target.value)}
+            />
+          </Campo>
+        )}
 
         <div className="space-y-1">
           <span className="font-sans text-caption uppercase tracking-widest text-ink-2">Por qué</span>
@@ -115,7 +131,12 @@ export default function DejoElProgramaModal({ cliente, servicio, onCerrar }: Pro
 
         <div className="rounded-surface bg-raised p-3 space-y-1 font-sans text-body-s text-ink">
           <p className="font-bold">Qué va a pasar</p>
-          {isError ? (
+          {terminado ? (
+            <ul className="space-y-1 text-ink-2">
+              <li>· «{servicio.nombre}» queda como «perdido», con su motivo.</li>
+              <li>· Sus cobros no se tocan.</li>
+            </ul>
+          ) : isError ? (
             <p className="text-danger">No se han podido leer sus cobros. Cierra y vuelve a intentarlo.</p>
           ) : isPending ? (
             <p className="text-ink-3">Leyendo sus cobros…</p>

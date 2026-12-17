@@ -33,7 +33,9 @@ const RESULTADO: Record<ResultadoRenovacion, { label: string; tone: 'success' | 
   pendiente: { label: 'Pendiente', tone: 'warning' },
 };
 
-export default function RenovacionesTab({ cliente, coachEmail }: { cliente: Cliente; coachEmail: string }) {
+/** `sinResumen`: en la ficha de una página solo interesa la tabla de contratos
+ *  y su resultado; las cifras del mes viven en «Números». */
+export default function RenovacionesTab({ cliente, coachEmail, sinResumen }: { cliente: Cliente; coachEmail: string; sinResumen?: boolean }) {
   const { showToast } = useToast();
   const { data: servicios = [], isPending, isError } = useServiciosDe(cliente);
   const { data: suscripciones = [] } = useSuscripcionesDe(cliente.id);
@@ -160,6 +162,12 @@ export default function RenovacionesTab({ cliente, coachEmail }: { cliente: Clie
 
   return (
     <div className="space-y-3">
+      {sinResumen ? (
+        <h3 className="font-mono text-caption uppercase tracking-widest text-ink-3">
+          Renovaciones{tasa != null ? ` · renueva el ${tasa} %` : ''}
+        </h3>
+      ) : (
+        <>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
         <MetricCard icon="calendar_month" label="Previsto" value={formatEuros(resumen.previstoCents)} sub="vence este mes" />
         <MetricCard icon="check_circle" label="Renovado" value={formatEuros(resumen.renovadoCents)} accent="var(--color-success)" />
@@ -183,6 +191,8 @@ export default function RenovacionesTab({ cliente, coachEmail }: { cliente: Clie
           </span>
         )}
       </div>
+        </>
+      )}
 
       <DataTable
         columnas={columnas}

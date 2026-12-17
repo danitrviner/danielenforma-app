@@ -7,12 +7,12 @@ import { formatDia } from '../lib/fechas';
 import type { Aviso, Bandeja, ClaseDeAviso } from '../lib/bandeja';
 import MetricCard from './MetricCard';
 
-const CLASE: Record<ClaseDeAviso, { etiqueta: string; tone: BadgeTone; accion: string; tab: string }> = {
-  debe:         { etiqueta: 'Debe',         tone: 'danger',  accion: 'Cobrar',  tab: 'historial' },
+const CLASE: Record<ClaseDeAviso, { etiqueta: string; tone: BadgeTone; accion: string; tab?: string }> = {
+  debe:         { etiqueta: 'Debe',         tone: 'danger',  accion: 'Cobrar' },
   duplicado:    { etiqueta: '¿Duplicado?',  tone: 'warning', accion: 'Revisar', tab: 'servicios' },
-  sin_pago:     { etiqueta: 'Sin pago',     tone: 'warning', accion: 'Apuntar', tab: 'historial' },
-  decidir:      { etiqueta: 'Decidir',      tone: 'neutral', accion: 'Renovar', tab: 'renovaciones' },
-  sin_servicio: { etiqueta: 'Sin servicio', tone: 'neutral', accion: 'Crear',   tab: 'servicios' },
+  sin_pago:     { etiqueta: 'Sin pago',     tone: 'warning', accion: 'Apuntar' },
+  decidir:      { etiqueta: 'Decidir',      tone: 'neutral', accion: 'Renovar' },
+  sin_servicio: { etiqueta: 'Sin servicio', tone: 'neutral', accion: 'Crear' },
 };
 
 const MAX_FILAS = 8;
@@ -40,8 +40,10 @@ function lineaDe(a: Aviso): string {
   }
 }
 
-/* «Qué hacer hoy» (lib/bandeja.ts). Cada fila lleva a donde se arregla: aquí no
-   se escribe nada, así un toque de más no cambia un cobro. */
+/* «Qué hacer hoy» (lib/bandeja.ts). Cada fila lleva a la ficha del cliente, que
+   tiene arriba el contrato con sus botones: aquí no se escribe nada, así un
+   toque de más no cambia un cobro. Solo el duplicado abre además la lista de
+   servicios, que es donde se ve cuál sobra. */
 export default function BandejaDeHoy({ bandeja }: { bandeja: Bandeja }) {
   const navigate = useNavigate();
   const [todo, setTodo] = useState(false);
@@ -49,7 +51,9 @@ export default function BandejaDeHoy({ bandeja }: { bandeja: Bandeja }) {
   const visibles = todo ? avisos : avisos.slice(0, MAX_FILAS);
 
   const abrir = (a: Aviso) => navigate(
-    a.clienteId ? `/crm/clientes/${a.clienteId}?tab=${CLASE[a.clase].tab}` : '/crm/pagos?estado=pendiente',
+    a.clienteId
+      ? `/crm/clientes/${a.clienteId}${CLASE[a.clase].tab ? `?tab=${CLASE[a.clase].tab}` : ''}`
+      : '/crm/pagos?estado=pendiente',
   );
 
   return (
