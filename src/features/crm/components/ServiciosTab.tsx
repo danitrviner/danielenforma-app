@@ -7,17 +7,22 @@ import DataTable, { Columna } from './DataTable';
 import EmptyState from './EmptyState';
 import MetricCard from './MetricCard';
 import NuevoServicioModal from './NuevoServicioModal';
+import DejoElProgramaModal from './DejoElProgramaModal';
+import { sePuedeCerrar } from '../lib/abandono';
 import type { Cliente, CrmServicio } from '../types';
 import { Button, Icon } from '../../../components/ui';
 
 import { useConfirm } from '../../../hooks/useConfirm';
-export default function ServiciosTab({ cliente, coachEmail }: { cliente: Cliente; coachEmail: string }) {
+/** `sinResumen`: dentro de la ficha de una página las tres cifras de arriba ya
+ *  las da la tarjeta del contrato; aquí serían repetirlas. */
+export default function ServiciosTab({ cliente, coachEmail, sinResumen }: { cliente: Cliente; coachEmail: string; sinResumen?: boolean }) {
   const { showToast } = useToast();
   const { confirm, ConfirmDialog } = useConfirm();
-  const { data: servicios = [], isPending, isError } = useServiciosDe(cliente.id);
+  const { data: servicios = [], isPending, isError } = useServiciosDe(cliente);
   const archivar = useArchivarServicio(cliente.id);
   const [modalAbierto, setModalAbierto] = useState(false);
   const [verArchivados, setVerArchivados] = useState(false);
+  const [aCerrar, setACerrar] = useState<CrmServicio | null>(null);
 
   const hoy = hoyISO();
 
@@ -50,6 +55,13 @@ export default function ServiciosTab({ cliente, coachEmail }: { cliente: Cliente
         <div className="min-w-0">
           <p className={`font-bold truncate ${s.archivado ? 'text-ink-3 line-through' : ''}`}>{s.nombre}</p>
           {s.descripcion && <p className="font-sans text-caption text-ink-3 truncate">{s.descripcion}</p>}
+          {sePuedeCerrar(s, hoy) && (
+            <button
+              type="button"
+              onClick={e => { e.stopPropagation(); setACerrar(s); }}
+              className="mt-1 font-sans text-caption font-bold text-danger underline underline-offset-2"
+            >Dejó el programa</button>
+          )}
         </div>
       ),
     },
@@ -102,11 +114,11 @@ export default function ServiciosTab({ cliente, coachEmail }: { cliente: Cliente
   return (
     <>
     <div className="space-y-3">
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-2">
+      {!sinResumen && <div className="grid grid-cols-2 lg:grid-cols-3 gap-2">
         <MetricCard icon="sell" label="Servicio actual" value={actual ? formatEuros(actual.importeCents) : '—'} sub={actual?.nombre ?? 'ninguno vigente'} />
         <MetricCard icon="layers" label="Activos" value={activos.length} sub={`${servicios.length} en total`} />
         <MetricCard icon="euro" label="Contratado" value={formatEuros(sumaCents(servicios))} sub="suma histórica" />
-      </div>
+      </div>}
 
       <div className="flex items-center justify-between gap-2">
         <label className="flex items-center gap-2 font-mono text-caption uppercase tracking-widest text-ink-2 cursor-pointer">
@@ -147,6 +159,9 @@ export default function ServiciosTab({ cliente, coachEmail }: { cliente: Cliente
           coachEmail={coachEmail}
           onCerrar={() => setModalAbierto(false)}
         />
+      )}
+      {aCerrar && (
+        <DejoElProgramaModal cliente={cliente} servicio={aCerrar} onCerrar={() => setACerrar(null)} />
       )}
     </div>
     <ConfirmDialog />

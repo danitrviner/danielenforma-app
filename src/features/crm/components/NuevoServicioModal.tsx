@@ -6,6 +6,7 @@ import { hoyISO, sumarMeses, mesesDePeriodicidad, formatDia } from '../lib/fecha
 import { EscrituraEncolada } from '../../../db/crm';
 import Modal, { Campo, inputClass, BotonPrimario, BotonSecundario } from './Modal';
 import { CATALOGO_SERVICIOS, clasificarNombre, entradaDelCatalogo } from '../lib/catalogoServicios';
+import { servicioQueSolapa, finIncoherente } from '../lib/renovaciones';
 import type { Cliente, CrmServicio, Periodicidad, TipoDeServicio, TipoServicio } from '../types';
 
 // Qué clase de venta es un servicio. Es lo que permite separar «facturación de
@@ -53,7 +54,7 @@ export default function NuevoServicioModal({ cliente, coachEmail, onCerrar, reno
   const crear = useCrearServicio();
   const actualizar = useActualizarServicio(cliente.id);
 
-  const { data: yaTiene = [] } = useServiciosDe(cliente.id);
+  const { data: yaTiene = [] } = useServiciosDe(cliente);
 
   // Qué servicio es (R-01): catálogo cerrado. El nombre sale del tipo; solo en
   // «Otro» lo escribe el coach. Al renovar se hereda del servicio viejo.
@@ -88,8 +89,9 @@ export default function NuevoServicioModal({ cliente, coachEmail, onCerrar, reno
   // vencido. Se dice el número para que el coach no tenga que deducirlo.
   const cuotasVencidas = (() => {
     const hoy = hoyISO();
-    let f = fechaPrimerCobro, n = 0;
-    for (let i = 0; i < cuotas; i++) { if (f <= hoy) n++; f = sumarMeses(f, 1); }
+    let n = 0;
+    // Desde la primera, como `createCrmServicioConPago` (sin arrastrar fin de mes).
+    for (let i = 0; i < cuotas; i++) if (sumarMeses(fechaPrimerCobro, i) <= hoy) n++;
     return n;
   })();
 
@@ -106,8 +108,20 @@ export default function NuevoServicioModal({ cliente, coachEmail, onCerrar, reno
     setFechaFin(sumarMeses(fechaInicio, meses));
   };
 
+  /* Otro contrato del mismo servicio ya cubre estas fechas: casi siempre es un
+     duplicado (Israel Cabrera, dos renovaciones iguales, 12-2026). No se
+     prohíbe —puede ser a propósito— pero hay que confirmarlo. El que se está
+     renovando no cuenta: empieza donde acaba él. */
+  const solapa = servicioQueSolapa(
+    { fechaInicio, fechaFin: fechaFin || undefined, tipoServicio },
+    yaTiene.filter(s => s.id !== renovacionDe?.id),
+  );
+  const [duplicadoConfirmado, setDuplicadoConfirmado] = useState(false);
+  const finRaro = fechasInvertidas ? null : finIncoherente(fechaInicio, fechaFin || undefined, periodicidad);
+
   const puedeGuardar =
-    tipoServicio !== null && nombre.trim().length > 0 && !importeInvalido && !fechasInvertidas && !crear.isPending;
+    tipoServicio !== null && nombre.trim().length > 0 && !importeInvalido && !fechasInvertidas && !crear.isPending
+    && (!solapa || duplicadoConfirmado);
 
   const elegirTipoServicio = (t: TipoDeServicio) => {
     const e = entradaDelCatalogo(t);
@@ -290,7 +304,10 @@ export default function NuevoServicioModal({ cliente, coachEmail, onCerrar, reno
           <Campo
             label="Fin"
             error={fechasInvertidas ? 'El fin es anterior al inicio.' : undefined}
-            hint={!fechasInvertidas && fechaFin ? formatDia(fechaFin) : 'Opcional'}
+            hint={
+              finRaro ? `¿Seguro? Con esta duración acabaría el ${formatDia(finRaro)}.`
+                : !fechasInvertidas && fechaFin ? formatDia(fechaFin) : 'Opcional'
+            }
           >
             <input className={inputClass} type="date" value={fechaFin} onChange={e => { setFinTocado(true); setFechaFin(e.target.value); }} />
           </Campo>
@@ -304,6 +321,22 @@ export default function NuevoServicioModal({ cliente, coachEmail, onCerrar, reno
           >
             Calcular fin desde la periodicidad
           </button>
+        )}
+
+        {solapa && (
+          <label className="flex items-start gap-2 px-3 py-2 rounded-control bg-warning/10 border border-warning/25 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={duplicadoConfirmado}
+              onChange={e => setDuplicadoConfirmado(e.target.checked)}
+              className="accent-accent"
+            />
+            <span className="font-sans text-caption text-ink leading-relaxed">
+              Ya tiene «{solapa.nombre}» del {formatDia(solapa.fechaInicio)}
+              {solapa.fechaFin ? ` al ${formatDia(solapa.fechaFin)}` : ''}.
+              <span className="block text-ink-2">Puede ser un duplicado. Márcalo solo si de verdad es otro contrato.</span>
+            </span>
+          </label>
         )}
 
         <Campo label="Descripción">

@@ -272,8 +272,19 @@ export async function getCrmServicios(): Promise<CrmServicio[]> {
   return leerCatalogo(COL_SERVICIOS, COL_SERVICIOS, d => ({ id: d.id, ...d.data() } as CrmServicio));
 }
 
-export async function getCrmServiciosByCliente(clientId: string): Promise<CrmServicio[]> {
-  return (await getCrmServicios()).filter(s => s.clientId === clientId);
+/** Acepta varias claves: un cliente fusionado tiene lo suyo bajo su id y bajo
+ *  el de su contacto (ver features/crm/lib/clavesDelCliente.ts). */
+export async function getCrmServiciosByCliente(clientId: string | string[]): Promise<CrmServicio[]> {
+  const claves = new Set(Array.isArray(clientId) ? clientId : [clientId]);
+  return (await getCrmServicios()).filter(s => claves.has(s.clientId));
+}
+
+/** Se intentó renovar un contrato que ya figura como renovado. */
+export class RenovacionYaHecha extends Error {
+  constructor(nombre: string) {
+    super(`«${nombre}» ya estaba renovado. Si de verdad es otro contrato, créalo como servicio nuevo.`);
+    this.name = 'RenovacionYaHecha';
+  }
 }
 
 /**
@@ -295,6 +306,13 @@ export async function createCrmServicioConPago(
   }
 ): Promise<{ servicio: CrmServicio; pagos: CrmPago[] }> {
   await authReady;
+  /* Renovar un contrato que ya estaba renovado crea un segundo contrato y un
+     segundo cobro por el mismo periodo (Israel Cabrera y Javier Muñoz,
+     12-2026). Se mira en el catálogo, que ya está en la copia local. */
+  if (opciones.renuevaA) {
+    const viejo = (await getCrmServicios()).find(s => s.id === opciones.renuevaA);
+    if (viejo?.resultadoRenovacion === 'renovado') throw new RenovacionYaHecha(viejo.nombre);
+  }
   const ts = ahora();
   const servicioRef = doc(collection(db, COL_SERVICIOS));
 
@@ -310,9 +328,13 @@ export async function createCrmServicioConPago(
     // lunes. Antes se anclaba siempre a `fechaContratacion` y un servicio
     // contratado hoy para empezar en dos semanas nacía ya con su cobro
     // «pendiente desde hoy» — y a los ocho días, marcado en rojo por retraso.
-    let fechaCuota = opciones.primerCobro || data.fechaInicio || data.fechaContratacion;
+    const primeraCuota = opciones.primerCobro || data.fechaInicio || data.fechaContratacion;
     const hoy = hoyISO();
     for (let i = 0; i < numCuotas; i++) {
+      // Cada cuota se cuenta desde la PRIMERA, no desde la anterior: encadenar
+      // `sumarMeses` arrastra el recorte de fin de mes (31-ene → 28-feb →
+      // 28-mar…) y las cuotas de un día 29-31 se iban adelantando solas.
+      const fechaCuota = sumarMeses(primeraCuota, i);
       const pagoRef = doc(collection(db, COL_PAGOS));
       // Un servicio que el coach está apuntando DESPUÉS de haberlo cobrado
       // («lo vendí el martes y lo meto el jueves») nacía igualmente pendiente y
@@ -342,7 +364,6 @@ export async function createCrmServicioConPago(
         updatedAt: ts,
         createdBy: data.createdBy,
       });
-      fechaCuota = sumarMeses(fechaCuota, 1);
     }
   }
 
@@ -393,6 +414,37 @@ export async function updateCrmServicio(id: string, updates: Partial<CrmServicio
  * cliente y de lo facturado; borrarlo de verdad desharía las cuentas de meses
  * ya cerrados. El borrado duro no se expone.
  */
+/**
+ * «Dejó el programa»: cierra un contrato a mitad. En UN lote —o todo o nada—
+ * el servicio acaba ese día y queda `perdido`, las cuotas sin cobrar se borran
+ * y las cobradas a medias se quedan por lo cobrado. Qué cuotas son lo decide
+ * `planDeCierre` (features/crm/lib/abandono.ts); aquí solo se escribe.
+ */
+export async function cerrarServicioPorAbandono(
+  servicioId: string,
+  cierre: { fecha: string; motivo: CrmServicio['motivoNoRenovacion']; detalle?: string },
+  cuotas: { borrar: string[]; recortar: { id: string; importeCents: number }[] },
+): Promise<void> {
+  await authReady;
+  const ts = ahora();
+  const lote = writeBatch(db);
+  lote.update(doc(db, COL_SERVICIOS, servicioId), stripUndefined({
+    fechaFin: cierre.fecha,
+    resultadoRenovacion: 'perdido',
+    motivoNoRenovacion: cierre.motivo,
+    motivoNoRenovacionDetalle: cierre.detalle?.trim() || undefined,
+    updatedAt: ts,
+  }) as Record<string, unknown>);
+  for (const id of cuotas.borrar) lote.delete(doc(db, COL_PAGOS, id));
+  for (const r of cuotas.recortar) {
+    lote.update(doc(db, COL_PAGOS, r.id), { importeCents: r.importeCents, estado: 'pagado', updatedAt: ts });
+  }
+  await conTimeout('Cerrar servicio', lote.commit());
+
+  void marcarCatalogoCambiado(COL_SERVICIOS);
+  if (cuotas.borrar.length + cuotas.recortar.length > 0) void marcarCatalogoCambiado(COL_PAGOS);
+}
+
 export async function archivarCrmServicio(id: string): Promise<void> {
   return updateCrmServicio(id, { archivado: true });
 }
@@ -408,8 +460,9 @@ export async function getCrmPagos(): Promise<CrmPago[]> {
   return leerCatalogo(COL_PAGOS, COL_PAGOS, d => ({ id: d.id, ...d.data() } as CrmPago));
 }
 
-export async function getCrmPagosByCliente(clientId: string): Promise<CrmPago[]> {
-  return (await getCrmPagos()).filter(p => p.clientId === clientId);
+export async function getCrmPagosByCliente(clientId: string | string[]): Promise<CrmPago[]> {
+  const claves = new Set(Array.isArray(clientId) ? clientId : [clientId]);
+  return (await getCrmPagos()).filter(p => claves.has(p.clientId));
 }
 
 export async function createCrmPago(

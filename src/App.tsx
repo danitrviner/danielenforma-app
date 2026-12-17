@@ -127,6 +127,10 @@ const RevisionCoachHarness = import.meta.env.DEV
 const BandejaHarness = import.meta.env.DEV
   ? pantallaDiferida('BandejaDevHarness', () => import('./components/BandejaDevHarness'))
   : null;
+// Banco de pruebas de «Qué hacer hoy» del CRM (ruta /dev/crm-bandeja).
+const BandejaCrmHarness = import.meta.env.DEV
+  ? pantallaDiferida('BandejaCrmDevHarness', () => import('./features/crm/components/BandejaCrmDevHarness'))
+  : null;
 // Banco de pruebas del cuadro de respuesta a la revisión (ruta /dev/respuesta).
 const RespuestaHarness = import.meta.env.DEV
   ? pantallaDiferida('RespuestaDevHarness', () => import('./components/RespuestaDevHarness'))
@@ -949,6 +953,14 @@ function AppContent() {
     return (
       <Suspense fallback={<div className="min-h-screen bg-bg" />}>
         <BandejaHarness />
+      </Suspense>
+    );
+  }
+
+  if (BandejaCrmHarness && location.pathname === '/dev/crm-bandeja') {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-bg" />}>
+        <BandejaCrmHarness />
       </Suspense>
     );
   }

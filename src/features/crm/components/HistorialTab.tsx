@@ -35,8 +35,8 @@ const ESTILO_EVENTO: Record<TipoEvento, string> = {
 };
 
 export default function HistorialTab({ cliente, coachEmail }: { cliente: Cliente; coachEmail: string }) {
-  const { data: servicios = [], isPending: cargandoServicios, isError: errorServicios } = useServiciosDe(cliente.id);
-  const { data: pagos = [], isPending: cargandoPagos, isError: errorPagos } = usePagosDe(cliente.id);
+  const { data: servicios = [], isPending: cargandoServicios, isError: errorServicios } = useServiciosDe(cliente);
+  const { data: pagos = [], isPending: cargandoPagos, isError: errorPagos } = usePagosDe(cliente);
   const { data: reuniones = [], isPending: cargandoReuniones, isError: errorReuniones } = useReunionesDe(cliente.id);
   // Las suscripciones no salían por ningún lado del historial, aunque fueran
   // dinero real del cliente (auditoría §1.6).

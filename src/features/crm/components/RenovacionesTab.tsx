@@ -5,6 +5,7 @@ import { useSuscripcionesDe } from '../hooks/useSuscripciones';
 import { formatEuros } from '../lib/dinero';
 import { formatDia, tiempoRelativo, hoyISO } from '../lib/fechas';
 import { renovacionesDelMes, mesDe, tasaDeRenovacion } from '../lib/metricas';
+import { estadoDeRenovacion } from '../lib/renovaciones';
 import DataTable, { Columna } from './DataTable';
 import EmptyState from './EmptyState';
 import MetricCard from './MetricCard';
@@ -12,17 +13,8 @@ import SuscripcionesBlock from './SuscripcionesBlock';
 import NuevoServicioModal from './NuevoServicioModal';
 import type { Cliente, CrmServicio, MotivoBaja, ResultadoRenovacion } from '../types';
 
-// Los mismos seis motivos de la baja (decididos con Dani): sin motivo, el
-// panel de retención no aprende nada de un «perdido».
-const MOTIVOS: { id: MotivoBaja; label: string }[] = [
-  { id: 'precio', label: 'Precio' },
-  { id: 'resultados', label: 'No veía resultados' },
-  { id: 'tiempo_disponibilidad', label: 'Falta de tiempo' },
-  { id: 'insatisfaccion', label: 'Insatisfacción' },
-  { id: 'lesion_salud', label: 'Lesión o salud' },
-  { id: 'otro', label: 'Otro' },
-];
 import { Badge, Icon } from '../../../components/ui';
+import { MOTIVOS } from '../lib/motivos';
 
 /* Renovaciones ya no es «la pantalla de las suscripciones»: son los SERVICIOS
    que caducan y qué ha pasado con cada uno (docs/crm-modelo-v2.md).
@@ -41,9 +33,11 @@ const RESULTADO: Record<ResultadoRenovacion, { label: string; tone: 'success' | 
   pendiente: { label: 'Pendiente', tone: 'warning' },
 };
 
-export default function RenovacionesTab({ cliente, coachEmail }: { cliente: Cliente; coachEmail: string }) {
+/** `sinResumen`: en la ficha de una página solo interesa la tabla de contratos
+ *  y su resultado; las cifras del mes viven en «Números». */
+export default function RenovacionesTab({ cliente, coachEmail, sinResumen }: { cliente: Cliente; coachEmail: string; sinResumen?: boolean }) {
   const { showToast } = useToast();
-  const { data: servicios = [], isPending, isError } = useServiciosDe(cliente.id);
+  const { data: servicios = [], isPending, isError } = useServiciosDe(cliente);
   const { data: suscripciones = [] } = useSuscripcionesDe(cliente.id);
   const actualizar = useActualizarServicio(cliente.id);
   const [mes, setMes] = useState(() => mesDe(hoyISO()));
@@ -106,7 +100,25 @@ export default function RenovacionesTab({ cliente, coachEmail }: { cliente: Clie
       header: 'Cómo acabó',
       width: '210px',
       render: s => {
-        const r = s.resultadoRenovacion ?? 'pendiente';
+        /* «En curso» y «renovado» deducido (ya hay un contrato posterior) no
+           ofrecen renovar: la renovación recién creada salía como
+           «Pendiente» con su enlace «renovado», y pulsarlo creaba un tercer
+           contrato con otro cobro (Javier Muñoz, 17-12-2026). */
+        const estadoR = estadoDeRenovacion(s, servicios, hoy);
+        // Aún se puede perder a mitad de contrato (una baja): eso sí se deja.
+        if (estadoR === 'en_curso') return (
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <Badge tone="neutral">En curso</Badge>
+            <button
+              type="button"
+              onClick={e => { e.stopPropagation(); void marcar(s, 'perdido'); }}
+              className="font-mono text-caption text-ink-3 hover:text-accent-ink underline underline-offset-2 transition-colors"
+            >perdido</button>
+          </div>
+        );
+        const r: ResultadoRenovacion = estadoR;
+        const deducido = r === 'renovado' && s.resultadoRenovacion !== 'renovado';
+        if (deducido) return <Badge tone="success">Renovado</Badge>;
         return (
           <div className="flex items-center gap-1.5 flex-wrap">
             <Badge tone={RESULTADO[r].tone}>{RESULTADO[r].label}</Badge>
@@ -150,6 +162,12 @@ export default function RenovacionesTab({ cliente, coachEmail }: { cliente: Clie
 
   return (
     <div className="space-y-3">
+      {sinResumen ? (
+        <h3 className="font-mono text-caption uppercase tracking-widest text-ink-3">
+          Renovaciones{tasa != null ? ` · renueva el ${tasa} %` : ''}
+        </h3>
+      ) : (
+        <>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
         <MetricCard icon="calendar_month" label="Previsto" value={formatEuros(resumen.previstoCents)} sub="vence este mes" />
         <MetricCard icon="check_circle" label="Renovado" value={formatEuros(resumen.renovadoCents)} accent="var(--color-success)" />
@@ -173,6 +191,8 @@ export default function RenovacionesTab({ cliente, coachEmail }: { cliente: Clie
           </span>
         )}
       </div>
+        </>
+      )}
 
       <DataTable
         columnas={columnas}

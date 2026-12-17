@@ -5,16 +5,19 @@ import ClienteDetail from './ClienteDetail';
 import PagosScreen from './PagosScreen';
 import ReunionesScreen from './ReunionesScreen';
 import DashboardScreen from './DashboardScreen';
+import NumerosScreen from './NumerosScreen';
 import { Icon } from '../../../components/ui';
 
 // Contenedor del módulo CRM. Monta sus propias rutas anidadas para que App.tsx
 // solo necesite una línea (`/crm/*`) y el módulo siga siendo autocontenido.
 
-const SECCIONES = [
-  { path: '/crm', label: 'Resumen', icon: 'dashboard', exacta: true },
+// Tres secciones (17-12-2026): «Hoy» es la bandeja, «Números» junta las cifras
+// del antiguo Resumen con Pagos, y Reuniones deja de ser pestaña (0 registros)
+// pero conserva su ruta: se llega desde Números.
+const SECCIONES: { path: string; label: string; icon: string; exacta?: boolean; tambien?: string[] }[] = [
+  { path: '/crm', label: 'Hoy', icon: 'today', exacta: true },
   { path: '/crm/clientes', label: 'Clientes', icon: 'group' },
-  { path: '/crm/pagos', label: 'Pagos', icon: 'euro' },
-  { path: '/crm/reuniones', label: 'Reuniones', icon: 'event' },
+  { path: '/crm/numeros', label: 'Números', icon: 'insights', tambien: ['/crm/pagos', '/crm/reuniones'] },
 ];
 
 export default function CrmShell({ coachEmail }: { coachEmail: string }) {
@@ -28,9 +31,11 @@ export default function CrmShell({ coachEmail }: { coachEmail: string }) {
           {SECCIONES.map(s => {
             // "Resumen" (path exacto '/crm') necesita coincidencia exacta —
             // si no, `startsWith('/crm')` también sería verdad en
-            // `/crm/clientes`, `/crm/pagos`... y las cuatro pestañas se
+            // `/crm/clientes`, `/crm/pagos`... y todas las pestañas se
             // resaltarían a la vez.
-            const activo = s.exacta ? location.pathname === s.path : location.pathname.startsWith(s.path);
+            const activo = s.exacta
+              ? location.pathname === s.path
+              : [s.path, ...(s.tambien ?? [])].some(p => location.pathname.startsWith(p));
             return (
               <button
                 key={s.path}
@@ -54,6 +59,7 @@ export default function CrmShell({ coachEmail }: { coachEmail: string }) {
         <Route index element={<DashboardScreen />} />
         <Route path="clientes" element={<ClientesList coachEmail={coachEmail} />} />
         <Route path="clientes/:id" element={<ClienteDetail coachEmail={coachEmail} />} />
+        <Route path="numeros" element={<NumerosScreen />} />
         <Route path="pagos" element={<PagosScreen coachEmail={coachEmail} />} />
         <Route path="reuniones" element={<ReunionesScreen coachEmail={coachEmail} />} />
         <Route path="*" element={<Navigate to="/crm" replace />} />

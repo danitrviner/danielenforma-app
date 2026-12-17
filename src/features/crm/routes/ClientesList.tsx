@@ -12,6 +12,7 @@ import { servicioActual } from '../hooks/useServicios';
 import { useSuscripciones } from '../hooks/useSuscripciones';
 import { crmKeys } from '../lib/crmQueries';
 import { normalizarDni, formatDni } from '../lib/identidad';
+import { agruparPorCliente, indiceDeClaves } from '../lib/clavesDelCliente';
 import { formatEurosCompacto } from '../lib/dinero';
 import DataTable, { Columna } from '../components/DataTable';
 import ClientesActionList from '../components/ClientesActionList';
@@ -132,29 +133,24 @@ export default function ClientesList({ coachEmail }: { coachEmail: string }) {
 
   // Un solo agrupado por cliente en vez de filtrar la lista entera por cada
   // fila (que sería O(clientes × servicios) en cada render).
-  const serviciosPorCliente = useMemo(() => {
-    const m = new Map<string, CrmServicio[]>();
-    for (const s of servicios) {
-      const lista = m.get(s.clientId);
-      if (lista) lista.push(s); else m.set(s.clientId, [s]);
-    }
-    return m;
-  }, [servicios]);
+  // Por cliente FUSIONADO: lo apuntado a su contacto antes de registrarse
+  // también es suyo (lib/clavesDelCliente.ts).
+  const indiceClaves = useMemo(() => indiceDeClaves([...clientes, ...archivados]), [clientes, archivados]);
+  const serviciosPorCliente = useMemo(
+    () => agruparPorCliente<CrmServicio>(servicios, indiceClaves),
+    [servicios, indiceClaves],
+  );
 
   /* Quién te debe dinero, de un vistazo. Se DERIVA de los movimientos de cada
      cliente (el peor estado manda) en vez de guardarse: un campo aparte sería
      una segunda verdad que hay que mantener a mano (docs/crm-modelo-v2.md). */
   const { data: pagos = [] } = usePagos();
   const finanzasPorCliente = useMemo(() => {
-    const porCliente = new Map<string, CrmPago[]>();
-    for (const p of pagos) {
-      const lista = porCliente.get(p.clientId);
-      if (lista) lista.push(p); else porCliente.set(p.clientId, [p]);
-    }
+    const porCliente = agruparPorCliente<CrmPago>(pagos, indiceClaves);
     const m = new Map<string, EstadoFinanciero>();
     for (const [id, lista] of porCliente) m.set(id, estadoFinancieroDe(lista));
     return m;
-  }, [pagos]);
+  }, [pagos, indiceClaves]);
 
   const filas = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
