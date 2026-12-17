@@ -1,4 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import DejoElProgramaModal from './DejoElProgramaModal';
+import { crmKeys } from '../lib/crmQueries';
 import BandejaDeHoy from './BandejaDeHoy';
 import { bandejaDeHoy } from '../lib/bandeja';
 import { hoyISO, aDiaISO } from '../lib/fechas';
@@ -35,7 +38,37 @@ const PAGOS = [
   pago('p7', 'nora', 'Nora Vidal', 's-nora', { estado: 'pendiente', fechaEmision: dia(5), numeroCuota: 3, totalCuotas: 4 }),
 ];
 
+// `?cerrar`: la hoja «Dejó el programa» con un semestral a 4 cuotas, una
+// cobrada y otra a medias. Caché propia y sembrada: aquí no se lee Firestore.
+function HojaDeCierre() {
+  const [qc] = useState(() => {
+    const c = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+    c.setQueryData(crmKeys.pagosDe('bruno'), [1, 2, 3, 4].map(n => pago(`c${n}`, 'bruno', 'Bruno Salas', 's-bruno', {
+      importeCents: 18750, numeroCuota: n, totalCuotas: 4, fechaEmision: dia(-75 + n * 30),
+      estado: n === 1 ? 'pagado' : n === 2 ? 'parcial' : 'pendiente',
+      importeCobradoCents: n === 2 ? 10000 : undefined,
+    })));
+    return c;
+  });
+  const [abierta, setAbierta] = useState(true);
+  return (
+    <QueryClientProvider client={qc}>
+      <div className="min-h-screen bg-bg p-4">
+        <button type="button" className="font-sans text-body-s text-accent-ink underline" onClick={() => setAbierta(true)}>Abrir la hoja</button>
+        {abierta && (
+          <DejoElProgramaModal
+            cliente={cli('bruno', 'Bruno Salas')}
+            servicio={srv('s-bruno', 'bruno', 'Asesoría semestral', -77, 105)}
+            onCerrar={() => setAbierta(false)}
+          />
+        )}
+      </div>
+    </QueryClientProvider>
+  );
+}
+
 export default function BandejaCrmDevHarness() {
+  if (new URLSearchParams(location.search).has('cerrar')) return <HojaDeCierre />;
   const vacia = new URLSearchParams(location.search).has('vacia');
   const bandeja = vacia
     ? bandejaDeHoy(CLIENTES.slice(6), SERVICIOS.slice(6), PAGOS.slice(4, 6), hoyISO())

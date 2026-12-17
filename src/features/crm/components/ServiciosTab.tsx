@@ -7,6 +7,8 @@ import DataTable, { Columna } from './DataTable';
 import EmptyState from './EmptyState';
 import MetricCard from './MetricCard';
 import NuevoServicioModal from './NuevoServicioModal';
+import DejoElProgramaModal from './DejoElProgramaModal';
+import { sePuedeCerrar } from '../lib/abandono';
 import type { Cliente, CrmServicio } from '../types';
 import { Button, Icon } from '../../../components/ui';
 
@@ -18,6 +20,7 @@ export default function ServiciosTab({ cliente, coachEmail }: { cliente: Cliente
   const archivar = useArchivarServicio(cliente.id);
   const [modalAbierto, setModalAbierto] = useState(false);
   const [verArchivados, setVerArchivados] = useState(false);
+  const [aCerrar, setACerrar] = useState<CrmServicio | null>(null);
 
   const hoy = hoyISO();
 
@@ -50,6 +53,13 @@ export default function ServiciosTab({ cliente, coachEmail }: { cliente: Cliente
         <div className="min-w-0">
           <p className={`font-bold truncate ${s.archivado ? 'text-ink-3 line-through' : ''}`}>{s.nombre}</p>
           {s.descripcion && <p className="font-sans text-caption text-ink-3 truncate">{s.descripcion}</p>}
+          {sePuedeCerrar(s, hoy) && (
+            <button
+              type="button"
+              onClick={e => { e.stopPropagation(); setACerrar(s); }}
+              className="mt-1 font-sans text-caption font-bold text-danger underline underline-offset-2"
+            >Dejó el programa</button>
+          )}
         </div>
       ),
     },
@@ -147,6 +157,9 @@ export default function ServiciosTab({ cliente, coachEmail }: { cliente: Cliente
           coachEmail={coachEmail}
           onCerrar={() => setModalAbierto(false)}
         />
+      )}
+      {aCerrar && (
+        <DejoElProgramaModal cliente={cliente} servicio={aCerrar} onCerrar={() => setACerrar(null)} />
       )}
     </div>
     <ConfirmDialog />

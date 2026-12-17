@@ -414,6 +414,37 @@ export async function updateCrmServicio(id: string, updates: Partial<CrmServicio
  * cliente y de lo facturado; borrarlo de verdad desharía las cuentas de meses
  * ya cerrados. El borrado duro no se expone.
  */
+/**
+ * «Dejó el programa»: cierra un contrato a mitad. En UN lote —o todo o nada—
+ * el servicio acaba ese día y queda `perdido`, las cuotas sin cobrar se borran
+ * y las cobradas a medias se quedan por lo cobrado. Qué cuotas son lo decide
+ * `planDeCierre` (features/crm/lib/abandono.ts); aquí solo se escribe.
+ */
+export async function cerrarServicioPorAbandono(
+  servicioId: string,
+  cierre: { fecha: string; motivo: CrmServicio['motivoNoRenovacion']; detalle?: string },
+  cuotas: { borrar: string[]; recortar: { id: string; importeCents: number }[] },
+): Promise<void> {
+  await authReady;
+  const ts = ahora();
+  const lote = writeBatch(db);
+  lote.update(doc(db, COL_SERVICIOS, servicioId), stripUndefined({
+    fechaFin: cierre.fecha,
+    resultadoRenovacion: 'perdido',
+    motivoNoRenovacion: cierre.motivo,
+    motivoNoRenovacionDetalle: cierre.detalle?.trim() || undefined,
+    updatedAt: ts,
+  }) as Record<string, unknown>);
+  for (const id of cuotas.borrar) lote.delete(doc(db, COL_PAGOS, id));
+  for (const r of cuotas.recortar) {
+    lote.update(doc(db, COL_PAGOS, r.id), { importeCents: r.importeCents, estado: 'pagado', updatedAt: ts });
+  }
+  await conTimeout('Cerrar servicio', lote.commit());
+
+  void marcarCatalogoCambiado(COL_SERVICIOS);
+  if (cuotas.borrar.length + cuotas.recortar.length > 0) void marcarCatalogoCambiado(COL_PAGOS);
+}
+
 export async function archivarCrmServicio(id: string): Promise<void> {
   return updateCrmServicio(id, { archivado: true });
 }

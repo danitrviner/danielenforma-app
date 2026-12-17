@@ -37,6 +37,7 @@ vi.mock('../firebase', () => ({
   writeBatch: () => ({
     set: () => {},
     update: (ref: { __doc: string }, datos: unknown) => { estado.updatesEnLote.push({ ref: ref.__doc, datos }); },
+    delete: (ref: { __doc: string }) => { estado.borradosEnLote.push(ref.__doc); },
     commit: async () => {},
   }),
 }));
@@ -54,6 +55,7 @@ const estado = {
   documentos: [] as Array<Record<string, unknown>>,
   suscripcionEnServidor: {} as Record<string, unknown>,
   updatesEnLote: [] as Array<{ ref: string; datos: unknown }>,
+  borradosEnLote: [] as string[],
 };
 
 vi.mock('./catalogoVersionado', () => ({
@@ -166,6 +168,25 @@ describe('escrituras del CRM — todas marcan su sello', () => {
       { generarPago: true, cuotas: 3 },
     );
     expect(pagos.map(p => p.fechaEmision)).toEqual(['2027-01-31', '2027-02-28', '2027-03-31']);
+  });
+
+  it('cerrarServicioPorAbandono: cierra, borra y recorta en un lote, y marca los dos sellos', async () => {
+    estado.updatesEnLote = []; estado.borradosEnLote = [];
+    await crm.cerrarServicioPorAbandono(
+      's1', { fecha: '2026-12-17', motivo: 'otro', detalle: ' Dejó de asistir ' },
+      { borrar: ['p2', 'p3'], recortar: [{ id: 'p4', importeCents: 10000 }] },
+    );
+    expect(estado.borradosEnLote).toEqual(['crmPagos/p2', 'crmPagos/p3']);
+    expect(estado.updatesEnLote[0]).toMatchObject({ ref: 'crmServicios/s1', datos: {
+      fechaFin: '2026-12-17', resultadoRenovacion: 'perdido', motivoNoRenovacion: 'otro', motivoNoRenovacionDetalle: 'Dejó de asistir',
+    } });
+    expect(estado.updatesEnLote[1]).toMatchObject({ ref: 'crmPagos/p4', datos: { importeCents: 10000, estado: 'pagado' } });
+    expect(sellosMarcados().sort()).toEqual(['crmPagos', 'crmServicios']);
+  });
+
+  it('cerrarServicioPorAbandono sin cuotas que tocar solo marca servicios', async () => {
+    await crm.cerrarServicioPorAbandono('s1', { fecha: '2026-12-17', motivo: 'precio' }, { borrar: [], recortar: [] });
+    expect(sellosMarcados()).toEqual(['crmServicios']);
   });
 
   it('updateCrmServicio', async () => {

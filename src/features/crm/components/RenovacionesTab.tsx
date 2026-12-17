@@ -13,17 +13,8 @@ import SuscripcionesBlock from './SuscripcionesBlock';
 import NuevoServicioModal from './NuevoServicioModal';
 import type { Cliente, CrmServicio, MotivoBaja, ResultadoRenovacion } from '../types';
 
-// Los mismos seis motivos de la baja (decididos con Dani): sin motivo, el
-// panel de retención no aprende nada de un «perdido».
-const MOTIVOS: { id: MotivoBaja; label: string }[] = [
-  { id: 'precio', label: 'Precio' },
-  { id: 'resultados', label: 'No veía resultados' },
-  { id: 'tiempo_disponibilidad', label: 'Falta de tiempo' },
-  { id: 'insatisfaccion', label: 'Insatisfacción' },
-  { id: 'lesion_salud', label: 'Lesión o salud' },
-  { id: 'otro', label: 'Otro' },
-];
 import { Badge, Icon } from '../../../components/ui';
+import { MOTIVOS } from '../lib/motivos';
 
 /* Renovaciones ya no es «la pantalla de las suscripciones»: son los SERVICIOS
    que caducan y qué ha pasado con cada uno (docs/crm-modelo-v2.md).
