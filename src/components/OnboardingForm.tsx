@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import {
   OnboardingData, OnboardingMeal, DietType, ExperienceLevel,
-  ActivityLevel, GoalBody, GoalCapacity, SupplementEntry,
+  ActivityLevel, GoalBody, GoalCapacity, GoalMain, SupplementEntry,
   ProgressFrequency, TechniqueLevel, SleepRoutineOrScreen,
   OnboardingSection, OnboardingTemplateQuestion,
 } from '../types';
@@ -14,6 +14,7 @@ import { HEALTH_CONDITIONS, type DietaryRestrictionCode } from '../utils/dietary
 import { roundQuarter } from '../utils/exchangeHelpers';
 import { Icon, Button } from './ui';
 import { hoyIsoLocal } from '../utils/trainingWeek';
+import { GOAL_MAIN_LABELS } from '../utils/etiquetasDelAlta';
 
 // ── Section metadata ──────────────────────────────────────────────────────────
 
@@ -96,6 +97,9 @@ interface FormState {
   referralSource:   string;
   goalTimelineMotivation: string;
   coachExpectations:      string;
+  goalMain:               GoalMain | '';
+  goalShortTerm:          string;
+  goalLongTerm:           string;
   goalFreeText:     string;
   activityLevel:    ActivityLevel | '';
   goalBody:         GoalBody | '';
@@ -172,6 +176,9 @@ function fromOnboarding(d: OnboardingData): FormState {
     referralSource:   d.referralSource ?? '',
     goalTimelineMotivation: d.goalTimelineMotivation ?? '',
     coachExpectations:      d.coachExpectations ?? '',
+    goalMain:               d.goalMain ?? '',
+    goalShortTerm:          d.goalShortTerm ?? '',
+    goalLongTerm:           d.goalLongTerm ?? '',
     goalFreeText:     d.goalFreeText ?? '',
     activityLevel:    d.activityLevel ?? '',
     goalBody:         d.goalBody ?? '',
@@ -247,6 +254,9 @@ const DEFAULTS: FormState = {
   referralSource:   '',
   goalTimelineMotivation: '',
   coachExpectations:      '',
+  goalMain:               '',
+  goalShortTerm:          '',
+  goalLongTerm:           '',
   goalFreeText:     '',
   activityLevel:    '',
   goalBody:         '',
@@ -638,6 +648,9 @@ export default function OnboardingForm({
       referralSource:     form.referralSource || undefined,
       goalTimelineMotivation: form.goalTimelineMotivation || undefined,
       coachExpectations:      form.coachExpectations || undefined,
+      goalMain:               form.goalMain || undefined,
+      goalShortTerm:          form.goalShortTerm || undefined,
+      goalLongTerm:           form.goalLongTerm || undefined,
       goalFreeText:       form.goalFreeText || undefined,
       activityLevel:      form.activityLevel !== '' ? form.activityLevel : undefined,
       goalBody:           form.goalBody      !== '' ? form.goalBody      : undefined,
@@ -912,6 +925,25 @@ export default function OnboardingForm({
 
       {/* ── OBJETIVO ─────────────────────────────────────────────────── */}
       <Section icon="flag" title="Objetivo" complete={!!form.goalBody && !!form.goalCapacity}>
+        {/* 03-12-2026: lo que el atleta dice querer y sus dos plazos (paso
+            «Tu objetivo» del alta). Van aquí porque este formulario reescribe
+            el documento entero: sin estos campos, editar la ficha los borraba. */}
+        <PillSelect<GoalMain>
+          label="Lo que quiere conseguir (lo dice el atleta)" value={form.goalMain} onChange={v => set('goalMain', v)}
+          options={(Object.keys(GOAL_MAIN_LABELS) as GoalMain[]).map(v => ({ value: v, label: GOAL_MAIN_LABELS[v] }))}
+        />
+        <div className="space-y-2">
+          <p className="font-sans text-caption text-ink-2 uppercase tracking-wide">En 3 meses se daría por satisfecho con <span className="text-ink-3 normal-case">(opc)</span></p>
+          <textarea rows={2} value={form.goalShortTerm} onChange={e => set('goalShortTerm', e.target.value)}
+            placeholder="Algo concreto que se pueda comprobar"
+            className={`${FIELD} resize-none placeholder:text-ink-3`} />
+        </div>
+        <div className="space-y-2">
+          <p className="font-sans text-caption text-ink-2 uppercase tracking-wide">En un año le gustaría <span className="text-ink-3 normal-case">(opc)</span></p>
+          <textarea rows={2} value={form.goalLongTerm} onChange={e => set('goalLongTerm', e.target.value)}
+            placeholder="Dónde le gustaría estar"
+            className={`${FIELD} resize-none placeholder:text-ink-3`} />
+        </div>
         <PillSelect<GoalBody>
           label="Composición corporal" value={form.goalBody} onChange={v => set('goalBody', v)}
           options={[
