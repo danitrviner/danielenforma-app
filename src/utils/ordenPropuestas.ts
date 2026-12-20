@@ -11,6 +11,7 @@ import { AiProposal, AiProposalKind } from '../types.js';
 const ORDEN: Record<AiProposalKind, number> = {
   // El orden en el que se aprueban: cada una necesita que la anterior exista.
   mesocycle: 1,
+  ejercicio: 1,            // tiene que existir antes que las sesiones o el cambio que lo usan
   periodizationBlock: 1,
   workoutDays: 2,
   publishBlock: 3,        // las sesiones tienen que existir antes de volcarlas al calendario

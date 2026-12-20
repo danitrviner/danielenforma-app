@@ -13,7 +13,7 @@ import {
   createDiet, updateDiet, createMesocycle, updateMesocycle, createWorkoutStrict, updateWorkout,
   createWorkoutAssignmentStrict, updateWorkoutAssignment, saveRoadmap, saveNutritionProgram, createTask, updateTask, saveExerciseNote,
   updateUserProfile, saveAthleteNutritionConfig, saveAthleteDietConfig, assignQuestionnaire, assignPhotoCheckIn,
-  createCardioAssignment, saveWeeklyChallenge, createMesocycleTemplate, submitCoachFeedback,
+  createCardioAssignment, saveWeeklyChallenge, createMesocycleTemplate, submitCoachFeedback, createExercise,
 } from '../dbService.js';
 import { saveDossierJudgement } from '../db/dossier.js';
 import { guardarRespuestaCoach } from '../db/questionnaires.js';
@@ -54,7 +54,7 @@ const QUE: Record<Operacion['tipo'], string> = {
   asignarCuestionario: 'asignar el cuestionario', asignarFotos: 'asignar las fotos', crearCardio: 'asignar el cardio',
   guardarReto: 'guardar el reto', crearPlantillaMesociclo: 'guardar la plantilla', feedbackCheckin: 'enviar el feedback',
   responderRevision: 'enviar la respuesta a la revisión', enviarMensaje: 'enviar el mensaje al atleta',
-  crearReceta: 'crear la receta', actualizarReceta: 'guardar la receta', editarRecetario: 'guardar la edición del recetario',
+  crearReceta: 'crear la receta', crearEjercicio: 'crear el ejercicio', actualizarReceta: 'guardar la receta', editarRecetario: 'guardar la edición del recetario',
   favoritasDelCoach: 'guardar tus favoritas', guardarAlimentoPersonal: 'guardar el alimento', guardarIngestas: 'guardar las opciones de sus comidas',
   crearPagoCrm: 'registrar el pago', actualizarPagoCrm: 'actualizar el pago', crearServicioCrm: 'crear el servicio',
   actualizarServicioCrm: 'actualizar el servicio', actualizarContactoCrm: 'actualizar el contacto', crearContactoCrm: 'crear el contacto',
@@ -102,6 +102,7 @@ export async function ejecutarEnCliente(operaciones: Operacion[]): Promise<Resul
         case 'responderRevision': await guardarRespuestaCoach(op.responseId, op.respuesta); break;
         case 'enviarMensaje': { const m = await crearMensajeCoach(op.mensaje); creados.push(fotoDeCreacion(op, m.id)); break; }
         case 'crearReceta': { const r = await createRecipe(op.receta); refs[op.ref] = r.id; creados.push(fotoDeCreacion(op, r.id)); break; }
+        case 'crearEjercicio': { const e = await createExercise(op.ejercicio); refs[op.ref] = e.id; creados.push(fotoDeCreacion(op, e.id)); break; }
         case 'actualizarReceta': await updateRecipe(op.id, op.cambios); break;
         case 'editarRecetario': await guardarEdicionDeReceta(op.id, op.edicion); break;
         case 'favoritasDelCoach': await saveAccesoGlobalARecetas({ ...(await getAccesoGlobalARecetas()), favoritas: op.favoritas }); break;

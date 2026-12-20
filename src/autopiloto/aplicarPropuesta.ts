@@ -35,7 +35,7 @@ import type {
   SnapshotDocumento, SpecialDayProposalPayload, ResumenTecnicoProposalPayload, ExercisePersonalNote, TareasAtletaProposalPayload, TaskItem, TemplateStage, UserProfile, WeekDay, WeekPlanProposalPayload,
   WeeklyChallenge, WeeklyChallengeProposalPayload, WeightCheckIn, Workout, WorkoutAssignment, WorkoutDaysProposalPayload, QuestionnaireResponse, RespuestaRevisionProposalPayload, MensajeCoach, MensajeAtletaProposalPayload,
   WorkoutExercise, WorkoutLog, WorkoutTemplateProposalPayload,
-  AlimentoAtletaProposalPayload, CrmProposalPayload, MealItem, Recipe, RecetaProposalPayload, MenuAMedidaProposalPayload,
+  AlimentoAtletaProposalPayload, CrmProposalPayload, MealItem, Recipe, RecetaProposalPayload, MenuAMedidaProposalPayload, EjercicioProposalPayload,
 } from '../types.js';
 import type { EdicionDeReceta, LimpiezaRecetario } from '../utils/recetarioVigente.js';
 import { idDeNotaDeEjercicio, notaConClaves } from '../utils/resumenTecnico.js';
@@ -130,6 +130,7 @@ export type Operacion =
   | { tipo: 'responderRevision'; responseId: string; respuesta: { texto: string; enviadaEn: string } }
   | { tipo: 'enviarMensaje'; mensaje: MensajeCoach }
   | { tipo: 'crearReceta'; ref: string; receta: Omit<Recipe, 'id'> }
+  | { tipo: 'crearEjercicio'; ref: string; ejercicio: Omit<Exercise, 'id'> }
   | { tipo: 'actualizarReceta'; id: string; cambios: Partial<Recipe> }
   /** Edición del coach superpuesta al índice del recetario (`recipeAccess/limpieza`). */
   | { tipo: 'editarRecetario'; id: string; edicion: EdicionDeReceta }
@@ -163,7 +164,7 @@ export const COLECCION_DE_OPERACION: Record<Operacion['tipo'], string> = {
   asignarCuestionario: 'questionnaireAssignments', asignarFotos: 'photoAssignments', crearCardio: 'cardioAssignments',
   guardarReto: 'weeklyChallenges', crearPlantillaMesociclo: 'mesocycleTemplates', feedbackCheckin: 'checkins',
   responderRevision: 'questionnaireResponses', enviarMensaje: 'mensajesCoach',
-  crearReceta: 'recipes', actualizarReceta: 'recipes', editarRecetario: 'recipeAccess', favoritasDelCoach: 'recipeAccess',
+  crearReceta: 'recipes', actualizarReceta: 'recipes', crearEjercicio: 'exercises', editarRecetario: 'recipeAccess', favoritasDelCoach: 'recipeAccess',
   guardarAlimentoPersonal: 'alimentosPersonales', guardarIngestas: 'athleteRecipeRules',
   crearPagoCrm: 'crmPagos', actualizarPagoCrm: 'crmPagos', crearServicioCrm: 'crmServicios',
   actualizarServicioCrm: 'crmServicios', actualizarContactoCrm: 'crmContactos', crearContactoCrm: 'crmContactos',
@@ -751,6 +752,14 @@ export async function aplicarPropuesta(
       return { ok: true, operaciones: ops, snapshotAntes: antes, ...resultado };
     }
 
+    case 'ejercicio': {
+      const { ejercicio } = p.payload as EjercicioProposalPayload;
+      const nombre = ejercicio.name.trim().toLowerCase();
+      if ((await lector.ejercicios()).some(e => e.name.trim().toLowerCase() === nombre)) return { ok: false, motivo: `Ya hay un ejercicio que se llama «${ejercicio.name}».` };
+      ops.push({ tipo: 'crearEjercicio', ref: 'ejercicio', ejercicio: { ...ejercicio, ownerId: ejercicio.ownerId || opciones.coachUid, isCustom: true } });
+      return { ok: true, operaciones: ops, snapshotAntes: antes, resultEntityRef: 'ejercicio' };
+    }
+
     case 'tareasAtleta': {
       const { nuevas, cerrar, fechaRevision, origen } = p.payload as TareasAtletaProposalPayload;
       if (cerrar.length > 0) {
@@ -861,7 +870,10 @@ export async function aplicarPropuesta(
       if (v.donde === 'perfil') {
         const perfil = (await lector.perfil(p.athleteId));
         if (!perfil || perfil.userId !== v.clientId) return { ok: false, motivo: 'No encuentro el perfil de ese cliente.' };
-        antes.push(foto('user_profiles', perfil.userId, { estadoCrm: perfil.estadoCrm ?? null, fechaBaja: perfil.fechaBaja ?? null, motivoBaja: perfil.motivoBaja ?? null, motivoBajaDetalle: perfil.motivoBajaDetalle ?? null }, true));
+        const previo = v.accion === 'archivo'
+          ? Object.fromEntries(Object.keys(v.cambios).map(k => [k, (perfil as unknown as Record<string, unknown>)[k] ?? null]))
+          : { estadoCrm: perfil.estadoCrm ?? null, fechaBaja: perfil.fechaBaja ?? null, motivoBaja: perfil.motivoBaja ?? null, motivoBajaDetalle: perfil.motivoBajaDetalle ?? null };
+        antes.push(foto('user_profiles', perfil.userId, previo, true));
         ops.push({ tipo: 'actualizarPerfil', userId: perfil.userId, cambios: v.cambios as Partial<UserProfile> });
         return { ok: true, operaciones: ops, snapshotAntes: antes, resultEntityId: perfil.userId };
       }
@@ -907,5 +919,5 @@ export function esCreacion(op: Operacion): boolean {
     || op.tipo === 'crearAsignacion' || op.tipo === 'crearTarea' || op.tipo === 'asignarCuestionario'
     || op.tipo === 'asignarFotos' || op.tipo === 'crearCardio' || op.tipo === 'crearPlantillaMesociclo'
     || op.tipo === 'guardarReto' || op.tipo === 'enviarMensaje'
-    || op.tipo === 'crearReceta' || op.tipo === 'crearPagoCrm' || op.tipo === 'crearServicioCrm' || op.tipo === 'crearContactoCrm';
+    || op.tipo === 'crearReceta' || op.tipo === 'crearEjercicio' || op.tipo === 'crearPagoCrm' || op.tipo === 'crearServicioCrm' || op.tipo === 'crearContactoCrm';
 }

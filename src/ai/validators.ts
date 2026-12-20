@@ -345,8 +345,9 @@ export function avisosDeMesociclo(payload: MesocycleProposalPayload): string[] {
 export function validateMesocyclePayload(payload: MesocycleProposalPayload): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
 
-  if (!Number.isInteger(payload.weeks) || payload.weeks < 1 || payload.weeks > 12) {
-    issues.push({ field: 'weeks', message: `weeks debe ser un entero entre 1 y 12 (recibido: ${JSON.stringify(payload.weeks)})` });
+  // Hasta 24 (20-12-2026): Dani monta bloques largos (21 semanas a Daniel B.).
+  if (!Number.isInteger(payload.weeks) || payload.weeks < 1 || payload.weeks > 24) {
+    issues.push({ field: 'weeks', message: `weeks debe ser un entero entre 1 y 24 (recibido: ${JSON.stringify(payload.weeks)})` });
   }
   // Hasta 14: por encima de 7 el mesociclo deja de ser semanal y pasa a ser un
   // ciclo largo que se repite cada N días (ver diasDeCiclo en utils/progression).

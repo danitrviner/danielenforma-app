@@ -3497,7 +3497,9 @@ export type AiProposalKind = 'diet' | 'mesocycle' | 'checkinFeedback' | 'periodi
   | 'tareasAtleta'
   // Las correcciones técnicas de un ejercicio para un atleta (15-12-2026): las
   // ve bajo la cabecera del ejercicio al entrenar.
-  | 'resumenTecnico';
+  | 'resumenTecnico'
+  // Un ejercicio nuevo en el catálogo del coach (20-12-2026).
+  | 'ejercicio';
 
 /** Una tarea que Dani le pide al atleta, tal como se guardará en `tasks`. */
 export interface TareaPedida {
@@ -3526,6 +3528,11 @@ export interface TareasAtletaProposalPayload {
   /** Revisión en la que se pidieron (YYYY-MM-DD). */
   fechaRevision?: string;
   origen: 'clips' | 'asistente';
+}
+
+/** Un ejercicio nuevo en el catálogo del coach (`exercises`, isCustom). */
+export interface EjercicioProposalPayload {
+  ejercicio: Omit<Exercise, 'id'>;
 }
 
 /** Crear o editar una receta del recetario del coach. */
@@ -3561,7 +3568,9 @@ export type CrmProposalPayload =
    *  Con `contactoNuevo`, `clientId` es la referencia `$ref:contacto` hasta que se crea. */
   | { accion: 'alta'; clientId: string; clientNombre: string; contactoNuevo?: Record<string, unknown>; activar?: 'perfil' | 'contacto'; servicio: Record<string, unknown>; pagos: Record<string, unknown>[] }
   | { accion: 'renovacion'; clientId: string; clientNombre: string; servicio: Record<string, unknown>; pagos: Record<string, unknown>[]; renuevaA?: string }
-  | { accion: 'baja'; clientId: string; clientNombre: string; /** id del perfil (tiene cuenta) o del contacto del CRM. */ donde: 'perfil' | 'contacto'; cambios: Record<string, unknown> };
+  | { accion: 'baja'; clientId: string; clientNombre: string; /** id del perfil (tiene cuenta) o del contacto del CRM. */ donde: 'perfil' | 'contacto'; cambios: Record<string, unknown> }
+  /** Archivar o desarchivar: `archivadoCrm` en el perfil o `archivado` en el contacto. */
+  | { accion: 'archivo'; clientId: string; clientNombre: string; donde: 'perfil' | 'contacto'; cambios: Record<string, unknown> };
 
 /** Programación semana a semana de un mesociclo y/o de la periodización
  *  nutricional, propuesta por el asistente. Los ejercicios ya vienen resueltos
@@ -3721,6 +3730,7 @@ export interface MensajeAtletaProposalPayload {
 
 export type AiProposalPayload =
   | RecetaProposalPayload
+  | EjercicioProposalPayload
   | MenuAMedidaProposalPayload
   | TareasAtletaProposalPayload
   | ResumenTecnicoProposalPayload

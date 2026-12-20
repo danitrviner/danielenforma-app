@@ -341,6 +341,35 @@ export async function proposeBaja(quien: QuienEs, input: BajaPropuesta, rational
   return toResult({ proposalCreated: true, proposalId: proposal.id, cambios, avisos, note: NOTA_PROPUESTA });
 }
 
+// ── Archivar ─────────────────────────────────────────────────────────────────
+
+export interface ArchivoPropuesto { desarchivar?: unknown }
+
+/** Archivar = «quítamelo de delante» en el CRM. Con cuenta en la app, la app
+ *  además le cierra la sesión en cuanto la abre (App.tsx, cerrarSiAccesoRevocado).
+ *  No es la baja: la baja es un hecho de negocio y cuenta para el churn. */
+export async function proposeArchivar(quien: QuienEs, input: ArchivoPropuesto, rationale: string, chatId: string): Promise<string> {
+  const r = await resolverCliente(quien);
+  if (r.ok === false) return toResult({ valid: false, issues: [r.error] });
+  const { cliente } = r;
+  const archivar = input.desarchivar !== true;
+  const enPerfil = !!cliente.perfil;
+  const ya = enPerfil ? cliente.perfil?.archivadoCrm === true : cliente.contacto?.archivado === true;
+  if (ya === archivar) return toResult({ valid: false, issues: [`${cliente.nombre} ya está ${archivar ? 'archivado' : 'sin archivar'}.`] });
+  const estado = cliente.perfil?.estadoCrm ?? cliente.contacto?.estadoCrm ?? 'activo';
+  const cambios = [archivar ? `Archivar a ${cliente.nombre} (sale de la lista de Clientes; sigue en el CRM y se puede desarchivar).` : `Desarchivar a ${cliente.nombre}.`];
+  const avisos = [
+    ...(archivar && enPerfil ? ['Tiene cuenta en la app: al abrirla se le cierra la sesión con «Tu acceso a la app está desactivado». El bloqueo completo de la cuenta solo lo hace el botón Archivar de Clientes.'] : []),
+    ...(archivar && estado === 'activo' ? [`Consta como activo en el CRM: archivar no anota la baja (para eso, propose_baja).`] : []),
+    ...(!archivar && enPerfil ? ['Si se archivó desde Clientes, su cuenta sigue bloqueada: desarchívalo desde Clientes para devolverle el acceso.'] : []),
+  ];
+  const proposal = await crearPropuestaCrm(cliente, {
+    accion: 'archivo', clientId: cliente.clientId, clientNombre: cliente.nombre, donde: enPerfil ? 'perfil' : 'contacto',
+    cambios: enPerfil ? { archivadoCrm: archivar } : { archivado: archivar },
+  }, `${archivar ? 'Archivar' : 'Desarchivar'} a ${cliente.nombre}`, cambios, rationale, chatId);
+  return toResult({ proposalCreated: true, proposalId: proposal.id, cambios, avisos, note: NOTA_PROPUESTA });
+}
+
 // ── Alta ─────────────────────────────────────────────────────────────────────
 
 export interface AltaPropuesta extends RenovacionPropuesta { nuevo?: unknown; metodo?: unknown }

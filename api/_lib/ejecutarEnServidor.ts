@@ -104,6 +104,7 @@ export async function ejecutarEnServidor(db: Firestore, operaciones: Operacion[]
         case 'responderRevision': await actualizar('questionnaireResponses', op.responseId, { respuestaCoach: op.respuesta, reviewedAt: op.respuesta.enviadaEn }); break;
         case 'enviarMensaje': await crear(op, 'mensajesCoach', op.mensaje, undefined, op.mensaje.id); break;
         case 'crearReceta': await crear(op, 'recipes', op.receta, op.ref); break;
+        case 'crearEjercicio': await crear(op, 'exercises', op.ejercicio, op.ref); break;
         case 'actualizarReceta': await actualizar('recipes', op.id, op.cambios); break;
         case 'editarRecetario': await actualizar('recipeAccess', 'limpieza', { updatedAt: new Date().toISOString(), ediciones: { [op.id]: op.edicion } }); break;
         case 'favoritasDelCoach': await actualizar('recipeAccess', 'global', { favoritas: op.favoritas, updatedAt: new Date().toISOString() }); break;
