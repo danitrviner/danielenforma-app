@@ -126,6 +126,7 @@ export async function ejecutarEnServidor(db: Firestore, operaciones: Operacion[]
         case 'crearServicioCrm': await crear(op, 'crmServicios', op.servicio, op.ref); break;
         case 'actualizarServicioCrm': await actualizar('crmServicios', op.id, op.cambios); break;
         case 'actualizarContactoCrm': await actualizar('crmContactos', op.id, op.cambios); break;
+        case 'crearContactoCrm': await crear(op, 'crmContactos', op.contacto, op.ref); break;
       }
       hechas++;
     } catch (err) {

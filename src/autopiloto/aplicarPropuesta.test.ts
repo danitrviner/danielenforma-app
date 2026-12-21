@@ -314,6 +314,26 @@ describe('recetario, alimentos propios y CRM (12-2026)', () => {
     expect(r.snapshotAntes[0]).toMatchObject({ coleccion: 'crmServicios', id: 's0' });
   });
 
+  it('un alta crea el contacto y cuelga de él el servicio y las cuotas', async () => {
+    const servicio = { clientId: '$ref:contacto', clientNombre: 'Leo', nombre: 'Trimestral', importeCents: 30000 };
+    const pagos = [{ clientId: '$ref:contacto', clientNombre: 'Leo', concepto: 'Trimestral', importeCents: 30000, estado: 'pendiente', fechaEmision: '2026-12-17' }];
+    const r = ok(await aplicarPropuesta(
+      propuesta('crm', { accion: 'alta', clientId: '$ref:contacto', clientNombre: 'Leo', contactoNuevo: { nombre: 'Leo', estadoCrm: 'activo' }, servicio, pagos }),
+      lector({ documentoCrm: async () => null }), OPC));
+    expect(r.operaciones.map(o => o.tipo)).toEqual(['crearContactoCrm', 'crearServicioCrm', 'crearPagoCrm']);
+    const pago = (r.operaciones[2] as unknown as { pago: { clientId: string; servicioId: string } }).pago;
+    expect(pago).toMatchObject({ clientId: '$ref:contacto', servicioId: '$ref:servicio' });
+    expect(r.snapshotAntes).toEqual([]);
+  });
+
+  it('el alta de un lead que ya estaba lo pasa a activo y guarda cómo estaba', async () => {
+    const r = ok(await aplicarPropuesta(
+      propuesta('crm', { accion: 'alta', clientId: 'c1', clientNombre: 'Leo', activar: 'contacto', servicio: { clientId: 'c1' }, pagos: [] }),
+      lector({ documentoCrm: async () => ({ id: 'c1', estadoCrm: 'lead' }) }), OPC));
+    expect(r.operaciones.map(o => o.tipo)).toEqual(['actualizarContactoCrm', 'crearServicioCrm']);
+    expect(r.snapshotAntes[0]).toMatchObject({ coleccion: 'crmContactos', id: 'c1' });
+  });
+
   it('no cobra dos veces el mismo pago ni renueva dos veces el mismo servicio', async () => {
     const cobro = await aplicarPropuesta(
       propuesta('crm', { accion: 'cobro', clientId: 'u_ana', clientNombre: 'Ana', pagoId: 'p9', cambios: { estado: 'pagado', fechaCobro: '2026-10-29' } }),
