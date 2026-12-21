@@ -24,6 +24,7 @@ import { getCobros, proposeAlta, proposeArchivar, proposeBaja, proposeRegistrarC
 import { getBatchcooking, getFotosProgreso, getHistorialPeso, getSesionesMesociclo } from './seguimiento.js';
 import { proposeEjercicio } from './ejercicioNuevo.js';
 import { getPaquetes, proposePaquete } from './paquetes.js';
+import { getHistorialEjercicio } from './historialEjercicio.js';
 import { addCoachTask, apuntarHecho, draftCheckinFeedback, proposeRespuestaRevision, proposeMensajeAtleta, generateReportDraft, leerExpediente, proposeDietUpdate, proposeDossierUpdate, proposeLevelLadder, proposeMesocycle, proposeMesocycleTemplate, proposeNutritionProgram, proposePeriodizationBlock, proposePublishBlock, proposeRoadmapItems, proposeSetupConfig, proposeSpecialDay, proposeWeekPlan, proposeWeeklyChallenge, proposeWorkoutDays, proposeWorkoutTemplate } from './propuestas.js';
 /* ── Consentimiento: UNA puerta, no una lista ────────────────────────────────
    Hasta el 28-10-2026 aquí había una lista blanca de diez tools «con datos de
@@ -486,6 +487,9 @@ export async function executeTool(
         return { content: await getFotosProgreso(email, input), isError: false };
       case 'get_historial_peso':
         return { content: await getHistorialPeso(input), isError: false };
+      case 'get_historial_ejercicio':
+        if (!email) return { content: 'Falta athlete_email', isError: true };
+        return { content: await getHistorialEjercicio(email, input), isError: false };
       case 'get_batchcooking':
         return { content: await getBatchcooking(input), isError: false };
       case 'get_progress_metrics':
