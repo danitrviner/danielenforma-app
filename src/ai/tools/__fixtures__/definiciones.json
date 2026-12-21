@@ -3522,6 +3522,34 @@
   }
  },
  {
+  "name": "get_historial_ejercicio",
+  "description": "El HISTORIAL de UN ejercicio del atleta, sesión a sesión: fecha, cada serie con kg, reps y RIR (o fallo), las bajadas/miniseries de dropset y myoreps, la mejor serie del día y su nota. Úsalo cuando pregunten por las reps y kilos reales de un ejercicio concreto («¿cómo van sus dominadas?», «qué peso movió en sentadilla las últimas semanas»): get_training_history solo da totales por grupo y los ejercicios con más tonelaje. El nombre se busca sin caja ni acentos; si encaja con varios, salen todos separados.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "athlete_email": {
+     "type": "string"
+    },
+    "ejercicio": {
+     "type": "string",
+     "description": "Nombre del ejercicio (o su id), p. ej. «Dominadas»"
+    },
+    "desde": {
+     "type": "string",
+     "description": "YYYY-MM-DD: solo sesiones desde esa fecha"
+    },
+    "max_sesiones": {
+     "type": "number",
+     "description": "Cuántas sesiones traer, de la más reciente hacia atrás (por defecto 20, máximo 60)"
+    }
+   },
+   "required": [
+    "athlete_email",
+    "ejercicio"
+   ]
+  }
+ },
+ {
   "name": "get_batchcooking",
   "description": "Quién usa el menú en formato BATCHCOOKING (cocinar la semana de una vez): si lo pidió en el alta y si su menú publicado y su borrador están generados en batch. Sin athlete_email: solo los clientes activos que lo tienen o lo pidieron.",
   "input_schema": {
