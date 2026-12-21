@@ -466,16 +466,33 @@ export async function aplicarPropuesta(
       const rampa = { registros, inicio: meso?.startDate ?? '', ejercicio: (id: string) => catalogo?.get(id) };
       const pendiente = aTiempo && !registros;
       for (const dia of days) {
-        const exercises: WorkoutExercise[] = rutinaConRampa(dia.exercises.map((ex, i) => ({
-          exerciseId: ex.exerciseId,
-          order: i,
-          sets: ex.sets,
-          reps: ex.reps,
-          rir: ex.rir,
-          restSeconds: ex.restSeconds,
-          ...(ex.notes ? { notes: ex.notes } : {}),
-          ...(ex.muscleGroup ? { muscleGroup: ex.muscleGroup } : {}),
-        })), rampa);
+        /* Reescribir una sesión no puede borrar lo que la propuesta no trae
+           (21-12-2026, Gonzalo: los myoreps de los encogimientos se perdían).
+           Cada ejercicio que ya estaba en ese día conserva su técnica (salvo
+           que la propuesta diga otra o `null`), sus variantes, su calentamiento
+           y la serie a grabar. Si el ejercicio sale dos veces, por orden. */
+        const previos = [...(delMeso.find(w => w.dayIndex === dia.dayIndex)?.exercises ?? [])];
+        const exercises: WorkoutExercise[] = rutinaConRampa(dia.exercises.map((ex, i) => {
+          const k = previos.findIndex(e => e.exerciseId === ex.exerciseId);
+          const previo = k >= 0 ? previos.splice(k, 1)[0] : undefined;
+          const tecnica = ex.technique === undefined ? previo?.technique : ex.technique ?? undefined;
+          const ajustes = ex.technique === undefined ? previo?.tecnicaAjustes : ex.tecnicaAjustes;
+          return {
+            exerciseId: ex.exerciseId,
+            order: i,
+            sets: ex.sets,
+            reps: ex.reps,
+            rir: ex.rir,
+            restSeconds: ex.restSeconds,
+            ...(ex.notes ? { notes: ex.notes } : {}),
+            ...(ex.muscleGroup ? { muscleGroup: ex.muscleGroup } : {}),
+            ...(tecnica ? { technique: tecnica, ...(ajustes ? { tecnicaAjustes: ajustes } : {}) } : {}),
+            ...(previo?.sustitutos?.length ? { sustitutos: previo.sustitutos } : {}),
+            ...(previo?.warmupMode ? { warmupMode: previo.warmupMode } : {}),
+            ...(previo?.manualWarmupSets?.length ? { manualWarmupSets: previo.manualWarmupSets } : {}),
+            ...(previo?.recordVideoSet !== undefined ? { recordVideoSet: previo.recordVideoSet } : {}),
+          };
+        }), rampa);
         // Sin nombre, el mismo que pondría el editor: el que le puso Dani a
         // esa sesión o el tipo de día de su reparto («Pierna», «Empuje»…).
         const tipo = meso

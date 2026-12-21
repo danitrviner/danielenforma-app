@@ -388,6 +388,8 @@ export const TOOL_DEFINITIONS = [
                     rir: { type: 'number', description: 'Reps en reserva, 0–5' },
                     rest_seconds: { type: 'number', description: 'Descanso entre series, 0–600' },
                     notes: { type: 'string', description: 'Nota corta para el atleta (opcional): un matiz de ejecución, no un párrafo' },
+                    tecnica: { type: 'string', enum: ['myoreps', 'dropset', 'amrap', 'ninguna'], description: 'Técnica de intensidad (opcional). Si la omites y la sesión ya existía, el ejercicio CONSERVA la técnica que tenía; "ninguna" la quita. El fallo no es técnica: va en el RIR (0).' },
+                    tecnica_series: { description: 'En qué series va la técnica (opcional): "ultima" (por defecto), "todas" o una lista de números de serie (1 = la primera).', anyOf: [{ type: 'string', enum: ['ultima', 'todas'] }, { type: 'array', items: { type: 'number' } }] },
                   },
                   required: ['exercise', 'sets', 'reps', 'rir'],
                 },

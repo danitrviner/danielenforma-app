@@ -10,6 +10,7 @@ import { objetivoDeDieta, objetivoYCupo } from '../../utils/macrosLegado';
 import { kcalDeGramos, macrosDesdeGramos } from '../../utils/macros';
 import { gramosDeAjuste } from '../../utils/semanasNutricion';
 import { Badge, Icon } from '../ui';
+import { TECHNIQUE_LABEL } from '../../utils/workoutTechniques';
 
 /* La propuesta deja de ser un folleto.
  *
@@ -162,6 +163,8 @@ export default function ProposalEditor({ proposal: p, payload, onChange }: Props
             {dia.exercises.map((ex, j) => (
               <div key={`${ex.exerciseId}_${j}`} className="flex items-center gap-1.5 flex-wrap border-l-2 border-hairline pl-2">
                 <span className="text-caption text-ink flex-1 min-w-[8rem] truncate" title={ex.exerciseName}>{ex.exerciseName}</span>
+                {ex.technique && <Badge tone="accent">{TECHNIQUE_LABEL[ex.technique]}</Badge>}
+                {ex.technique === null && <span className="text-caption text-ink-4">sin técnica</span>}
                 <Num etiqueta={`Series de ${ex.exerciseName}`} value={ex.sets} min={1} max={10} ancho="w-11"
                   onChange={sets => setDia(i, { ...dia, exercises: dia.exercises.map((e, k) => k === j ? { ...e, sets } : e) })} />
                 <span className="text-caption text-ink-4">×</span>
