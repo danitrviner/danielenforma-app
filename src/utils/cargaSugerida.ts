@@ -26,24 +26,21 @@ export function incrementoDe(peso: number): number {
   return peso < 20 ? 1 : 2.5;
 }
 
-/* ── El salto REAL de carga (P12, 11-11-2026) ────────────────────────────────
-   +1 / +2,5 kg es una suposición. En una máquina de placas de 5 en 5, o con
-   mancuernas de 2 en 2, el salto de verdad es otro, y se ve en los pesos que
-   el atleta ha ido usando en ese ejercicio. Cuando el salto es grande frente a
-   lo que mueve (laterales de 8 a 10 kg son un 25 %), subir al llegar al tope
-   del rango es pedirle un imposible: primero se abre el rango (dos
-   repeticiones más con el mismo peso) y luego se sube. Doctrina §10. */
+/* ── El salto de carga (P12 11-11-2026, corregido 21-12-2026) ──────────────
+   El historial dice qué pesos ha ido usando el atleta, no qué discos o placas
+   tiene la máquina. Quien pasó de 20 a 25 kg en un remo puede tener placas de
+   1,25: el salto «real» de 5 kg era una suposición, y con ella la app le
+   decía «el siguiente peso son 5 kg más de golpe, llega a 16 repeticiones
+   antes de subir». Dani (21-12): eso no es verdad, en las máquinas hay saltos
+   de 0,25, 1,25 o 2,5. Así que al llegar al tope del rango SIEMPRE toca subir,
+   y nunca se supone un salto mayor que el estándar (+1 / +2,5 kg): si el
+   historial enseña uno más pequeño, ese. El atleta ajusta el peso a lo que
+   tenga su máquina. */
 
-/**
- * Margen de repeticiones que pide cada salto (doctrina §10): 2-4 % → 2 reps ·
- * 5-9 % → 4 · 9-14 % → 6 · 15 % o más → 8. Si el rango pautado ya es así de
- * ancho, se sube al llegar al tope, como siempre; si es más estrecho, faltan
- * repeticiones por encima del tope antes de subir.
- */
-export function repsExtraAntesDeSubir(peso: number, paso: number, rango: { min: number; max: number }): number {
-  const pct = paso / peso;
-  const margen = pct >= 0.15 ? 8 : pct >= 0.09 ? 6 : pct >= 0.05 ? 4 : 2;
-  return Math.max(0, margen - (rango.max - rango.min));
+/** Lo que se sube al llegar al tope: el estándar, o el salto del historial si es menor. */
+export function pasoDeSubida(peso: number, salto?: number | null): number {
+  const estandar = incrementoDe(peso);
+  return salto != null && salto > 0 ? Math.min(salto, estandar) : estandar;
 }
 
 /**
@@ -114,14 +111,11 @@ export function repsAlRirPautado(
 /** Lo que toca con una serie que llegó al tope del rango con margen. */
 export type Veredicto =
   /** Sube: `peso` es la carga nueva y `reps` el mínimo del rango. */
-  | { que: 'subir'; peso: number; reps: number }
-  /** El salto es grande: antes de subir, `reps` repeticiones con el mismo `peso`. */
-  | { que: 'esperar'; peso: number; reps: number; paso: number };
+  { que: 'subir'; peso: number; reps: number };
 
 /**
  * EL criterio de «toca subir», uno solo para toda la app (F7c, 17-11-2026):
- * llegó al tope del rango A RIR PAUTADO; y si el salto de carga es grande,
- * además con las repeticiones de margen que pide. `null` = se repite la carga.
+ * llegó al tope del rango A RIR PAUTADO. `null` = se repite la carga.
  *
  * Con el RIR apuntado por el atleta, las repeticiones se llevan antes al RIR
  * del coach (`repsAlRirPautado`): 10 a RIR 3 con RIR 1 pautado son 12, y 10 al
@@ -143,9 +137,7 @@ export function veredictoDeSerie(
   if (prev.rirApuntado !== true && (prev.alFallo || prev.rir < pauta.rir)) return null;
   const reps = repsAlRirPautado(prev, pauta.rir);
   if (reps < rango.max) return null;
-  const paso = salto ?? incrementoDe(prev.weight);
-  const extra = repsExtraAntesDeSubir(prev.weight, paso, rango);
-  if (reps < rango.max + extra) return { que: 'esperar', peso: prev.weight, reps: rango.max + extra, paso };
+  const paso = pasoDeSubida(prev.weight, salto);
   return { que: 'subir', peso: Math.round((prev.weight + paso) * 100) / 100, reps: rango.min };
 }
 
@@ -166,7 +158,7 @@ export function serieDeReferencia<T extends { repsDone: number }>(previas: reado
 
 export function sugerirCarga(
   we: WorkoutExercise, previa: WorkoutEntryLog | undefined,
-  /** Salto real del ejercicio (`saltoReal`). Sin él, +1 / +2,5 kg. */
+  /** Salto del historial (`saltoReal`): solo se usa si es menor que +1 / +2,5 kg. */
   salto?: number | null,
   /** Semana de descarga, puente o vuelta de parón (`tipoDeSemana`), si lo es. */
   semana?: TipoDeSemana | null,
@@ -181,23 +173,12 @@ export function sugerirCarga(
   // que se le pide es el RIR.
   if (!previa || semana || fuera) return { series: filas.map(() => null), resumen: null };
   const previas = seriesPrincipales(previa.sets);
-  // Series que llegaron al tope con margen pero no suben porque el salto es grande.
-  let esperando: { peso: number; reps: number; paso: number } | null = null;
   const series = filas.map((fila, i) => {
     const v = veredictoDeSerie(serieDeReferencia(previas, i), fila, salto);
-    if (v?.que === 'esperar') esperando ??= { peso: v.peso, reps: v.reps, paso: v.paso };
-    return v?.que === 'subir' ? { peso: v.peso, reps: v.reps } : null;
+    return v ? { peso: v.peso, reps: v.reps } : null;
   });
   const suben = series.filter((s): s is SerieSugerida => s !== null);
-  if (suben.length === 0) {
-    const e = esperando as { peso: number; reps: number; paso: number } | null;
-    return {
-      series,
-      resumen: e
-        ? `Llegaste al tope con margen, pero el siguiente peso son ${kg(e.paso)} más de golpe. Antes de subir, llega a ${e.reps} repeticiones con ${kg(e.peso)}.`
-        : null,
-    };
-  }
+  if (suben.length === 0) return { series, resumen: null };
   const pesos = [...new Set(suben.map(s => s.peso))];
   // En la voz del coach, no de la app (Dani, 28-10-2026): el atleta lo lee
   // como un consejo suyo, y por eso se hace más caso.
@@ -244,10 +225,7 @@ export function consejoEnVivo(
   const reps = parseInt(hecha.repsDone, 10);
   if (!rango || !(peso > 0) || !(reps > rango.max) || hecha.rir === 'fallo') return null;
   if (Number(hecha.rir) < (filas[siguiente - 1]?.rir ?? 0)) return null;
-  const paso = salto ?? incrementoDe(peso);
-  // Con un salto grande, pasarse por poco del rango no basta para subir.
-  if (reps < rango.max + repsExtraAntesDeSubir(peso, paso, rango)) return null;
-  const nuevo = Math.round((peso + paso) * 100) / 100;
+  const nuevo = Math.round((peso + pasoDeSubida(peso, salto)) * 100) / 100;
   if ((parseFloat(proxima.s.weight) || 0) >= nuevo) return null;
   const rangoTxt = rango.min === rango.max ? `${rango.max}` : `${rango.min}-${rango.max}`;
   return {

@@ -213,14 +213,14 @@ describe('empujonDelObjetivo', () => {
     expect(e).toMatchObject({ tipo: 'faltan_reps', faltan: 1 });
   });
 
-  it('con el salto de carga grande pide las repeticiones de margen antes de subir', () => {
-    // Laterales de 8 a 10 kg: un 25 % de golpe. Con el rango 12-15 (3 de ancho) pide 5 más.
+  it('aunque el historial enseñe saltos grandes, solo pide llegar al tope del rango', () => {
+    // Laterales de 8 a 10 kg: el historial dice «salto de 2», pero no pide reps de más (21-12-2026).
     const m = meso({ hipotesis: { deltoides: { palanca: 'volumen' } } });
     const logs = [log(1, { laterales: [serie(8, 15)] }), log(2, { laterales: [serie(10, 14)] })];
     const e = empujonDelObjetivo({ ...base, meso: m, workouts: [rutina([{ exerciseId: 'laterales', reps: '12-15', sets: 1 }])], logs })!;
     expect(e.tipo).toBe('faltan_reps');
-    expect(e.faltan).toBe(6);
-    expect(e.texto).toBe('Te faltan 6 repeticiones en elevaciones laterales para pasar de 10 kg.');
+    expect(e.faltan).toBe(1);
+    expect(e.texto).toBe('Te falta 1 repetición en elevaciones laterales para pasar de 10 kg.');
   });
 
   it('no mira ejercicios de otras zonas ni rutinas de otros bloques', () => {

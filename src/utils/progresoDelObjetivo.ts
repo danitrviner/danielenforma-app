@@ -1,6 +1,6 @@
 import type { Exercise, ExperienceLevel, Mesocycle, MuscleGroup, Workout, WorkoutAssignment, WorkoutLog } from '../types.js';
 import { cicloDiasDeMeso } from './asignacionMesociclo.js';
-import { incrementoDe, rangoDeReps, repsAlRirPautado, repsExtraAntesDeSubir, saltoReal, serieDeReferencia, veredictoDeSerie } from './cargaSugerida.js';
+import { rangoDeReps, repsAlRirPautado, saltoReal, serieDeReferencia, veredictoDeSerie } from './cargaSugerida.js';
 import type { ZonaIem } from './cdg/zonas.js';
 import { semanasDeCalendarioEnDescarga } from './cierreMesociclo.js';
 import { finDeBloque } from './finDeBloque.js';
@@ -305,7 +305,7 @@ export function empujonDelObjetivo(o: {
         } else {
           const sinMargen = prev.rirApuntado !== true && (!!prev.alFallo || prev.rir < fila.rir);
           const reps = repsAlRirPautado(prev, fila.rir);
-          const meta = rango.max + repsExtraAntesDeSubir(prev.weight, salto ?? incrementoDe(prev.weight), rango);
+          const meta = rango.max;
           const faltan = meta - reps;
           if (faltan <= 0 && !sinMargen) return; // no debería pasar: habría veredicto de subir
           c = faltan <= 0

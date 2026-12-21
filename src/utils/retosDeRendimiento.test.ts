@@ -331,13 +331,12 @@ describe('retos de rendimiento — generación', () => {
     expect(conPrensa([apuntada(120, 12, 0)])).toBeUndefined();
   });
 
-  it('F7c: en el tope con un salto de carga grande, el reto pide abrir el rango, como la tarjeta', () => {
-    // Historial de la prensa: 110 y 120 kg → salto real de 10 kg (8 %): con un
-    // rango de 2 repeticiones hacen falta 2 más antes de subir.
+  it('en el tope toca subir aunque el historial enseñe saltos grandes (21-12-2026)', () => {
+    // Historial de la prensa: 110 y 120 kg. Eso no dice qué placas tiene la
+    // máquina: no se pide abrir el rango ni se habla de un salto «de golpe».
     const opt = conPrensa([s(120, 12, 1)], '10-12')!;
-    expect(opt.metric).toMatchObject({ exerciseId: 'prensa', atWeight: 120, target: 14 });
-    expect(opt.metric.subirDe).toBeUndefined();
-    expect(opt.description).toContain('Antes de subir, saca 14 repeticiones con 120 kg');
+    expect(opt.metric).toMatchObject({ exerciseId: 'prensa', subirDe: 120, target: 10 });
+    expect(opt.description).not.toContain('de golpe');
   });
 
   it('semana de test: «bate 3 récords»', () => {
