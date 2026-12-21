@@ -352,6 +352,37 @@ describe('recetario, alimentos propios y CRM (12-2026)', () => {
     expect(r.operaciones).toEqual([{ tipo: 'actualizarPerfil', userId: 'u_ana', cambios: { estadoCrm: 'baja', fechaBaja: '2026-10-29', motivoBaja: 'precio' } }]);
     expect(r.snapshotAntes[0]).toMatchObject({ coleccion: 'user_profiles', id: 'u_ana', parcial: true, datos: { estadoCrm: null } });
   });
+
+  it('archivar a un cliente con cuenta solo marca archivadoCrm, y la foto guarda solo ese campo', async () => {
+    const r = ok(await aplicarPropuesta(
+      propuesta('crm', { accion: 'archivo', clientId: 'u_ana', clientNombre: 'Ana', donde: 'perfil', cambios: { archivadoCrm: true } }),
+      lector({ documentoCrm: async () => null }), OPC));
+    expect(r.operaciones).toEqual([{ tipo: 'actualizarPerfil', userId: 'u_ana', cambios: { archivadoCrm: true } }]);
+    expect(r.snapshotAntes).toEqual([expect.objectContaining({ coleccion: 'user_profiles', id: 'u_ana', parcial: true, datos: { archivadoCrm: null } })]);
+  });
+
+  it('archivar un contacto sin cuenta marca archivado en el contacto', async () => {
+    const r = ok(await aplicarPropuesta(
+      propuesta('crm', { accion: 'archivo', clientId: 'c1', clientNombre: 'Leo', donde: 'contacto', cambios: { archivado: true } }),
+      lector({ documentoCrm: async () => ({ id: 'c1', nombre: 'Leo' }) }), OPC));
+    expect(r.operaciones[0]).toMatchObject({ tipo: 'actualizarContactoCrm', id: 'c1', cambios: { archivado: true } });
+  });
+});
+
+describe('aplicarPropuesta · ejercicio nuevo (20-12-2026)', () => {
+  const ejercicio = { ownerId: '', name: 'Press inclinado en máquina', primaryFocus: 'Pecho', muscleGroup: 'pecho', type: 'fuerza', isCustom: true };
+
+  it('crea el ejercicio del coach con referencia, sin foto previa', async () => {
+    const r = ok(await aplicarPropuesta(propuesta('ejercicio', { ejercicio }), lector(), OPC));
+    expect(r.operaciones).toEqual([{ tipo: 'crearEjercicio', ref: 'ejercicio', ejercicio: { ...ejercicio, ownerId: OPC.coachUid, isCustom: true } }]);
+    expect(r.snapshotAntes).toEqual([]);
+    expect(r.resultEntityRef).toBe('ejercicio');
+  });
+
+  it('no lo crea si ya hay uno con el mismo nombre', async () => {
+    const r = await aplicarPropuesta(propuesta('ejercicio', { ejercicio: { ...ejercicio, name: ' press BANCA ' } }), lector(), OPC);
+    expect(r.ok).toBe(false);
+  });
 });
 
 describe('opciones de menú y platos privados (12-2026)', () => {

@@ -326,7 +326,7 @@ export const TOOL_DEFINITIONS = [
       type: 'object',
       properties: {
         athlete_email: { type: 'string' },
-        weeks: { type: 'number', description: 'Duración en semanas (1–12). Por defecto 12, el bloque estándar de Dani (8 en un primer bloque); menos de 8 solo con un motivo que digas en rationale.' },
+        weeks: { type: 'number', description: 'Duración en semanas (1–24). Por defecto 12, el bloque estándar de Dani (8 en un primer bloque); menos de 8 solo con un motivo que digas en rationale.' },
         days_per_week: { type: 'number', description: 'Sesiones por ciclo (1–14). Hasta 7 es una semana normal; por encima, el ciclo se repite cada N días. Con reparto, las sesiones de su ciclo (10 en uno de 14 días con 5 días/semana).' },
         objective: { type: 'string', description: 'Objetivo del bloque, ej. "Hipertrofia — énfasis espalda"' },
         start_date: { type: 'string', description: 'Fecha de inicio YYYY-MM-DD (opcional; por defecto hoy)' },
@@ -413,7 +413,7 @@ export const TOOL_DEFINITIONS = [
       type: 'object',
       properties: {
         athlete_email: { type: 'string' },
-        weeks: { type: 'number', description: 'Duración en semanas (1–12). Por defecto 12, el bloque estándar de Dani (8 en un primer bloque); menos de 8 solo con un motivo que digas en rationale.' },
+        weeks: { type: 'number', description: 'Duración en semanas (1–24). Por defecto 12, el bloque estándar de Dani (8 en un primer bloque); menos de 8 solo con un motivo que digas en rationale.' },
         days_per_week: { type: 'number', description: 'Sesiones por ciclo (1–14). Hasta 7 es una semana normal; por encima, el ciclo se repite cada N días. Con reparto, las sesiones de su ciclo (10 en uno de 14 días con 5 días/semana).' },
         objective: { type: 'string', description: 'Objetivo del bloque, ej. "Hipertrofia — énfasis espalda"' },
         start_date: { type: 'string', description: 'Fecha de inicio YYYY-MM-DD (opcional; por defecto hoy)' },
@@ -1502,6 +1502,97 @@ export const TOOL_DEFINITIONS = [
       required: ['motivo', 'rationale'],
     },
   },
+  {
+    name: 'propose_archivar',
+    description:
+      'Crea una PROPUESTA para ARCHIVAR (o desarchivar) a un cliente en el CRM: sale de la lista de Clientes y, si tiene cuenta en la app, se le cierra la sesión al abrirla. No anota la baja (eso es propose_baja), no borra nada ni toca sus pagos, y se puede deshacer. El bloqueo completo de la cuenta solo lo hace el botón Archivar de Clientes. Nada cambia hasta que Dani la apruebe.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        athlete_email: { type: 'string', description: 'Email del cliente si tiene cuenta en la app' },
+        contacto: { type: 'string', description: 'Nombre del contacto del CRM, SOLO si no tiene cuenta en la app' },
+        desarchivar: { type: 'boolean', description: 'true para sacarlo del archivo' },
+        rationale: { type: 'string' },
+      },
+      required: ['rationale'],
+    },
+  },
+  {
+    name: 'propose_ejercicio',
+    description:
+      'Crea una PROPUESTA de EJERCICIO NUEVO en la Biblioteca de Dani (lo mismo que «Nuevo ejercicio»). Antes busca en get_exercise_library que no exista: si hay uno con el mismo nombre no crea nada y te da su id. El ejercicio no existe hasta que Dani apruebe; después ya se puede usar en rutinas o como sustituto.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        nombre: { type: 'string', description: 'Nombre tal como lo verá el atleta, ej. «Press inclinado en máquina convergente»' },
+        grupo: { type: 'string', enum: ['pecho', 'dorsal', 'trapecio', 'deltoide_ant', 'deltoide_lat', 'deltoide_post', 'biceps', 'triceps', 'antebrazo', 'cuadriceps', 'isquios', 'gluteo', 'aductores', 'gemelo', 'core', 'lumbares', 'rotadores'], description: 'Grupo PRINCIPAL (obligatorio en fuerza)' },
+        secundarios: { type: 'array', items: { type: 'string' }, description: 'Grupos que también trabaja (mismos valores que grupo); cuentan media serie' },
+        tipo: { type: 'string', enum: ['fuerza', 'cardio', 'estiramiento', 'pliometría'], description: 'Por defecto fuerza' },
+        material: { type: 'array', items: { type: 'string' }, description: 'Material necesario, ej. ["polea"], ["mancuernas", "banco"]' },
+        instrucciones: { type: 'string', description: 'Cómo se hace, en pocas líneas; lo ve cualquier atleta' },
+        video_url: { type: 'string', description: 'Enlace https al vídeo de técnica, si lo hay' },
+        curva: { type: 'string', enum: ['estiramiento', 'acortamiento', 'campana'], description: 'Dónde carga más en el recorrido' },
+        peso_corporal: { type: 'boolean', description: 'true si mueve su propio peso (dominadas, fondos…)' },
+        unilateral: { type: 'boolean', description: 'true si se trabaja un lado cada vez' },
+        rationale: { type: 'string' },
+      },
+      required: ['nombre', 'rationale'],
+    },
+  },
+  {
+    name: 'get_sesiones_mesociclo',
+    description:
+      'Las SESIONES de un mesociclo del atleta y su CALENDARIO PUBLICADO: lista de sus mesociclos con id, número y fechas; del elegido (por defecto el que está en curso) cada sesión con sus ejercicios, series, reps, RIR y descanso; las fechas publicadas (cuántas, primera y última, por estado, las de las últimas 2 semanas y las próximas) y su cardio activo.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        athlete_email: { type: 'string' },
+        mesocycle_id: { type: 'string', description: 'Id del mesociclo (por defecto el que está en curso)' },
+        numero: { type: 'number', description: 'O el número del mesociclo (Meso 1, Meso 2…)' },
+        hasta: { type: 'string', description: 'YYYY-MM-DD: hasta dónde listar las próximas sesiones (por defecto, 14 días)' },
+      },
+      required: ['athlete_email'],
+    },
+  },
+  {
+    name: 'get_fotos_progreso',
+    description:
+      'Las FOTOS DE PROGRESO del atleta: todas las fechas con sus vistas (front, side, back) y, de las tandas elegidas, las url de cada imagen. Por defecto la primera y la última tanda, para comparar. Las url hay que descargarlas para ver la foto.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        athlete_email: { type: 'string' },
+        cuales: { type: 'string', enum: ['primera_y_ultima', 'ultimas', 'todas'], description: 'Qué tandas traer con url (por defecto primera_y_ultima; ultimas = las 3 últimas)' },
+        fecha: { type: 'string', description: 'YYYY-MM-DD: solo la tanda de ese día' },
+      },
+      required: ['athlete_email'],
+    },
+  },
+  {
+    name: 'get_historial_peso',
+    description:
+      'El HISTORIAL DE PESO de la báscula que registra el atleta en la app, por meses (media, nº de registros, fase de nutrición de ese mes y cambio frente al mes anterior), con sus fases de nutrición fechadas y el cambio medio al mes sin contar las fases de pérdida de grasa. Sin athlete_email: lo mismo resumido para todos los clientes (kg/mes de cada uno y la media global), para preguntas como «cuánto suben al mes fuera de definición».',
+    input_schema: {
+      type: 'object',
+      properties: {
+        athlete_email: { type: 'string', description: 'Opcional: sin él, todos los clientes' },
+        desde: { type: 'string', description: 'YYYY-MM-DD: solo registros desde esa fecha' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'get_batchcooking',
+    description:
+      'Quién usa el menú en formato BATCHCOOKING (cocinar la semana de una vez): si lo pidió en el alta y si su menú publicado y su borrador están generados en batch. Sin athlete_email: solo los clientes activos que lo tienen o lo pidieron.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        athlete_email: { type: 'string', description: 'Opcional: sin él, todos los que lo usan' },
+      },
+      required: [],
+    },
+  },
 ];
 
 // Etiqueta que el panel muestra mientras corre cada tool.
@@ -1571,6 +1662,12 @@ export function toolStatusLabel(name: string, input: Record<string, unknown>): s
     case 'propose_renovacion': return `Preparando la renovación${who}…`;
     case 'propose_alta': return `Preparando el alta${who}…`;
     case 'propose_baja': return `Preparando la baja${who}…`;
+    case 'propose_archivar': return `Preparando el archivado${who}…`;
+    case 'propose_ejercicio': return 'Preparando el ejercicio nuevo…';
+    case 'get_sesiones_mesociclo': return `Leyendo las sesiones del mesociclo${who}…`;
+    case 'get_fotos_progreso': return `Buscando las fotos de progreso${who}…`;
+    case 'get_historial_peso': return `Leyendo el historial de peso${who}…`;
+    case 'get_batchcooking': return `Mirando quién usa batchcooking${who}…`;
     default: return `Ejecutando ${name}…`;
   }
 }

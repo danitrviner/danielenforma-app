@@ -19,7 +19,7 @@ import type * as DB from '../../dbService.js';
 import type * as Dossier from '../../db/dossier.js';
 import type * as Repartos from '../../db/repartos.js';
 import type * as Ajustes from '../../db/coachSettings.js';
-import type { Recipe } from '../../types.js';
+import type { Recipe, WeeklyMenu } from '../../types.js';
 import type { AlimentoCatalogo } from '../../utils/catalogoAlimentos.js';
 import type { LimpiezaRecetario } from '../../utils/recetarioVigente.js';
 import type { CrmContacto, CrmPago, CrmServicio } from '../../features/crm/types.js';
@@ -95,6 +95,8 @@ export interface FuenteDeDatos {
   getCrmContactos(): Promise<CrmContacto[]>;
   getCrmServicios(): Promise<CrmServicio[]>;
   getCrmPagos(): Promise<CrmPago[]>;
+  /** Los menús semanales del atleta (borradores, publicados y archivados). */
+  getWeeklyMenusForAthlete(email: string): Promise<WeeklyMenu[]>;
   /** Quién es el coach en esta ejecución: la sesión en la app, la cuenta fija en el servidor. */
   coachActual(): { uid: string; email: string };
 }
@@ -156,6 +158,7 @@ export const getReglasDeReceta: FuenteDeDatos['getReglasDeReceta'] = email => da
 export const getCrmContactos: FuenteDeDatos['getCrmContactos'] = () => datos().getCrmContactos();
 export const getCrmServicios: FuenteDeDatos['getCrmServicios'] = () => datos().getCrmServicios();
 export const getCrmPagos: FuenteDeDatos['getCrmPagos'] = () => datos().getCrmPagos();
+export const getWeeklyMenusForAthlete: FuenteDeDatos['getWeeklyMenusForAthlete'] = email => datos().getWeeklyMenusForAthlete(email);
 export const getRepartosGuardados: FuenteDeDatos['getRepartosGuardados'] = (...a) => (datos().getRepartosGuardados as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['getRepartosGuardados']>;
 export const getResponsesForAthlete: FuenteDeDatos['getResponsesForAthlete'] = (...a) => (datos().getResponsesForAthlete as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['getResponsesForAthlete']>;
 export const getRoadmap: FuenteDeDatos['getRoadmap'] = (...a) => (datos().getRoadmap as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['getRoadmap']>;

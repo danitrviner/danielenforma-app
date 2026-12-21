@@ -17,7 +17,7 @@ import type {
   CardioAssignment, CardioSession, CoachClientTask, CoachReport, Diet, DietCompletionLog, DossierFact, Exercise, ExercisePersonalNote,
   KnowledgeNote, MealItem, Mesocycle, NotaRevision, NutritionProgram, OnboardingData, OnboardingTemplate, PhotoAssignment,
   PoliticaPropuesta, ProgressPhoto, Questionnaire, Recipe, QuestionnaireAssignment, QuestionnaireResponse, Roadmap, StepLog,
-  TaskItem, UserProfile, WeeklyChallenge, WeightCheckIn, Workout, WorkoutAssignment, WorkoutLog, AutorPropuesta,
+  TaskItem, UserProfile, WeeklyChallenge, WeightCheckIn, Workout, WorkoutAssignment, WorkoutLog, AutorPropuesta, WeeklyMenu,
 } from '../../src/types.js';
 import type { FuenteDeDatos } from '../../src/ai/tools/datos.js';
 import type { AlimentoCatalogo } from '../../src/utils/catalogoAlimentos.js';
@@ -218,6 +218,8 @@ export function fuenteAdmin(db: Firestore, coachUid: string): FuenteDeDatos {
     getCrmContactos: () => todos<CrmContacto>('crmContactos'),
     getCrmServicios: () => todos<CrmServicio>('crmServicios'),
     getCrmPagos: () => todos<CrmPago>('crmPagos'),
+    getWeeklyMenusForAthlete: async email => (await todos<WeeklyMenu>('weeklyMenus', ['athleteId', '==', email]))
+      .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '')),
     getAlimentosPersonales: async email => {
       if (!email) return [];
       const s = await uno('alimentosPersonales', email);
