@@ -108,6 +108,30 @@ describe('aplicarPropuesta · sesiones y publicación', () => {
     expect(r.resultEntityId).toBe('meso1');
   });
 
+  it('reescribir una sesión conserva la técnica, las variantes y el calentamiento del ejercicio (21-12-2026)', async () => {
+    const conMyoreps: Workout = { ...rutinaDia0, exercises: [{
+      exerciseId: 'ex1', order: 0, sets: 3, reps: '12-15', rir: 1, restSeconds: 90,
+      technique: 'myoreps', tecnicaAjustes: { series: 'todas' }, sustitutos: ['ex9'], warmupMode: 'auto',
+    }] } as Workout;
+    const aplicar = async (ex: Record<string, unknown>) => {
+      const r = ok(await aplicarPropuesta(propuesta('workoutDays', {
+        mesocycleId: 'meso1',
+        days: [{ dayIndex: 0, exercises: [{ exerciseId: 'ex1', exerciseName: 'Encogimientos', sets: 4, reps: '12-15', rir: 1, restSeconds: 90, ...ex }] }],
+      }), lector({ rutinas: async () => [conMyoreps, rutinaDia1] }), OPC));
+      return (r.operaciones[0] as Extract<Operacion, { tipo: 'actualizarRutina' }>).cambios.exercises![0];
+    };
+    // Sin decir nada de la técnica: se queda la que tenía.
+    expect(await aplicar({})).toMatchObject({ sets: 4, technique: 'myoreps', tecnicaAjustes: { series: 'todas' }, sustitutos: ['ex9'], warmupMode: 'auto' });
+    // Otra técnica: manda la propuesta.
+    const drop = await aplicar({ technique: 'dropset' });
+    expect(drop.technique).toBe('dropset');
+    expect(drop.tecnicaAjustes).toBeUndefined();
+    // null: se quita.
+    const sin = await aplicar({ technique: null });
+    expect(sin.technique).toBeUndefined();
+    expect(sin.sustitutos).toEqual(['ex9']);
+  });
+
   /* Norma de ejercicio nuevo (17-11-2026). El bloque de estos casos empieza el
      lunes siguiente a la aprobación; el del caso de arriba ya va por su semana
      4 y por eso ni lleva entrada ni se marca. */

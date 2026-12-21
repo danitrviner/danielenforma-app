@@ -3460,6 +3460,10 @@ export interface WorkoutDayExerciseProposal {
   restSeconds: number;
   notes?: string;
   muscleGroup?: MuscleGroup;
+  /** Técnica (21-12-2026). Sin el campo, al reescribir una sesión que ya
+   *  existía el ejercicio conserva la que tenía; `null` la quita. */
+  technique?: WorkoutTechnique | null;
+  tecnicaAjustes?: AjustesDeTecnica;
 }
 
 export interface WorkoutDayProposal {

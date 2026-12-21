@@ -15,7 +15,7 @@ import { siguienteNumeroDeBloque } from '../../utils/numeroDeBloque.js';
 import { descargaEnSemanaDeCalendario } from '../../utils/descargaDelBloque.js';
 import type { LevelLadder, LadderLevel, LevelCriterionKind, WorkoutDayProposal, WorkoutDaysProposalPayload, RoadmapItem, NutritionPhaseProposal, NutritionProgramProposalPayload, RoadmapProposalPayload, SpecialDayProposalPayload, SpecialDayKind, WeekPlanProposalPayload, MacroAjustable, MensajeAtletaProposalPayload } from '../../types.js';
 import { PROTOCOLOS_VO2MAX } from '../../utils/cardioProgression.js';
-import type { SetupConfigProposalPayload, PublishBlockProposalPayload, WeeklyChallengeProposalPayload, WorkoutTemplateProposalPayload, MesocycleTemplateProposalPayload, MesocycleTemplateStageProposal, WorkoutDayExerciseProposal, QSchedule, WeekDay, ChallengeKind } from '../../types.js';
+import type { SetupConfigProposalPayload, PublishBlockProposalPayload, WeeklyChallengeProposalPayload, WorkoutTemplateProposalPayload, MesocycleTemplateProposalPayload, MesocycleTemplateStageProposal, WorkoutDayExerciseProposal, WorkoutTechnique, AjustesDeTecnica, QSchedule, WeekDay, ChallengeKind } from '../../types.js';
 import { isoWeekKey } from '../../utils/challengeOptions.js';
 import { OBJETIVOS_ORDEN, ObjetivoCorporalTipo } from '../../utils/verificacionObjetivo.js';
 import { phaseTypeDeObjetivo } from '../../utils/objetivoDeFase.js';
@@ -971,6 +971,9 @@ export async function proposeWorkoutDays(
     const ejercicios = (d.exercises as WorkoutExerciseInput[]).map(ex => {
       const cat = porNombre.get(claveDeEjercicio(String(ex.exercise)))!;
       const notas = typeof ex.notes === 'string' ? ex.notes.trim() : '';
+      const tecnica = ex.tecnica === undefined ? undefined
+        : ex.tecnica === 'ninguna' ? null : ex.tecnica as WorkoutTechnique;
+      const series = ex.tecnica_series as AjustesDeTecnica['series'] | undefined;
       return {
         exerciseId: cat.id,
         exerciseName: cat.name,
@@ -980,6 +983,8 @@ export async function proposeWorkoutDays(
         restSeconds: ex.rest_seconds === undefined ? 90 : Number(ex.rest_seconds),
         ...(notas ? { notes: notas } : {}),
         ...(cat.muscleGroup ? { muscleGroup: cat.muscleGroup } : {}),
+        ...(tecnica !== undefined ? { technique: tecnica } : {}),
+        ...(tecnica && series ? { tecnicaAjustes: { series } } : {}),
       };
     });
     return {

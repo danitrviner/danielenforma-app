@@ -480,7 +480,14 @@ export interface WorkoutExerciseInput {
   rir?: unknown;
   rest_seconds?: unknown;
   notes?: unknown;
+  /** 'myoreps' | 'dropset' | 'amrap' | 'ninguna'. Sin ella, se conserva la que tenía. */
+  tecnica?: unknown;
+  /** 'ultima' | 'todas' | número(s) de serie. */
+  tecnica_series?: unknown;
 }
+
+/** Las técnicas que el asistente puede poner en una sesión; 'ninguna' la quita. */
+export const TECNICAS_DEL_ASISTENTE = ['myoreps', 'dropset', 'amrap', 'ninguna'] as const;
 
 const MAX_SETS_POR_EJERCICIO = 10;
 const MAX_SERIES_POR_SESION = 40;
@@ -558,6 +565,16 @@ export function validateWorkoutDays(
         if (!Number.isFinite(rest) || rest < 0 || rest > 600) {
           issues.push({ field: `${donde}.rest_seconds`, message: `rest_seconds debe estar entre 0 y 600 (recibido: ${JSON.stringify(ex.rest_seconds)})` });
         }
+      }
+
+      if (ex.tecnica !== undefined && !(TECNICAS_DEL_ASISTENTE as readonly unknown[]).includes(ex.tecnica)) {
+        issues.push({ field: `${donde}.tecnica`, message: `tecnica debe ser ${TECNICAS_DEL_ASISTENTE.join(', ')} (recibido: ${JSON.stringify(ex.tecnica)}). El fallo va en el RIR, no como técnica.` });
+      }
+      if (ex.tecnica_series !== undefined) {
+        const s = ex.tecnica_series;
+        const ok = s === 'ultima' || s === 'todas'
+          || (Array.isArray(s) && s.length > 0 && s.every(n => Number.isInteger(n) && n >= 1 && n <= (Number.isInteger(sets) ? sets : MAX_SETS_POR_EJERCICIO)));
+        if (!ok) issues.push({ field: `${donde}.tecnica_series`, message: `tecnica_series debe ser "ultima", "todas" o números de serie entre 1 y ${Number.isInteger(sets) ? sets : MAX_SETS_POR_EJERCICIO} (recibido: ${JSON.stringify(s)})` });
       }
     });
 

@@ -20,6 +20,12 @@ describe('validateWorkoutDays', () => {
     expect(validateWorkoutDays([dia([ex(), ex({ exercise: 'Remo con barra' })])], catalogo, 4)).toEqual([]);
   });
 
+  it('técnica: myoreps, dropset, amrap o «ninguna», y en qué series (21-12-2026)', () => {
+    expect(validateWorkoutDays([dia([ex({ tecnica: 'myoreps' }), ex({ tecnica: 'dropset', tecnica_series: 'todas' }), ex({ tecnica: 'ninguna' }), ex({ tecnica: 'amrap', tecnica_series: [2, 4] })])], catalogo, 4)).toEqual([]);
+    const malas = validateWorkoutDays([dia([ex({ tecnica: 'fallo' }), ex({ tecnica: 'myoreps', tecnica_series: [5] })])], catalogo, 4);
+    expect(malas.map(i => i.field)).toEqual(['days[0].exercises[0].tecnica', 'days[0].exercises[1].tecnica_series']);
+  });
+
   it('acepta el nombre del ejercicio con otra caja y acentos', () => {
     expect(validateWorkoutDays([dia([ex({ exercise: '  PRESS BÁNCA ' })])], catalogo, 4)).toEqual([]);
   });
