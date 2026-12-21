@@ -1,4 +1,9 @@
 import React, { useState } from 'react';
+import ContratosDelCliente from '../components/ContratosDelCliente';
+import { usePagosDe } from '../hooks/usePagos';
+import { deudaVencida } from '../lib/contrato';
+import { formatEuros } from '../lib/dinero';
+import { hoyISO } from '../lib/fechas';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useCliente } from '../hooks/useClientes';
 import { useArchivarCliente, useEliminarCliente } from '../hooks/useClienteMutations';
@@ -15,35 +20,26 @@ import RenovacionesTab from '../components/RenovacionesTab';
 import HistorialTab from '../components/HistorialTab';
 import InvitarAtletaModal from '../components/InvitarAtletaModal';
 import { enlaceWhatsApp, formatTelefono } from '../lib/identidad';
-import { Button, Icon, Skeleton } from '../../../components/ui';
+import { Badge, Button, Collapsible, Icon, Skeleton } from '../../../components/ui';
 
 import { useConfirm } from '../../../hooks/useConfirm';
-// La pestaña activa va en `?tab=`, como pediste — no en useState. Refrescar o
-// volver atrás recupera la pestaña exacta.
-//
-// Pagos y Renovaciones son DOS pestañas separadas, no una (decisión tomada
-// tras ver la referencia visual de otro CRM): Renovaciones = suscripciones,
-// con su propio "Registrar cobro"; Pagos es el histórico de cobros sueltos.
-// Historial es puramente derivado — nunca escribe nada, solo lee lo que las
-// demás pestañas ya cargaron.
+/* Ficha de UNA página (Dani, 17-12-2026: «que no haga falta ir a 200.000
+ * pestañas»). Arriba, lo que se toca a diario: cada contrato vivo con sus
+ * cuotas y sus botones (ContratosDelCliente). Debajo, plegado, lo que antes
+ * eran las cuatro pestañas. `?tab=` sigue valiendo: abre ese pliegue, para no
+ * romper los enlaces que ya existían. */
+type Pliegue = 'datos' | 'servicios' | 'historial';
 
-/* Pagos y Reuniones salen de la ficha individual por decisión de Dani
- * (auditoría §1.2 y §1.5). Siguen enteros en sus pantallas globales —
- * /crm/pagos y /crm/reuniones—, con sus mismos componentes y sus mismos datos:
- * aquí solo se quitan de las pestañas del cliente. */
-type Tab = 'datos' | 'servicios' | 'renovaciones' | 'historial';
-
-const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: 'datos',        label: 'Datos',        icon: 'badge' },
-  { id: 'servicios',    label: 'Servicios',    icon: 'sell' },
-  { id: 'renovaciones', label: 'Renovaciones', icon: 'autorenew' },
-  { id: 'historial',    label: 'Historial',    icon: 'history' },
+const PLIEGUES: { id: Pliegue; label: string; icon: string }[] = [
+  { id: 'datos',     label: 'Datos personales',         icon: 'badge' },
+  { id: 'servicios', label: 'Servicios y renovaciones', icon: 'sell' },
+  { id: 'historial', label: 'Historial',                icon: 'history' },
 ];
 
 export default function ClienteDetail({ coachEmail }: { coachEmail: string }) {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const [invitando, setInvitando] = useState(false);
 
   const { showToast } = useToast();
@@ -53,13 +49,12 @@ export default function ClienteDetail({ coachEmail }: { coachEmail: string }) {
   const eliminar = useEliminarCliente();
   const { data: suscripciones = [] } = useSuscripcionesDe(id);
   const registrar = useRegistrarCobro();
-  const tab = (params.get('tab') as Tab) || 'datos';
-
-  const irATab = (t: Tab) => {
-    const next = new URLSearchParams(params);
-    next.set('tab', t);
-    setParams(next, { replace: true });
-  };
+  // `renovaciones` era pestaña propia; ahora vive dentro de Servicios.
+  const pedido = params.get('tab');
+  const abierto: Pliegue | null = pedido === 'renovaciones' ? 'servicios'
+    : PLIEGUES.some(p => p.id === pedido) ? (pedido as Pliegue) : null;
+  const { data: pagosCliente = [] } = usePagosDe(cliente ?? undefined);
+  const debe = deudaVencida(pagosCliente, hoyISO());
 
   if (isPending) {
     return <Skeleton className="h-40 w-full" />;
@@ -143,6 +138,7 @@ export default function ClienteDetail({ coachEmail }: { coachEmail: string }) {
           <div className="flex items-center gap-2 flex-wrap">
             <h1 className="font-sans font-bold text-title-m text-ink truncate">{cliente.nombre}</h1>
             <EstadoClientePill estado={cliente.estadoCrm} />
+            {debe > 0 && <Badge tone="danger">Debe {formatEuros(debe)}</Badge>}
           </div>
           <p className="font-mono text-caption text-ink-3 ">
             {cliente.email ?? 'Sin email'}
@@ -231,37 +227,34 @@ export default function ClienteDetail({ coachEmail }: { coachEmail: string }) {
         </div>
       )}
 
-      {/* Las seis pestañas no caben en 402 pt. Sin `overflow-x-auto` la fila
-          desbordaba su contenedor y el scroll horizontal se lo comía el
-          documento entero: al arrastrar hacia la izquierda se movía TODA la
-          pantalla —cabecera, pestañas de CRM y campos— y quedaba media
-          pantalla en negro. `min-w-0` es lo que impide que la fila estire a su
-          padre flex; sin él, `overflow-x-auto` no llega a activarse nunca.
-          `hide-scrollbar` quita la barra gris, que aquí sobra. */}
-      <div className="flex items-center gap-1 min-w-0 overflow-x-auto hide-scrollbar" role="tablist">
-        {TABS.map(t => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => irATab(t.id)}
-            className={`flex shrink-0 items-center gap-1 px-3 py-2 rounded-control font-mono text-caption uppercase tracking-widest transition-colors ${
-              tab === t.id
-                ? 'bg-accent text-on-accent border border-accent-press'
-                : 'bg-field text-ink-2 border border-hairline hover:border-strong'
-            }`}
+      <ContratosDelCliente cliente={cliente} coachEmail={coachEmail} />
+
+      <div className="bg-surface border border-hairline rounded-surface divide-y divide-hairline">
+        {PLIEGUES.map(p => (
+          <Collapsible
+            key={p.id}
+            defaultOpen={abierto === p.id}
+            className="px-4 py-1"
+            trigger={
+              <span className="flex items-center gap-2 font-sans text-body-s font-semibold text-ink">
+                <Icon name={p.icon} size="s" className="text-ink-3" />
+                {p.label}
+              </span>
+            }
           >
-            <Icon name={t.icon} size="s" />
-            {t.label}
-          </button>
+            <div className="pt-2 pb-4 space-y-4">
+              {p.id === 'datos' && <DatosPersonalesTab cliente={cliente} />}
+              {p.id === 'servicios' && (
+                <>
+                  <ServiciosTab cliente={cliente} coachEmail={coachEmail} sinResumen />
+                  <RenovacionesTab cliente={cliente} coachEmail={coachEmail} sinResumen />
+                </>
+              )}
+              {p.id === 'historial' && <HistorialTab cliente={cliente} coachEmail={coachEmail} />}
+            </div>
+          </Collapsible>
         ))}
       </div>
-
-      {tab === 'datos' && <DatosPersonalesTab cliente={cliente} />}
-      {tab === 'servicios' && <ServiciosTab cliente={cliente} coachEmail={coachEmail} />}
-      {tab === 'renovaciones' && <RenovacionesTab cliente={cliente} coachEmail={coachEmail} />}
-      {tab === 'historial' && <HistorialTab cliente={cliente} coachEmail={coachEmail} />}
 
       {invitando && cliente.email && (
         <InvitarAtletaModal emailInicial={cliente.email} onCerrar={() => setInvitando(false)} />

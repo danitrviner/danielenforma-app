@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getCrmPagos, getCrmPagosByCliente, createCrmPago, updateCrmPago, deleteCrmPago } from '../../../dbService';
 import { crmKeys } from '../lib/crmQueries';
+import { clavesDe, type ConClaves } from '../lib/clavesDelCliente';
 import { hoyISO } from '../lib/fechas';
 import type { Cliente, CrmPago, EstadoPago, TipoMovimiento } from '../types';
 
@@ -22,11 +23,13 @@ export function usePagos() {
   });
 }
 
-export function usePagosDe(clientId?: string) {
+/** Recibe el cliente (no solo su id) para incluir lo apuntado a su contacto
+ *  antes de registrarse — ver lib/clavesDelCliente.ts. */
+export function usePagosDe(cliente?: ConClaves) {
   return useQuery({
-    queryKey: crmKeys.pagosDe(clientId ?? ''),
-    queryFn: () => getCrmPagosByCliente(clientId!),
-    enabled: Boolean(clientId),
+    queryKey: crmKeys.pagosDe(cliente?.id ?? ''),
+    queryFn: () => getCrmPagosByCliente(clavesDe(cliente!)),
+    enabled: Boolean(cliente?.id),
   });
 }
 

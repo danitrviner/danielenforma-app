@@ -37,6 +37,7 @@ vi.mock('../firebase', () => ({
   writeBatch: () => ({
     set: () => {},
     update: (ref: { __doc: string }, datos: unknown) => { estado.updatesEnLote.push({ ref: ref.__doc, datos }); },
+    delete: (ref: { __doc: string }) => { estado.borradosEnLote.push(ref.__doc); },
     commit: async () => {},
   }),
 }));
@@ -54,6 +55,7 @@ const estado = {
   documentos: [] as Array<Record<string, unknown>>,
   suscripcionEnServidor: {} as Record<string, unknown>,
   updatesEnLote: [] as Array<{ ref: string; datos: unknown }>,
+  borradosEnLote: [] as string[],
 };
 
 vi.mock('./catalogoVersionado', () => ({
@@ -151,6 +153,42 @@ describe('escrituras del CRM — todas marcan su sello', () => {
     expect(sellosMarcados()).toEqual(['crmPagos', 'crmServicios']);
   });
 
+  it('createCrmServicioConPago NO renueva un contrato que ya estaba renovado (doble renovación)', async () => {
+    estado.documentos = [{ id: 'viejo', clientId: 'c1', nombre: 'Asesoría trimestral', resultadoRenovacion: 'renovado' }];
+    await expect(crm.createCrmServicioConPago(
+      { ...base, nombre: 'Asesoría trimestral', tipo: 'renovacion', importeCents: 30000, fechaContratacion: '2026-12-14', fechaInicio: '2026-12-12' } as never,
+      { generarPago: true, renuevaA: 'viejo' },
+    )).rejects.toBeInstanceOf(crm.RenovacionYaHecha);
+    expect(sellosMarcados()).toEqual([]);
+  });
+
+  it('createCrmServicioConPago: las cuotas de un día 31 no se van adelantando', async () => {
+    const { pagos } = await crm.createCrmServicioConPago(
+      { ...base, nombre: 'Plan', importeCents: 90000, fechaContratacion: '2027-01-31', fechaInicio: '2027-01-31' } as never,
+      { generarPago: true, cuotas: 3 },
+    );
+    expect(pagos.map(p => p.fechaEmision)).toEqual(['2027-01-31', '2027-02-28', '2027-03-31']);
+  });
+
+  it('cerrarServicioPorAbandono: cierra, borra y recorta en un lote, y marca los dos sellos', async () => {
+    estado.updatesEnLote = []; estado.borradosEnLote = [];
+    await crm.cerrarServicioPorAbandono(
+      's1', { fecha: '2026-12-17', motivo: 'otro', detalle: ' Dejó de asistir ' },
+      { borrar: ['p2', 'p3'], recortar: [{ id: 'p4', importeCents: 10000 }] },
+    );
+    expect(estado.borradosEnLote).toEqual(['crmPagos/p2', 'crmPagos/p3']);
+    expect(estado.updatesEnLote[0]).toMatchObject({ ref: 'crmServicios/s1', datos: {
+      fechaFin: '2026-12-17', resultadoRenovacion: 'perdido', motivoNoRenovacion: 'otro', motivoNoRenovacionDetalle: 'Dejó de asistir',
+    } });
+    expect(estado.updatesEnLote[1]).toMatchObject({ ref: 'crmPagos/p4', datos: { importeCents: 10000, estado: 'pagado' } });
+    expect(sellosMarcados().sort()).toEqual(['crmPagos', 'crmServicios']);
+  });
+
+  it('cerrarServicioPorAbandono sin cuotas que tocar solo marca servicios', async () => {
+    await crm.cerrarServicioPorAbandono('s1', { fecha: '2026-12-17', motivo: 'precio' }, { borrar: [], recortar: [] });
+    expect(sellosMarcados()).toEqual(['crmServicios']);
+  });
+
   it('updateCrmServicio', async () => {
     await crm.updateCrmServicio('s1', { nombre: 'Otro' });
     expect(sellosMarcados()).toEqual(['crmServicios']);
@@ -238,6 +276,16 @@ describe('consultas por cliente — filtran el catálogo, sin ir al servidor', (
     ]);
     expect(await crm.getCrmSuscripcionesByCliente('nadie')).toEqual([]);
     expect(await crm.getCrmReunionesByCliente('ana')).toHaveLength(2);
+  });
+
+  it('aceptan varias claves: lo del contacto y lo del perfil son del mismo cliente', async () => {
+    estado.documentos = [
+      { id: 'a', clientId: 'contacto' },
+      { id: 'b', clientId: 'uid' },
+      { id: 'c', clientId: 'otro' },
+    ];
+    expect((await crm.getCrmServiciosByCliente(['uid', 'contacto'])).map(x => x.id)).toEqual(['a', 'b']);
+    expect((await crm.getCrmPagosByCliente(['uid', 'contacto'])).map(x => x.id)).toEqual(['a', 'b']);
   });
 
   it('no compara de forma laxa: un clientId parecido no cuenta', async () => {

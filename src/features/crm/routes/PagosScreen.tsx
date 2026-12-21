@@ -184,6 +184,9 @@ export default function PagosScreen({ coachEmail }: { coachEmail: string }) {
         <IngresosPorServicio filas={ingresosServicio} />
       </section>
 
+      {/* Modelo antiguo, absorbido por los servicios: solo se enseña si queda
+          alguna suscripción (0 a 17-12-2026). */}
+      {suscripciones.length > 0 && (
       <section className="space-y-2">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-mono text-caption uppercase tracking-widest text-ink-2">Suscripciones</h2>
@@ -205,6 +208,7 @@ export default function PagosScreen({ coachEmail }: { coachEmail: string }) {
           onNuevaSuscripcion={() => setModalSuscripcion(true)}
         />
       </section>
+      )}
 
       <section className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { agruparPorCliente, indiceDeClaves } from '../lib/clavesDelCliente';
 import { useNavigate } from 'react-router-dom';
 import { useToast } from '../../../hooks/useToast';
 import { useRegistrarCobro } from '../hooks/useSuscripciones';
@@ -36,23 +37,12 @@ export default function ClientesActionList({ clientes, servicios, suscripciones,
   const registrar = useRegistrarCobro();
   const [asignando, setAsignando] = useState<Cliente | null>(null);
 
-  const suscripcionesPorCliente = useMemo(() => {
-    const m = new Map<string, CrmSuscripcion[]>();
-    for (const s of suscripciones) {
-      const lista = m.get(s.clientId);
-      if (lista) lista.push(s); else m.set(s.clientId, [s]);
-    }
-    return m;
-  }, [suscripciones]);
-
-  const serviciosPorCliente = useMemo(() => {
-    const m = new Map<string, CrmServicio[]>();
-    for (const s of servicios) {
-      const lista = m.get(s.clientId);
-      if (lista) lista.push(s); else m.set(s.clientId, [s]);
-    }
-    return m;
-  }, [servicios]);
+  // Por cliente FUSIONADO (lib/clavesDelCliente.ts).
+  const indiceClaves = useMemo(() => indiceDeClaves(clientes), [clientes]);
+  const suscripcionesPorCliente = useMemo(
+    () => agruparPorCliente<CrmSuscripcion>(suscripciones, indiceClaves), [suscripciones, indiceClaves]);
+  const serviciosPorCliente = useMemo(
+    () => agruparPorCliente<CrmServicio>(servicios, indiceClaves), [servicios, indiceClaves]);
 
   const filas = useMemo(
     () => clientes.map(c => ({

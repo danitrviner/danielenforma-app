@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   getCrmServicios, getCrmServiciosByCliente, createCrmServicioConPago,
-  updateCrmServicio, archivarCrmServicio, desarchivarCrmServicio,
+  updateCrmServicio, archivarCrmServicio, desarchivarCrmServicio, cerrarServicioPorAbandono,
 } from '../../../dbService';
 import { crmKeys } from '../lib/crmQueries';
+import { clavesDe, type ConClaves } from '../lib/clavesDelCliente';
 import { hoyISO } from '../lib/fechas';
-import type { Cliente, CrmServicio, Periodicidad, TipoDeServicio, TipoServicio } from '../types';
+import type { PlanDeCierre } from '../lib/abandono';
+import type { Cliente, CrmServicio, MotivoBaja, Periodicidad, TipoDeServicio, TipoServicio } from '../types';
 
 export interface NuevoServicio {
   nombre: string;
@@ -48,11 +50,13 @@ export function useServicios() {
   });
 }
 
-export function useServiciosDe(clientId?: string) {
+/** Recibe el cliente (no solo su id) para incluir lo apuntado a su contacto
+ *  antes de registrarse — ver lib/clavesDelCliente.ts. */
+export function useServiciosDe(cliente?: ConClaves) {
   return useQuery({
-    queryKey: crmKeys.serviciosDe(clientId ?? ''),
-    queryFn: () => getCrmServiciosByCliente(clientId!),
-    enabled: Boolean(clientId),
+    queryKey: crmKeys.serviciosDe(cliente?.id ?? ''),
+    queryFn: () => getCrmServiciosByCliente(clavesDe(cliente!)),
+    enabled: Boolean(cliente?.id),
   });
 }
 
@@ -128,6 +132,29 @@ export function useArchivarServicio(clientId: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: crmKeys.serviciosDe(clientId) });
       qc.invalidateQueries({ queryKey: crmKeys.servicios });
+    },
+  });
+}
+
+/** «Dejó el programa» (lib/abandono.ts): cierra el contrato y anula sus cuotas. */
+export function useCerrarServicio(clientId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ servicio, fecha, motivo, detalle, plan }: {
+      servicio: CrmServicio; fecha: string; motivo: MotivoBaja; detalle?: string; plan: PlanDeCierre;
+    }) => cerrarServicioPorAbandono(
+      servicio.id,
+      { fecha, motivo, detalle },
+      {
+        borrar: plan.borrar.map(p => p.id),
+        recortar: plan.recortar.map(r => ({ id: r.pago.id, importeCents: r.importeCents })),
+      },
+    ),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: crmKeys.serviciosDe(clientId) });
+      qc.invalidateQueries({ queryKey: crmKeys.pagosDe(clientId) });
+      qc.invalidateQueries({ queryKey: crmKeys.servicios });
+      qc.invalidateQueries({ queryKey: crmKeys.pagos });
     },
   });
 }
