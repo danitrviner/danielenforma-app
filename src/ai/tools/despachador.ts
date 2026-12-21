@@ -23,6 +23,7 @@ import { addNotaRevision, cerrarNotaRevision, getNotasDeRevision } from './notas
 import { getCobros, proposeAlta, proposeArchivar, proposeBaja, proposeRegistrarCobro, proposeRenovacion } from './crm.js';
 import { getBatchcooking, getFotosProgreso, getHistorialPeso, getSesionesMesociclo } from './seguimiento.js';
 import { proposeEjercicio } from './ejercicioNuevo.js';
+import { getPaquetes, proposePaquete } from './paquetes.js';
 import { addCoachTask, apuntarHecho, draftCheckinFeedback, proposeRespuestaRevision, proposeMensajeAtleta, generateReportDraft, leerExpediente, proposeDietUpdate, proposeDossierUpdate, proposeLevelLadder, proposeMesocycle, proposeMesocycleTemplate, proposeNutritionProgram, proposePeriodizationBlock, proposePublishBlock, proposeRoadmapItems, proposeSetupConfig, proposeSpecialDay, proposeWeekPlan, proposeWeeklyChallenge, proposeWorkoutDays, proposeWorkoutTemplate } from './propuestas.js';
 /* ── Consentimiento: UNA puerta, no una lista ────────────────────────────────
    Hasta el 28-10-2026 aquí había una lista blanca de diez tools «con datos de
@@ -416,6 +417,12 @@ export async function executeTool(
         };
       case 'propose_receta_update':
         return { content: await proposeRecetaUpdate(input as RecetaPropuesta, razon, chatId, email || undefined), isError: false };
+      case 'get_paquetes':
+        return { content: await getPaquetes(typeof input.id === 'string' ? input.id : undefined), isError: false };
+      case 'propose_paquete': {
+        const content = await proposePaquete(input, razon, chatId);
+        return { content, isError: (JSON.parse(content) as { valid?: boolean }).valid === false };
+      }
       case 'get_menu_a_medida':
         if (!email) return { content: 'Falta athlete_email', isError: true };
         return { content: await getMenuAMedida(email), isError: false };

@@ -22,6 +22,7 @@ import type * as Ajustes from '../../db/coachSettings.js';
 import type { Recipe, WeeklyMenu } from '../../types.js';
 import type { AlimentoCatalogo } from '../../utils/catalogoAlimentos.js';
 import type { LimpiezaRecetario } from '../../utils/recetarioVigente.js';
+import type { PaqueteDeRecetas } from '../../utils/seleccionDeRecetas.js';
 import type { CrmContacto, CrmPago, CrmServicio } from '../../features/crm/types.js';
 
 import type { ReglasDeReceta } from '../../utils/reglasDeReceta.js';
@@ -87,6 +88,8 @@ export interface FuenteDeDatos {
   getCatalogoAlimentos(): Promise<AlimentoCatalogo[]>;
   /** Favoritas del coach (`recipeAccess/global`): el generador las adelanta. */
   getFavoritasDelCoach(): Promise<string[]>;
+  /** Los paquetes de recetas guardados (`recipeAccess/global.paquetes`), sin resolver. */
+  getPaquetesDeRecetas(): Promise<PaqueteDeRecetas[]>;
   /** Lo que el coach ha puesto encima del recetario (`recipeAccess/limpieza`). */
   getLimpiezaRecetario(): Promise<LimpiezaRecetario>;
   /** Las reglas de recetas del atleta (`athleteRecipeRules/{email}`), con sus ingestas a medida. */
@@ -153,6 +156,7 @@ export const getRecetario: FuenteDeDatos['getRecetario'] = () => datos().getRece
 export const getRecetaPorId: FuenteDeDatos['getRecetaPorId'] = id => datos().getRecetaPorId(id);
 export const getCatalogoAlimentos: FuenteDeDatos['getCatalogoAlimentos'] = () => datos().getCatalogoAlimentos();
 export const getFavoritasDelCoach: FuenteDeDatos['getFavoritasDelCoach'] = () => datos().getFavoritasDelCoach();
+export const getPaquetesDeRecetas: FuenteDeDatos['getPaquetesDeRecetas'] = () => datos().getPaquetesDeRecetas();
 export const getLimpiezaRecetario: FuenteDeDatos['getLimpiezaRecetario'] = () => datos().getLimpiezaRecetario();
 export const getReglasDeReceta: FuenteDeDatos['getReglasDeReceta'] = email => datos().getReglasDeReceta(email);
 export const getCrmContactos: FuenteDeDatos['getCrmContactos'] = () => datos().getCrmContactos();

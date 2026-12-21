@@ -34,6 +34,7 @@ const ORDEN: Record<AiProposalKind, number> = {
   menuAMedida: 12,        // después de las recetas y la dieta entre las que elige
   alimentoAtleta: 4,      // el alimento tiene que existir antes que la dieta que lo coloca
   receta: 13,
+  paquete: 13,            // tras las recetas que mete (mismo nivel: manda la antigüedad)
   crm: 14,
   latido: 99,             // ya aplicado: nunca está pendiente
 };

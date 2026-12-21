@@ -32,12 +32,13 @@ import type {
   DossierPatch, Exercise, LevelLadder, Mesocycle, MesocycleTemplate, MesocycleTemplateProposalPayload,
   NutritionPhase, NutritionProgram, NutritionProgramProposalPayload, PeriodizationBlockPayload, PhotoAssignment,
   PublishBlockProposalPayload, QuestionnaireAssignment, Roadmap, RoadmapProposalPayload, SetupConfigProposalPayload,
-  SnapshotDocumento, SpecialDayProposalPayload, ResumenTecnicoProposalPayload, ExercisePersonalNote, TareasAtletaProposalPayload, TaskItem, TemplateStage, UserProfile, WeekDay, WeekPlanProposalPayload,
+  SnapshotDocumento, CambioDePaquete, PaqueteProposalPayload, SpecialDayProposalPayload, ResumenTecnicoProposalPayload, ExercisePersonalNote, TareasAtletaProposalPayload, TaskItem, TemplateStage, UserProfile, WeekDay, WeekPlanProposalPayload,
   WeeklyChallenge, WeeklyChallengeProposalPayload, WeightCheckIn, Workout, WorkoutAssignment, WorkoutDaysProposalPayload, QuestionnaireResponse, RespuestaRevisionProposalPayload, MensajeCoach, MensajeAtletaProposalPayload,
   WorkoutExercise, WorkoutLog, WorkoutTemplateProposalPayload,
   AlimentoAtletaProposalPayload, CrmProposalPayload, MealItem, Recipe, RecetaProposalPayload, MenuAMedidaProposalPayload, EjercicioProposalPayload,
 } from '../types.js';
 import type { EdicionDeReceta, LimpiezaRecetario } from '../utils/recetarioVigente.js';
+import type { PaqueteDeRecetas } from '../utils/seleccionDeRecetas.js';
 import { idDeNotaDeEjercicio, notaConClaves } from '../utils/resumenTecnico.js';
 import { rirDescendente, subirSeries, programarEnSemanas } from '../utils/semanasDelBloque.js';
 import { programarAjuste } from '../utils/semanasNutricion.js';
@@ -82,6 +83,8 @@ export interface LectorAplicacion {
   receta?(id: string): Promise<Recipe | null>;
   limpiezaRecetario?(): Promise<LimpiezaRecetario>;
   favoritasDelCoach?(): Promise<string[]>;
+  /** Los paquetes de recetas GUARDADOS (`recipeAccess/global.paquetes`), sin resolver. */
+  paquetesDeRecetas?(): Promise<PaqueteDeRecetas[]>;
   /** El banco propio del atleta tal y como está guardado (sin la marca `personal`). */
   alimentosPersonales?(email: string): Promise<MealItem[]>;
   /** Las ingestas a medida guardadas del atleta (`athleteRecipeRules.ingestas`), o {} si no hay. */
@@ -135,6 +138,8 @@ export type Operacion =
   /** Edición del coach superpuesta al índice del recetario (`recipeAccess/limpieza`). */
   | { tipo: 'editarRecetario'; id: string; edicion: EdicionDeReceta }
   | { tipo: 'favoritasDelCoach'; favoritas: string[] }
+  /** Se aplica sobre los paquetes que haya al escribir (`aplicarCambioDePaquete`). */
+  | { tipo: 'cambiarPaquete'; cambio: CambioDePaquete }
   | { tipo: 'guardarAlimentoPersonal'; email: string; alimento: Omit<MealItem, 'id'> }
   /** Sustituye ENTERO el mapa de ingestas a medida del atleta. */
   | { tipo: 'guardarIngestas'; email: string; ingestas: Record<string, Record<string, unknown>> }
@@ -164,7 +169,7 @@ export const COLECCION_DE_OPERACION: Record<Operacion['tipo'], string> = {
   asignarCuestionario: 'questionnaireAssignments', asignarFotos: 'photoAssignments', crearCardio: 'cardioAssignments',
   guardarReto: 'weeklyChallenges', crearPlantillaMesociclo: 'mesocycleTemplates', feedbackCheckin: 'checkins',
   responderRevision: 'questionnaireResponses', enviarMensaje: 'mensajesCoach',
-  crearReceta: 'recipes', actualizarReceta: 'recipes', crearEjercicio: 'exercises', editarRecetario: 'recipeAccess', favoritasDelCoach: 'recipeAccess',
+  crearReceta: 'recipes', actualizarReceta: 'recipes', crearEjercicio: 'exercises', editarRecetario: 'recipeAccess', favoritasDelCoach: 'recipeAccess', cambiarPaquete: 'recipeAccess',
   guardarAlimentoPersonal: 'alimentosPersonales', guardarIngestas: 'athleteRecipeRules',
   crearPagoCrm: 'crmPagos', actualizarPagoCrm: 'crmPagos', crearServicioCrm: 'crmServicios',
   actualizarServicioCrm: 'crmServicios', actualizarContactoCrm: 'crmContactos', crearContactoCrm: 'crmContactos',
@@ -766,7 +771,21 @@ export async function aplicarPropuesta(
         antes.push(foto('recipeAccess', 'global', { favoritas: actuales }, true));
         ops.push({ tipo: 'favoritasDelCoach', favoritas: nuevas });
       }
+      const { paquete } = p.payload as RecetaProposalPayload;
+      if (paquete) {
+        if (!lector.paquetesDeRecetas) return { ok: false, motivo: SIN_LECTOR };
+        antes.push(foto('recipeAccess', 'global', { paquetes: await lector.paquetesDeRecetas() }, true));
+        ops.push({ tipo: 'cambiarPaquete', cambio: { id: paquete.id, nombre: paquete.nombre, anadir: [recetaId ?? REF('receta')] } });
+      }
       return { ok: true, operaciones: ops, snapshotAntes: antes, ...resultado };
+    }
+
+    case 'paquete': {
+      const { cambio } = p.payload as PaqueteProposalPayload;
+      if (!lector.paquetesDeRecetas) return { ok: false, motivo: SIN_LECTOR };
+      antes.push(foto('recipeAccess', 'global', { paquetes: await lector.paquetesDeRecetas() }, true));
+      ops.push({ tipo: 'cambiarPaquete', cambio });
+      return { ok: true, operaciones: ops, snapshotAntes: antes, resultEntityId: cambio.id };
     }
 
     case 'ejercicio': {

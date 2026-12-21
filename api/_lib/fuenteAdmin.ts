@@ -20,6 +20,7 @@ import type {
   TaskItem, UserProfile, WeeklyChallenge, WeightCheckIn, Workout, WorkoutAssignment, WorkoutLog, AutorPropuesta, WeeklyMenu,
 } from '../../src/types.js';
 import type { FuenteDeDatos } from '../../src/ai/tools/datos.js';
+import type { PaqueteDeRecetas } from '../../src/utils/seleccionDeRecetas.js';
 import type { AlimentoCatalogo } from '../../src/utils/catalogoAlimentos.js';
 import type { CrmContacto, CrmPago, CrmServicio } from '../../src/features/crm/types.js';
 import { conComidasDelCoach, conEdicionesDelCoach, sinRetiradas, type LimpiezaRecetario } from '../../src/utils/recetarioVigente.js';
@@ -210,6 +211,10 @@ export function fuenteAdmin(db: Firestore, coachUid: string): FuenteDeDatos {
     getFavoritasDelCoach: async () => {
       const s = await uno('recipeAccess', 'global');
       return s.exists ? ((s.data() as { favoritas?: string[] }).favoritas ?? []) : [];
+    },
+    getPaquetesDeRecetas: async () => {
+      const s = await uno('recipeAccess', 'global');
+      return s.exists ? ((s.data() as { paquetes?: PaqueteDeRecetas[] }).paquetes ?? []) : [];
     },
     getCatalogoAlimentos: async () => (await col('catalogoAlimentos').get()).docs
       .filter(d => d.id.startsWith('trozo_'))

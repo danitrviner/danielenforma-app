@@ -171,6 +171,7 @@ export function tipoDeDecision(p: Pick<AiProposal, 'kind' | 'payload' | 'baseEnt
     case 'setupConfig':
     case 'receta':
     case 'ejercicio':
+    case 'paquete':
     case 'menuAMedida':
     case 'alimentoAtleta': return 'setup';
     // Dinero y bajas: siempre lo decide Dani, nunca con aviso ni solo.

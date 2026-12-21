@@ -3503,7 +3503,9 @@ export type AiProposalKind = 'diet' | 'mesocycle' | 'checkinFeedback' | 'periodi
   // ve bajo la cabecera del ejercicio al entrenar.
   | 'resumenTecnico'
   // Un ejercicio nuevo en el catálogo del coach (20-12-2026).
-  | 'ejercicio';
+  | 'ejercicio'
+  // Crear un paquete de recetas o cambiar las que lleva (21-12-2026).
+  | 'paquete';
 
 /** Una tarea que Dani le pide al atleta, tal como se guardará en `tasks`. */
 export interface TareaPedida {
@@ -3534,6 +3536,24 @@ export interface TareasAtletaProposalPayload {
   origen: 'clips' | 'asistente';
 }
 
+/** Lo que cambia en un paquete de recetas (`recipeAccess/global.paquetes`).
+ *  Se aplica sobre lo que haya guardado AL ESCRIBIR, no al proponer: así una
+ *  receta aprobada entra en el paquete aunque otra lo haya tocado antes. Si no
+ *  existe un paquete con ese id, se crea con `nombre`. */
+export interface CambioDePaquete {
+  id: string;
+  nombre?: string;
+  /** Franjas (1-5) para las que es; ausente = no se tocan. */
+  comidas?: number[];
+  anadir?: string[];
+  quitar?: string[];
+}
+
+/** Crear un paquete de recetas o cambiar sus recetas, nombre o comidas. */
+export interface PaqueteProposalPayload {
+  cambio: CambioDePaquete;
+}
+
 /** Un ejercicio nuevo en el catálogo del coach (`exercises`, isCustom). */
 export interface EjercicioProposalPayload {
   ejercicio: Omit<Exercise, 'id'>;
@@ -3550,6 +3570,8 @@ export interface RecetaProposalPayload {
   favorita?: boolean;
   /** Plato privado: UID del atleta que será su dueño (sin él, la receta es del coach). */
   ownerUid?: string;
+  /** Al aprobarla, la receta entra en este paquete (se crea si no existe). */
+  paquete?: { id: string; nombre: string };
 }
 
 /** Las recetas entre las que el atleta elige en cada comida de su menú
@@ -3735,6 +3757,7 @@ export interface MensajeAtletaProposalPayload {
 export type AiProposalPayload =
   | RecetaProposalPayload
   | EjercicioProposalPayload
+  | PaqueteProposalPayload
   | MenuAMedidaProposalPayload
   | TareasAtletaProposalPayload
   | ResumenTecnicoProposalPayload
