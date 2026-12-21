@@ -14,6 +14,8 @@ import { idDeNotaDeEjercicio } from '../../src/utils/resumenTecnico.js';
 import { COLECCION_DE_OPERACION, fotoDeCreacion, resolverReferencias, type LectorAplicacion, type Operacion } from '../../src/autopiloto/aplicarPropuesta.js';
 import { normalizeMuscleGroups } from '../../src/utils/normalizeMuscleGroups.js';
 import { normalizarFicha } from '../../src/utils/fichaViva.js';
+import { aplicarCambioDePaquete } from '../../src/utils/paquetesDeRecetas.js';
+import type { PaqueteDeRecetas } from '../../src/utils/seleccionDeRecetas.js';
 import { COACH_EMAIL, getAdminDb } from './auth.js';
 import type { FuenteDeDatos } from '../../src/ai/tools/datos.js';
 
@@ -108,6 +110,11 @@ export async function ejecutarEnServidor(db: Firestore, operaciones: Operacion[]
         case 'actualizarReceta': await actualizar('recipes', op.id, op.cambios); break;
         case 'editarRecetario': await actualizar('recipeAccess', 'limpieza', { updatedAt: new Date().toISOString(), ediciones: { [op.id]: op.edicion } }); break;
         case 'favoritasDelCoach': await actualizar('recipeAccess', 'global', { favoritas: op.favoritas, updatedAt: new Date().toISOString() }); break;
+        case 'cambiarPaquete': {
+          const actuales = ((await col('recipeAccess').doc('global').get()).data() as { paquetes?: PaqueteDeRecetas[] } | undefined)?.paquetes ?? [];
+          await actualizar('recipeAccess', 'global', { paquetes: aplicarCambioDePaquete(actuales, op.cambio), updatedAt: new Date().toISOString() });
+          break;
+        }
         case 'guardarAlimentoPersonal': {
           // El documento se reescribe entero (como en la app): se parte de lo que hay AHORA.
           const ref = col('alimentosPersonales').doc(op.email);
@@ -159,6 +166,7 @@ export function lectorDeServidor(fuente: FuenteDeDatos): LectorAplicacion {
     receta: id => fuente.getRecetaPorId(id),
     limpiezaRecetario: () => fuente.getLimpiezaRecetario(),
     favoritasDelCoach: () => fuente.getFavoritasDelCoach(),
+    paquetesDeRecetas: () => fuente.getPaquetesDeRecetas(),
     alimentosPersonales: async email => (await fuente.getAlimentosPersonales(email)).map(({ personal: _p, ...f }) => f),
     ingestasAMedida: async email => ({ ...((await fuente.getReglasDeReceta(email)).ingestas ?? {}) }),
     tareas: email => fuente.getTasksForAthlete(email),

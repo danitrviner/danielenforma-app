@@ -6,7 +6,7 @@ import {
   getWorkoutAssignments, getAthleteNutritionConfig, getAthleteDietConfig, getExercises, getCheckIns, getResponsesForAthlete, getTasksForAthlete, getExerciseNotesForAthlete,
 } from '../dbService.js';
 import { getDossier } from '../db/dossier.js';
-import { getRecipeById, getLimpiezaRecetario, getAccesoGlobalARecetas, getReglasDeReceta } from '../db/recipes.js';
+import { getRecipeById, getLimpiezaRecetario, getAccesoGlobalARecetas, getAccesoGlobalARecetasEstricto, getReglasDeReceta } from '../db/recipes.js';
 import { getAlimentosPersonales } from '../db/nutrition.js';
 import { getCrmContactos, getCrmPagos, getCrmServicios } from '../db/crm.js';
 import type { LectorAplicacion } from './aplicarPropuesta.js';
@@ -29,6 +29,7 @@ export function lectorDeCliente(): LectorAplicacion {
     receta: id => getRecipeById(id),
     limpiezaRecetario: () => getLimpiezaRecetario(),
     favoritasDelCoach: async () => (await getAccesoGlobalARecetas()).favoritas ?? [],
+    paquetesDeRecetas: async () => (await getAccesoGlobalARecetasEstricto()).paquetes ?? [],
     alimentosPersonales: async email => (await getAlimentosPersonales(email)).map(({ personal: _p, ...f }) => f),
     ingestasAMedida: async email => ({ ...((await getReglasDeReceta(email)).ingestas ?? {}) }),
     tareas: email => getTasksForAthlete(email),

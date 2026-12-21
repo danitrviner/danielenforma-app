@@ -1183,7 +1183,35 @@ export const TOOL_DEFINITIONS = [
         comidas: { type: 'array', items: { type: 'number' }, description: 'Solo recetas de Dani: 1 desayuno, 2 media mañana, 3 comida, 4 merienda, 5 cena' },
         pasos: { type: 'array', items: { type: 'string' }, description: 'Solo recetas de Dani: la elaboración, paso a paso' },
         favorita: { type: 'boolean', description: 'true la marca como favorita de Dani; false la desmarca' },
+        paquete: { type: 'string', description: 'Id o nombre de un paquete de recetas (get_paquetes): al aprobarla, la receta entra en él. Si no hay ninguno con ese nombre, se crea. No para platos de un atleta' },
         rationale: { type: 'string', description: 'Por qué, en una frase' },
+      },
+      required: ['rationale'],
+    },
+  },
+  {
+    name: 'get_paquetes',
+    description:
+      'Los PAQUETES DE RECETAS de Dani (Recetas del atleta › paquetes): conjuntos de recetas con nombre que se asignan a los atletas para que su menú salga de ellas (p. ej. «Iniciación»). Cada uno con su id, para qué comidas es, si es a mano o por reglas y sus recetas (id y nombre). Con «id» (o el nombre), solo ese.',
+    input_schema: {
+      type: 'object',
+      properties: { id: { type: 'string', description: 'Id o nombre de un paquete' } },
+      required: [],
+    },
+  },
+  {
+    name: 'propose_paquete',
+    description:
+      'Crea una PROPUESTA para crear un paquete de recetas (sin «id», con «nombre» y al menos una receta) o cambiar uno (con «id»): meter y sacar recetas por su id de get_recetario, renombrarlo o cambiar sus comidas. Solo recetas que ya existen: para una receta que estás proponiendo, pon «paquete» en propose_receta_update y entra sola al aprobarla. Nada cambia hasta que Dani la apruebe.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Id (o nombre) del paquete a cambiar; omítelo para crear uno' },
+        nombre: { type: 'string', description: 'Nombre del paquete nuevo, o el nombre nuevo si lo renombras' },
+        comidas: { type: 'array', items: { type: 'number' }, description: 'Para qué comidas es: 1 desayuno, 2 media mañana, 3 comida, 4 merienda, 5 cena. Sin ella, cualquiera' },
+        anadir_recetas: { type: 'array', items: { type: 'string' }, description: 'Ids de recetas que entran' },
+        quitar_recetas: { type: 'array', items: { type: 'string' }, description: 'Ids de recetas que salen' },
+        rationale: { type: 'string' },
       },
       required: ['rationale'],
     },
@@ -1682,6 +1710,8 @@ export function toolStatusLabel(name: string, input: Record<string, unknown>): s
     case 'propose_baja': return `Preparando la baja${who}…`;
     case 'propose_archivar': return `Preparando el archivado${who}…`;
     case 'propose_ejercicio': return 'Preparando el ejercicio nuevo…';
+    case 'get_paquetes': return 'Consultando los paquetes de recetas…';
+    case 'propose_paquete': return 'Preparando el paquete de recetas…';
     case 'get_sesiones_mesociclo': return `Leyendo las sesiones del mesociclo${who}…`;
     case 'get_fotos_progreso': return `Buscando las fotos de progreso${who}…`;
     case 'get_historial_peso': return `Leyendo el historial de peso${who}…`;

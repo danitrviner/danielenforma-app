@@ -1,9 +1,9 @@
-import type { Recipe } from '../types.js';
+import type { CambioDePaquete, Recipe } from '../types.js';
 import { dishType, dishTypeLabel, type DishType } from './dishTypes.js';
 import { normalizeStr } from './foodPrefs.js';
 import { listaDeMenuVigente } from './accesoARecetas.js';
 import { recipeMatchesSlot } from './menuEngine.js';
-import { llevaAlimento, type PaqueteDeRecetas, type ReglasDePaquete, type Sabor } from './seleccionDeRecetas.js';
+import { idDePaquete, llevaAlimento, type PaqueteDeRecetas, type ReglasDePaquete, type Sabor } from './seleccionDeRecetas.js';
 import { minutosDeReceta, superaElTiempo } from './tiempoDeReceta.js';
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -201,4 +201,47 @@ export function alternarEnPaquete(p: PaqueteDeRecetas, recetaId: string, dentro:
   const { quitadas: _antes, ...sinQuitadas } = guardado;
   if (dentro) return { ...sinQuitadas, recipeIds: p.recipeIds.filter(id => id !== recetaId), quitadas: [...quitadas, recetaId] };
   return { ...sinQuitadas, recipeIds: [...p.recipeIds, recetaId], ...(quitadas.length ? { quitadas } : {}) };
+}
+
+/* ── Cambios desde el asistente (21-12-2026) ──────────────────────────────── */
+
+/** Aplica un cambio del asistente a la lista de paquetes GUARDADA (sin
+ *  resolver). Añadir mete la receta en las fijadas (y la saca de las quitadas);
+ *  quitar la saca de las fijadas y, en un paquete con reglas, la apunta en las
+ *  quitadas para que no vuelva a entrar sola. Sin paquete con ese id, lo crea. */
+export function aplicarCambioDePaquete(paquetes: readonly PaqueteDeRecetas[], c: CambioDePaquete): PaqueteDeRecetas[] {
+  const anadir = [...new Set(c.anadir ?? [])];
+  const quitar = new Set((c.quitar ?? []).filter(id => !anadir.includes(id)));
+  const previo = paquetes.find(p => p.id === c.id);
+  if (!previo) {
+    const nuevo: PaqueteDeRecetas = { id: c.id, nombre: c.nombre?.trim() || c.id, recipeIds: anadir, ...(c.comidas?.length ? { comidas: c.comidas } : {}) };
+    return [...paquetes, nuevo];
+  }
+  const recipeIds = [...new Set([...previo.recipeIds.filter(id => !quitar.has(id)), ...anadir])];
+  const quitadas = previo.reglas
+    ? [...new Set([...(previo.quitadas ?? []).filter(id => !anadir.includes(id)), ...quitar])]
+    : previo.quitadas;
+  const { porComida: _soloEnMemoria, ...guardable } = previo;
+  const cambiado: PaqueteDeRecetas = {
+    ...guardable, recipeIds,
+    ...(c.nombre?.trim() ? { nombre: c.nombre.trim() } : {}),
+    ...(c.comidas ? { comidas: c.comidas } : {}),
+    ...(quitadas?.length ? { quitadas } : {}),
+  };
+  if (c.comidas && !c.comidas.length) delete cambiado.comidas;
+  if (!quitadas?.length) delete cambiado.quitadas;
+  return paquetes.map(p => (p.id === c.id ? cambiado : p));
+}
+
+/** El paquete por id o por nombre (sin tildes ni mayúsculas). */
+export function buscarPaquete(paquetes: readonly PaqueteDeRecetas[], clave: string): PaqueteDeRecetas | undefined {
+  const n = normalizeStr(clave.trim());
+  return paquetes.find(p => p.id === clave.trim()) ?? paquetes.find(p => normalizeStr(p.nombre.trim()) === n);
+}
+
+/** Adónde va «paquete» de una receta propuesta: el que existe con ese id o
+ *  nombre, o uno nuevo con ese nombre. */
+export function paqueteDestino(paquetes: readonly PaqueteDeRecetas[], clave: string): { id: string; nombre: string; nuevo: boolean } {
+  const p = buscarPaquete(paquetes, clave);
+  return p ? { id: p.id, nombre: p.nombre, nuevo: false } : { id: idDePaquete(clave, paquetes), nombre: clave.trim(), nuevo: true };
 }

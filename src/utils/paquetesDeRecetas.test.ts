@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { Recipe, WeekDay } from '../types';
 import type { PaqueteDeRecetas } from './seleccionDeRecetas';
 import {
-  comidasDePaquete, cumpleReglas, esDeLaComida, idsDeLaLista, limpiarReglas, paqueteParaGuardar, recetasDePaquete, reglasVacias, resolverPaquetes,
+  aplicarCambioDePaquete, buscarPaquete, paqueteDestino, comidasDePaquete, cumpleReglas, esDeLaComida, idsDeLaLista, limpiarReglas, paqueteParaGuardar, recetasDePaquete, reglasVacias, resolverPaquetes,
   resumenDeReglas, saborDeReceta,
 } from './paquetesDeRecetas';
 import {
@@ -237,5 +237,40 @@ describe('dentro de un paquete mandan los gustos del atleta', async () => {
   it('si del paquete solo queda la que no le gusta, sale antes que algo de fuera', () => {
     const ids = rankCandidates(pool, objetivo, prefs, new Set(), { soloEstas: recetasCerradas(['a'], true) }).map(c => c.recipe.id);
     expect(ids).toEqual(['a']);
+  });
+});
+
+describe('cambios de paquete desde el asistente', () => {
+  const ini: PaqueteDeRecetas = { id: 'iniciacion', nombre: 'Iniciación', recipeIds: ['a', 'b'] };
+  const reglas: PaqueteDeRecetas = { id: 'dulces', nombre: 'Desayunos dulces', recipeIds: ['x'], comidas: [1], reglas: { sabor: 'dulce' } as PaqueteDeRecetas['reglas'], quitadas: ['y'] };
+
+  it('añade sin repetir y quita, sin tocar los demás paquetes', () => {
+    const r = aplicarCambioDePaquete([ini, reglas], { id: 'iniciacion', anadir: ['b', 'c'], quitar: ['a'] });
+    expect(r[0]).toEqual({ id: 'iniciacion', nombre: 'Iniciación', recipeIds: ['b', 'c'] });
+    expect(r[1]).toBe(reglas);
+  });
+
+  it('crea el paquete si no existe', () => {
+    expect(aplicarCambioDePaquete([ini], { id: 'del-super', nombre: 'Del súper', anadir: ['r1'] })[1])
+      .toEqual({ id: 'del-super', nombre: 'Del súper', recipeIds: ['r1'] });
+  });
+
+  it('en uno por reglas, quitar la apunta en quitadas y añadir la saca de ahí', () => {
+    const r = aplicarCambioDePaquete([reglas], { id: 'dulces', anadir: ['y'], quitar: ['z'] })[0];
+    expect(r.recipeIds).toEqual(['x', 'y']);
+    expect(r.quitadas).toEqual(['z']);
+    expect(r.reglas).toEqual(reglas.reglas);
+  });
+
+  it('renombra y cambia comidas; nunca guarda porComida', () => {
+    const r = aplicarCambioDePaquete([{ ...ini, porComida: { 1: ['a'] } }], { id: 'iniciacion', nombre: ' Básico ', comidas: [3, 5] })[0];
+    expect(r).toEqual({ id: 'iniciacion', nombre: 'Básico', recipeIds: ['a', 'b'], comidas: [3, 5] });
+  });
+
+  it('busca por id o por nombre sin tildes, y si no hay, propone uno nuevo', () => {
+    expect(buscarPaquete([ini], 'iniciacion')).toBe(ini);
+    expect(buscarPaquete([ini], 'INICIACION ')).toBe(ini);
+    expect(paqueteDestino([ini], 'Iniciación')).toEqual({ id: 'iniciacion', nombre: 'Iniciación', nuevo: false });
+    expect(paqueteDestino([ini], 'Del súper')).toEqual({ id: 'del-super', nombre: 'Del súper', nuevo: true });
   });
 });

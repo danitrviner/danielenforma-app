@@ -18,7 +18,8 @@ import {
 import { saveDossierJudgement } from '../db/dossier.js';
 import { guardarRespuestaCoach } from '../db/questionnaires.js';
 import { crearMensajeCoach } from '../db/mensajesCoach.js';
-import { createRecipe, updateRecipe, guardarEdicionDeReceta, getAccesoGlobalARecetas, saveAccesoGlobalARecetas, saveReglasDeReceta } from '../db/recipes.js';
+import { createRecipe, updateRecipe, guardarEdicionDeReceta, getAccesoGlobalARecetas, getAccesoGlobalARecetasEstricto, saveAccesoGlobalARecetas, saveReglasDeReceta } from '../db/recipes.js';
+import { aplicarCambioDePaquete } from '../utils/paquetesDeRecetas.js';
 import { crearAlimentoPersonal } from '../db/nutrition.js';
 import { createCrmPago, updateCrmPago, createCrmServicioConPago, updateCrmServicio, updateCrmContacto, createCrmContacto } from '../db/crm.js';
 import type { SnapshotDocumento } from '../types.js';
@@ -55,7 +56,7 @@ const QUE: Record<Operacion['tipo'], string> = {
   guardarReto: 'guardar el reto', crearPlantillaMesociclo: 'guardar la plantilla', feedbackCheckin: 'enviar el feedback',
   responderRevision: 'enviar la respuesta a la revisión', enviarMensaje: 'enviar el mensaje al atleta',
   crearReceta: 'crear la receta', crearEjercicio: 'crear el ejercicio', actualizarReceta: 'guardar la receta', editarRecetario: 'guardar la edición del recetario',
-  favoritasDelCoach: 'guardar tus favoritas', guardarAlimentoPersonal: 'guardar el alimento', guardarIngestas: 'guardar las opciones de sus comidas',
+  favoritasDelCoach: 'guardar tus favoritas', cambiarPaquete: 'guardar el paquete de recetas', guardarAlimentoPersonal: 'guardar el alimento', guardarIngestas: 'guardar las opciones de sus comidas',
   crearPagoCrm: 'registrar el pago', actualizarPagoCrm: 'actualizar el pago', crearServicioCrm: 'crear el servicio',
   actualizarServicioCrm: 'actualizar el servicio', actualizarContactoCrm: 'actualizar el contacto', crearContactoCrm: 'crear el contacto',
 };
@@ -106,6 +107,8 @@ export async function ejecutarEnCliente(operaciones: Operacion[]): Promise<Resul
         case 'actualizarReceta': await updateRecipe(op.id, op.cambios); break;
         case 'editarRecetario': await guardarEdicionDeReceta(op.id, op.edicion); break;
         case 'favoritasDelCoach': await saveAccesoGlobalARecetas({ ...(await getAccesoGlobalARecetas()), favoritas: op.favoritas }); break;
+        // Lectura estricta: si falla, NO se guarda (con la lista vacía se borrarían los demás paquetes).
+        case 'cambiarPaquete': await saveAccesoGlobalARecetas({ paquetes: aplicarCambioDePaquete((await getAccesoGlobalARecetasEstricto()).paquetes ?? [], op.cambio) }); break;
         case 'guardarAlimentoPersonal': await crearAlimentoPersonal(op.email, op.alimento); break;
         case 'guardarIngestas': await saveReglasDeReceta({ athleteId: op.email, ingestas: op.ingestas as never }); break;
         case 'crearPagoCrm': { const pago = await createCrmPago(op.pago as never); creados.push(fotoDeCreacion(op, pago.id)); break; }

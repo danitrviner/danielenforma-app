@@ -424,6 +424,26 @@ describe('opciones de menú y platos privados (12-2026)', () => {
       lector({ receta: async () => null, limpiezaRecetario: async () => ({}), favoritasDelCoach: async () => [] }), OPC));
     expect((r.operaciones[0] as unknown as { receta: { ownerId: string; puestaPorCoach: boolean } }).receta).toMatchObject({ ownerId: 'u_ana', puestaPorCoach: true });
   });
+
+  it('una receta nueva con «paquete» entra en él con el id que tenga al crearse', async () => {
+    const paquetes = [{ id: 'iniciacion', nombre: 'Iniciación', recipeIds: ['a'] }];
+    const r = ok(await aplicarPropuesta(
+      propuesta('receta', { origen: 'nueva', campos: { name: 'Bol del súper' }, paquete: { id: 'del-super', nombre: 'Del súper' } }),
+      lector({ receta: async () => null, limpiezaRecetario: async () => ({}), favoritasDelCoach: async () => [], paquetesDeRecetas: async () => paquetes }), OPC));
+    expect(r.operaciones.map(o => o.tipo)).toEqual(['crearReceta', 'cambiarPaquete']);
+    expect(r.operaciones[1]).toEqual({ tipo: 'cambiarPaquete', cambio: { id: 'del-super', nombre: 'Del súper', anadir: ['$ref:receta'] } });
+    expect(r.snapshotAntes).toEqual([{ coleccion: 'recipeAccess', id: 'global', datos: { paquetes }, parcial: true }]);
+    expect(resolverReferencias(r.operaciones[1], { receta: 'r_nueva' })).toEqual({ tipo: 'cambiarPaquete', cambio: { id: 'del-super', nombre: 'Del súper', anadir: ['r_nueva'] } });
+  });
+
+  it('un paquete se cambia con lo que haya al escribir y guarda la foto de antes', async () => {
+    const paquetes = [{ id: 'iniciacion', nombre: 'Iniciación', recipeIds: ['a', 'b'] }];
+    const cambio = { id: 'iniciacion', anadir: ['c'], quitar: ['a'] };
+    const r = ok(await aplicarPropuesta(propuesta('paquete', { cambio }), lector({ paquetesDeRecetas: async () => paquetes }), OPC));
+    expect(r.operaciones).toEqual([{ tipo: 'cambiarPaquete', cambio }]);
+    expect(r.snapshotAntes).toEqual([{ coleccion: 'recipeAccess', id: 'global', datos: { paquetes }, parcial: true }]);
+    expect(r.resultEntityId).toBe('iniciacion');
+  });
 });
 
 describe('aplicarPropuesta · tareas del atleta', () => {

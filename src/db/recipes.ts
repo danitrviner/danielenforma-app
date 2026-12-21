@@ -438,6 +438,14 @@ export async function getAccesoGlobalARecetas(): Promise<AccesoGlobalARecetas> {
   }
 }
 
+/** Como `getAccesoGlobalARecetas`, pero LANZA si no se puede leer: para quien
+ *  reescribe una lista entera a partir de lo guardado (paquetes). */
+export async function getAccesoGlobalARecetasEstricto(): Promise<AccesoGlobalARecetas> {
+  if (forceLocalOnly) return {};
+  const snap = await getDoc(doc(db, 'recipeAccess', 'global'));
+  return snap.exists() ? (snap.data() as AccesoGlobalARecetas) : {};
+}
+
 export async function saveAccesoGlobalARecetas(acceso: AccesoGlobalARecetas): Promise<void> {
   if (forceLocalOnly) return;
   await setDoc(

@@ -8,7 +8,8 @@
 // Editar NO escribe: crea una propuesta que Dani aprueba. Una receta importada
 // vive en el índice empaquetado dentro de la app, así que su edición se
 // superpone (`utils/recetarioVigente.ts`); una del coach es un documento suyo.
-import { coachActual, createAiProposal, getAlimentosPersonales, getCatalogoAlimentos, getFavoritasDelCoach, getLimpiezaRecetario, getRecetaPorId, getRecetario, getRecetasDeAtleta } from './datos.js';
+import { coachActual, createAiProposal, getAlimentosPersonales, getCatalogoAlimentos, getFavoritasDelCoach, getLimpiezaRecetario, getPaquetesDeRecetas, getRecetaPorId, getRecetario, getRecetasDeAtleta } from './datos.js';
+import { paqueteDestino } from '../../utils/paquetesDeRecetas.js';
 import { findProfile, toResult } from './comunes.js';
 import { coincide, normalizar, paginar } from './comida.js';
 import { macrosDeReceta } from '../../utils/macrosDeReceta.js';
@@ -69,7 +70,7 @@ export function fichaDeReceta(r: Recipe, favoritas: ReadonlySet<string>, editada
 export interface FiltroDeRecetario { texto?: string; grupo?: string; comida?: unknown; solo_favoritas?: unknown; id?: string; pagina?: unknown; athlete_email?: string }
 
 /** El recetario común (lo que ve la app) más las recetas que Dani ha creado él. */
-async function recetarioEntero(): Promise<Recipe[]> {
+export async function recetarioEntero(): Promise<Recipe[]> {
   const [comun, tuyas] = await Promise.all([getRecetario(), getRecetasDeAtleta(coachActual().uid)]);
   return [...tuyas, ...comun];
 }
@@ -131,6 +132,8 @@ export interface RecetaPropuesta {
   macros_por_racion?: Por100g; gramos_racion?: unknown;
   /** De dónde sale («Wetaca»). */
   origen?: unknown;
+  /** Id o nombre del paquete en el que entra al aprobarla (si no existe, se crea). */
+  paquete?: unknown;
 }
 
 /** Valores por 100 g escritos a mano: los tres macros entre 0 y 100 y que no sumen más de 100. */
@@ -237,6 +240,8 @@ export async function proposeRecetaUpdate(input: RecetaPropuesta, rationale: str
   if (comidas && !comidas.every(n => Number.isInteger(n) && n >= 1 && n <= 5)) issues.push('«comidas» son números del 1 al 5 (1 desayuno, 2 media mañana, 3 comida, 4 merienda, 5 cena).');
   const pasos = Array.isArray(input.pasos) ? input.pasos.filter((x): x is string => typeof x === 'string' && !!x.trim()) : undefined;
   const favorita = typeof input.favorita === 'boolean' ? input.favorita : undefined;
+  const clavePaquete = typeof input.paquete === 'string' ? input.paquete.trim() : '';
+  if (clavePaquete && atleta) issues.push('«paquete» es para tus recetas y las del recetario, no para el plato de un atleta.');
 
   const campos: RecetaProposalPayload['campos'] = { name: nombre };
   const avisos: string[] = [];
@@ -276,7 +281,12 @@ export async function proposeRecetaUpdate(input: RecetaPropuesta, rationale: str
   }
   if (atleta && !previa) campos.puestaPorCoach = true;
   const cambiaAlgo = hayIngredientes || !previa || nombre !== previa.name || campos.intakeTypes || campos.stepsText || campos.fuente;
-  if (!cambiaAlgo && favorita === undefined) return toResult({ valid: false, issues: ['La propuesta no cambia nada de la receta.'] });
+  let destino = clavePaquete && !atleta ? paqueteDestino(await getPaquetesDeRecetas(), clavePaquete) : null;
+  if (destino && !destino.nuevo && input.id && (await getPaquetesDeRecetas()).find(p => p.id === destino!.id)?.recipeIds.includes(input.id)) {
+    avisos.push(`Ya estaba en el paquete «${destino.nombre}».`);
+    destino = null;
+  }
+  if (!cambiaAlgo && favorita === undefined && !destino) return toResult({ valid: false, issues: ['La propuesta no cambia nada de la receta.'] });
 
   const cambios: string[] = [];
   if (previa && nombre !== previa.name) cambios.push(`Nombre: ${previa.name} → ${nombre}`);
@@ -285,6 +295,7 @@ export async function proposeRecetaUpdate(input: RecetaPropuesta, rationale: str
     if (previa) cambios.push(`Antes: ${ingredientesDe(previa).join(', ') || 'sin cantidades'}`);
     cambios.push(`${previa ? 'Después' : 'Ingredientes'}: ${ingredientesNuevos.join(', ')}`);
   }
+  if (destino) cambios.push(`Entra en el paquete «${destino.nombre}»${destino.nuevo ? ' (paquete nuevo)' : ''}`);
   if (favorita !== undefined) cambios.push(favorita ? 'Pasa a ser favorita tuya: el generador de menús la adelanta' : 'Deja de ser favorita tuya');
   if (atleta) {
     const quien = atleta.displayName ?? soloPara;
@@ -299,8 +310,9 @@ export async function proposeRecetaUpdate(input: RecetaPropuesta, rationale: str
     campos: cambiaAlgo ? campos : { name: nombre },
     ...(favorita !== undefined ? { favorita } : {}),
     ...(atleta && !previa ? { ownerUid: atleta.userId } : {}),
+    ...(destino ? { paquete: { id: destino.id, nombre: destino.nombre } } : {}),
   };
-  const summary = `Receta «${nombre}»${previa ? ' (edición)' : ' (nueva)'}${despues ? ` · ${lineaDeMacros(despues)}` : ''}${favorita ? ' · favorita' : ''}`;
+  const summary = `Receta «${nombre}»${previa ? ' (edición)' : ' (nueva)'}${despues ? ` · ${lineaDeMacros(despues)}` : ''}${favorita ? ' · favorita' : ''}${destino ? ` · paquete ${destino.nombre}` : ''}`;
   const proposal = await createAiProposal({
     athleteId: atleta ? atleta.email : coach.email, kind: 'receta', status: 'proposed', chatId, summary: atleta ? `${summary} · solo para ${atleta.displayName ?? soloPara}` : summary, rationale: rationale || '',
     payload, cambios, ...(input.id ? { baseEntityId: input.id } : {}), createdAt: new Date().toISOString(),
