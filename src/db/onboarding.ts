@@ -1,4 +1,4 @@
-import { db, doc, getDoc, setDoc, updateDoc } from '../firebase';
+import { auth, db, doc, getDoc, setDoc, updateDoc } from '../firebase';
 import { OnboardingData, OnboardingTemplate } from '../types';
 import type { CaprichoDelAtleta } from '../utils/caprichos';
 import {
@@ -18,6 +18,34 @@ function setLocalOnboardingAll(data: OnboardingData[]) {
   escribirLocal(ONBOARDING_LS, JSON.stringify(data));
 }
 
+/* ── Alta que se quedó en el móvil (21-12, caso Ian) ─────────────────────────
+   Si `getDoc` dice que el documento no existe, tampoco está en la cola de
+   escrituras de este dispositivo: con la persistencia de Firestore, una
+   escritura pendiente se ve en las lecturas locales. Así que la subida del alta
+   no está «en camino»: se perdió (caché de IndexedDB borrada, rechazo después
+   del plazo de `conTimeout`…). Antes nadie la reintentaba nunca: el móvil daba
+   el alta por hecha y el coach y el asistente se quedaban sin ficha y sin
+   consentimiento para siempre. Ahora la sube la propia sesión del atleta.
+
+   Solo el dueño del alta. El coach también guarda copias locales de las fichas
+   de sus atletas (las cachea `getOnboarding`), y una copia vieja suya no debe
+   resucitar nada en nombre de otro. `setDoc` y no `merge`: el documento no
+   existe, y si apareciera entre medias, mejor que gane el alta completa del
+   propio atleta que media ficha. Sin `await`: no debe frenar el arranque, y si
+   vuelve a fallar se reintenta en la próxima lectura. */
+const resubidasEnCurso = new Set<string>();
+
+function resubirAltaPerdida(local: OnboardingData): void {
+  const email = local.athleteId;
+  if (!email || auth.currentUser?.email?.toLowerCase() !== email.toLowerCase()) return;
+  if (resubidasEnCurso.has(email)) return;
+  resubidasEnCurso.add(email);
+  setDoc(doc(db, 'onboarding', email), stripUndefined(local))
+    .then(() => console.info('Alta que faltaba en el servidor, subida desde este dispositivo:', email))
+    .catch(err => console.warn('No se pudo subir el alta guardada en este dispositivo:', err))
+    .finally(() => resubidasEnCurso.delete(email));
+}
+
 export async function getOnboarding(email: string): Promise<OnboardingData | null> {
   const localAll = getLocalOnboardingAll();
   const local = localAll.find(o => o.athleteId === email) ?? null;
@@ -30,7 +58,11 @@ export async function getOnboarding(email: string): Promise<OnboardingData | nul
     // está completa a todos los efectos pero el documento aún no ha subido.
     // Devolver `null` aquí es lo que mandaba al atleta a rellenar el
     // cuestionario entero por segunda vez.
-    if (!snap.exists()) return local?.completedAt ? local : null;
+    if (!snap.exists()) {
+      if (!local?.completedAt) return null;
+      resubirAltaPerdida(local);
+      return local;
+    }
     const data = snap.data() as OnboardingData;
     setLocalOnboardingAll([...localAll.filter(o => o.athleteId !== email), data]);
     return data;
