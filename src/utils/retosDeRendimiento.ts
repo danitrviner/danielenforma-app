@@ -249,22 +249,15 @@ export function opcionesDeRendimiento(input: EntradaRendimiento): ChallengeOptio
           },
         }, vaConElObjetivo(c)));
       } else {
-        // Con un salto de carga grande, llegar al tope no basta: antes de subir
-        // hay que abrir el rango (las mismas repeticiones que pide la tarjeta).
-        const espera = veredicto?.que === 'esperar' ? veredicto : null;
-        const objetivo = espera ? espera.reps : hi;
+        const objetivo = hi;
         const target = tuning.factor < 1 ? Math.min(objetivo, c.top.reps + 1) : objetivo;
         options.push(meta({
           kind: 'doble_progresion',
           score: SCORE_RENDIMIENTO.dobleProgresion,
           difficulty: tuning.label,
           title: `${c.ej.nombre}: ${target} con ${fmtKg(c.top.weight)}`,
-          description: espera
-            ? `Rango ${lo}-${hi}. La última vez: ${fmtKg(c.top.weight)} × ${c.top.reps}, ${enElTope}, pero el siguiente peso son ${fmtKg(espera.paso)} más de golpe. Antes de subir, saca ${target} repeticiones con ${fmtKg(c.top.weight)}. ${cierre}`
-            : `Rango ${lo}-${hi}. La última vez: ${fmtKg(c.top.weight)} × ${c.top.reps}. Saca ${target} repeticiones con ${fmtKg(c.top.weight)}${target === hi ? ' y la próxima vez toca subir peso' : ''}. ${cierre}`,
-          reason: espera
-            ? `Doble progresión: en el tope del rango en ${c.ej.nombre}, pero el salto de carga es grande — abrir el rango antes de subir`
-            : `Doble progresión: a ${hi - c.top.reps} repeticiones del tope del rango en ${c.ej.nombre}`,
+          description: `Rango ${lo}-${hi}. La última vez: ${fmtKg(c.top.weight)} × ${c.top.reps}. Saca ${target} repeticiones con ${fmtKg(c.top.weight)}${target === hi ? ' y la próxima vez toca subir peso' : ''}. ${cierre}`,
+          reason: `Doble progresión: a ${hi - c.top.reps} repeticiones del tope del rango en ${c.ej.nombre}`,
           metric: {
             unit: 'reps', target, baseline: c.top.reps, atWeight: c.top.weight,
             exerciseId: c.ej.exerciseId, exerciseName: c.ej.nombre,

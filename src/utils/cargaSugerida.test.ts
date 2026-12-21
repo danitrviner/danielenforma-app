@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WorkoutExercise, WorkoutEntryLog } from '../types';
-import { sugerirCarga, consejoEnVivo, rangoDeReps, saltoReal, repsExtraAntesDeSubir, veredictoDeSerie, serieDeReferencia, repsAlRirPautado } from './cargaSugerida';
+import { sugerirCarga, consejoEnVivo, rangoDeReps, saltoReal, pasoDeSubida, veredictoDeSerie, serieDeReferencia, repsAlRirPautado } from './cargaSugerida';
 
 const we: WorkoutExercise = { exerciseId: 'press', order: 0, sets: 3, reps: '8-12', rir: 2, restSeconds: 120 };
 const log = (sets: [number, number, number][]): WorkoutEntryLog => ({
@@ -80,9 +80,11 @@ describe('veredictoDeSerie — el criterio único de «toca subir»', () => {
     expect(veredictoDeSerie(serie(60, 12, 2), { reps: 'AMRAP', rir: 2 })).toBeNull();
   });
 
-  it('con un salto grande, en el tope toca esperar y dice hasta cuántas repeticiones', () => {
-    expect(veredictoDeSerie(serie(8, 15, 2), { reps: '12-15', rir: 2 }, 2)).toEqual({ que: 'esperar', peso: 8, reps: 20, paso: 2 });
-    expect(veredictoDeSerie(serie(8, 20, 2), { reps: '12-15', rir: 2 }, 2)).toEqual({ que: 'subir', peso: 10, reps: 12 });
+  it('en el tope siempre sube, aunque el historial enseñe saltos grandes (21-12-2026)', () => {
+    // Remo en máquina: pasó de 20 a 25 kg, pero la máquina tiene placas de 1,25.
+    expect(veredictoDeSerie(serie(25, 12, 2), { reps: '10-12', rir: 2 }, 5)).toEqual({ que: 'subir', peso: 27.5, reps: 10 });
+    expect(veredictoDeSerie(serie(25, 12, 2), { reps: '10-12', rir: 2 }, 1.25)).toEqual({ que: 'subir', peso: 26.25, reps: 10 });
+    expect(veredictoDeSerie(serie(8, 15, 2), { reps: '12-15', rir: 2 }, 2)).toEqual({ que: 'subir', peso: 9, reps: 12 });
   });
 });
 
@@ -150,20 +152,19 @@ describe('salto real de carga (P12)', () => {
     expect(saltoReal([sesion([20]), sesion([25]), sesion([30]), sesion([32.5])], 'lat')).toBe(5);
   });
 
-  it('el margen de reps sigue la doctrina: salto pequeño no pide nada con un rango normal', () => {
-    expect(repsExtraAntesDeSubir(100, 2.5, { min: 8, max: 10 })).toBe(0);
-    expect(repsExtraAntesDeSubir(30, 2.5, { min: 8, max: 12 })).toBe(0);
-    expect(repsExtraAntesDeSubir(30, 2.5, { min: 10, max: 12 })).toBe(2);
-    expect(repsExtraAntesDeSubir(8, 2, { min: 12, max: 15 })).toBe(5);
+  it('nunca supone un salto mayor que el estándar; si el historial enseña uno menor, ese', () => {
+    expect(pasoDeSubida(25, 5)).toBe(2.5);
+    expect(pasoDeSubida(25, 1.25)).toBe(1.25);
+    expect(pasoDeSubida(25, null)).toBe(2.5);
+    expect(pasoDeSubida(8, 2)).toBe(1);
   });
 
-  it('con un salto grande no sube al llegar al tope: pide abrir el rango y lo explica', () => {
-    const we = { exerciseId: 'lat', order: 0, sets: 2, reps: '12-15', rir: 2, restSeconds: 60 };
-    const previa = (reps: number) => ({ exerciseId: 'lat', sets: [{ weight: 8, repsDone: reps, rir: 2 }, { weight: 8, repsDone: reps, rir: 2 }] });
-    const justo = sugerirCarga(we, previa(15), 2);
-    expect(justo.series).toEqual([null, null]);
-    expect(justo.resumen).toContain('llega a 20 repeticiones con 8 kg');
-    expect(sugerirCarga(we, previa(20), 2).series[0]).toEqual({ peso: 10, reps: 12 });
+  it('al llegar al tope sube y no sale el aviso del «salto de golpe»', () => {
+    const we = { exerciseId: 'remo', order: 0, sets: 2, reps: '10-12', rir: 2, restSeconds: 90 };
+    const previa = { exerciseId: 'remo', sets: [{ weight: 25, repsDone: 12, rir: 2 }, { weight: 25, repsDone: 12, rir: 2 }] };
+    const s = sugerirCarga(we, previa, 5);
+    expect(s.series).toEqual([{ peso: 27.5, reps: 10 }, { peso: 27.5, reps: 10 }]);
+    expect(s.resumen).not.toContain('de golpe');
   });
 });
 
@@ -235,11 +236,10 @@ describe('D1a: la referencia al RIR pautado', () => {
       expect(veredictoDeSerie(hecha(12, 0, { alFallo: true }), pauta)).toBeNull();
     });
 
-    it('con un salto de carga grande, las repeticiones de margen también se cuentan a RIR pautado', () => {
-      // 10 kg con saltos de 2 kg (20 %): pide 8 de margen; el rango 8-10 abre 2, faltan 6 → 16.
+    it('con cargas ligeras también basta el tope a RIR pautado', () => {
       const ligera = (repsDone: number, rir: number) => ({ weight: 10, repsDone, rir, rirApuntado: true });
-      expect(veredictoDeSerie(ligera(13, 2), pauta, 2)).toEqual({ que: 'esperar', peso: 10, reps: 16, paso: 2 });
-      expect(veredictoDeSerie(ligera(13, 4), pauta, 2)).toEqual({ que: 'subir', peso: 12, reps: 8 });
+      expect(veredictoDeSerie(ligera(9, 1), pauta, 2)).toBeNull();
+      expect(veredictoDeSerie(ligera(9, 2), pauta, 2)).toEqual({ que: 'subir', peso: 11, reps: 8 });
     });
 
     it('la tarjeta lo aplica serie a serie', () => {

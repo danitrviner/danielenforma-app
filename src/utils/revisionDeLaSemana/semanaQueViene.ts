@@ -4,9 +4,7 @@ import type {
 import { mesocycleWeekNumber, resolverEjercicioDelMeso, vueltasDelCiclo } from '../progression.js';
 import { cicloDiasDeMeso } from '../asignacionMesociclo.js';
 import { novedadesDeSemana, type Novedad } from '../semanasDelBloque.js';
-import { sugerirCarga, saltoReal, veredictoDeSerie, rangoDeReps } from '../cargaSugerida.js';
-import { expandSetGroups } from '../setGroups.js';
-import { seriesPrincipales } from '../tecnicaDeSerie.js';
+import { sugerirCarga, saltoReal, rangoDeReps } from '../cargaSugerida.js';
 import { tipoDeSemana } from '../tipoDeSemana.js';
 import { nombreDeMeso } from '../nombresMeso.js';
 import { addDays } from '../trainingWeek.js';
@@ -35,9 +33,9 @@ export type TipoDeSemanaQueViene = 'normal' | 'descarga' | 'puente' | 'test' | '
 export interface CargaQueViene {
   exerciseId: string;
   ejercicio: string;
-  /** «Prueba con 72,5 kg» o «Antes de subir de 70 kg, llega a 12 repeticiones». */
+  /** «Prueba con 72,5 kg». */
   texto: string;
-  que: 'subir' | 'esperar';
+  que: 'subir';
 }
 
 export interface SemanaQueViene {
@@ -105,14 +103,6 @@ export function cargasQueVienen(o: {
     if (suben.length > 0) {
       const peso = Math.max(...suben.map(x => x.peso));
       out.push({ exerciseId: we.exerciseId, ejercicio: nombre, que: 'subir', texto: `Prueba con ${kg(peso)}` });
-      continue;
-    }
-    // Llegó al tope pero el salto es grande: primero más repeticiones.
-    const filas = expandSetGroups(we);
-    const previas = seriesPrincipales(previa.sets);
-    const v = filas.length > 0 ? veredictoDeSerie(previas[0], filas[0], salto) : null;
-    if (v?.que === 'esperar') {
-      out.push({ exerciseId: we.exerciseId, ejercicio: nombre, que: 'esperar', texto: `Antes de subir de ${kg(v.peso)}, llega a ${v.reps} repeticiones` });
     }
   }
   return out;
