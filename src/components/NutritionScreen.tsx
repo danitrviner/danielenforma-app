@@ -1,4 +1,5 @@
-import { useReglasDeReceta, useListaDeMenu, useSeleccionDeRecetas } from '../hooks/useReglasDeReceta';
+import { useReglasDeReceta, useListaDeMenu, useSeleccionDeRecetas, useIngestasAMedida } from '../hooks/useReglasDeReceta';
+import { idsCerrados, recetasDeIngestaEnDieta } from '../utils/ingestaPersonalizada';
 import { recetasFijasDelMenu, tambienEnLaMuestra } from '../utils/seleccionDeRecetas';
 import { recetaPermitida, type AmbitoDeRegla } from '../utils/reglasDeReceta';
 import SelloHecho from './ui/SelloHecho';
@@ -465,6 +466,8 @@ export default function NutritionScreen({ profile, pendingRecipe, onConsumedPend
   // El pool se carga al abrir la hoja, no de antemano: son hasta 300 recetas del
   // recetario y no tiene sentido bajarlas mientras el atleta solo mira su plan.
   const [swapPool, setSwapPool] = useState<Recipe[]>([]);
+  /** Las recetas que el coach cerró para la comida que se está cambiando; null = sin cerrar. */
+  const [swapCerradas, setSwapCerradas] = useState<ReadonlySet<string> | null>(null);
   const [swapLoading, setSwapLoading] = useState(false);
   const [swapDishFilter, setSwapDishFilter] = useState<DishType | null>(null);
   const [swapSearch, setSwapSearch] = useState('');
@@ -761,6 +764,7 @@ export default function NutritionScreen({ profile, pendingRecipe, onConsumedPend
   // recetario) no miraban nada de esto.
   const recetasOcultas = useReglasDeReceta(profile.email);
   const listaMenu = useListaDeMenu(profile.email);
+  const ingestasAMedida = useIngestasAMedida(profile.email);
   const { seleccion, paquetes, favoritasDelCoach } = useSeleccionDeRecetas(profile.email);
   const swapPrefs: AlternativePrefs = useMemo(() => ({
     allergies:         onboarding?.allergies ?? [],
@@ -891,8 +895,9 @@ export default function NutritionScreen({ profile, pendingRecipe, onConsumedPend
       intakeType: swapContext?.slot,
       search: swapSearch.trim() || undefined,
       limit: 40,
+      ...(swapCerradas ? { soloEstas: swapCerradas } : {}),
     });
-  }, [swapSourceRecipe, swapPool, swapPrefs, swapContext?.slot, swapSearch, viewDate, objetivoHoy.dietaBase?.id]);
+  }, [swapSourceRecipe, swapPool, swapPrefs, swapContext?.slot, swapSearch, viewDate, objetivoHoy.dietaBase?.id, swapCerradas]);
 
   // Pestañas de tipo de plato: el atleta que no quiere otro batido necesita ver
   // de un vistazo qué otras familias hay disponibles, no rebuscar en la lista.
@@ -1565,6 +1570,13 @@ export default function NutritionScreen({ profile, pendingRecipe, onConsumedPend
     setSwapSearch('');
     setSwapLoading(true);
     setSwapPool([]);
+    // Si el coach cerró las recetas de esta comida, solo se ofrecen esas: lo
+    // mismo que en Mi menú (Dani, 12-2026). Con paquetes por días, las de ese día.
+    const posicion = selectedDiet?.meals.findIndex(m => m.id === mealId) ?? -1;
+    const delCoach = idsCerrados(recetasDeIngestaEnDieta(ingestasAMedida, slot, posicion), paquetes, {
+      slot, dias: [diaSemanaDe(viewDate)], suyas: recipes.filter(r => r.ownerId === profile.userId).map(r => r.id),
+    });
+    setSwapCerradas(delCoach ? new Set(delCoach) : null);
 
     // La receta origen puede venir del recetario importado, que getRecipes()
     // excluye a propósito para no bajarse 8.850 documentos. Antes se buscaba
@@ -1576,7 +1588,10 @@ export default function NutritionScreen({ profile, pendingRecipe, onConsumedPend
     // El pool ANTES era solo `recipes` (las recetas del coach y del atleta, un
     // puñado): el recetario entero quedaba fuera del "Cambiar comida". Ahora se
     // trae el bloque del recetario correspondiente al momento del día.
-    const recetario = slot != null
+    const recetario = slot != null && delCoach
+      // Entran por id, aunque ya no estén asignadas a esta comida en el recetario.
+      ? (await queryRecetasForGenerator(slot, Infinity, undefined, undefined, undefined, delCoach).catch(() => [] as Recipe[])).filter(r => delCoach.includes(r.id))
+      : slot != null
       ? await queryRecetasForGenerator(slot, 300, listaMenu, tambienEnLaMuestra(seleccion, paquetes, recetasFijasDelMenu(swapPrefs)), filtroDuro({ ...swapPrefs, allergies: swapPrefs.allergies ?? [], seleccion })).catch(() => [] as Recipe[])
       : [];
     setSwapPool([...recetario, ...recipes]);
@@ -1587,6 +1602,7 @@ export default function NutritionScreen({ profile, pendingRecipe, onConsumedPend
     setSwapContext(null);
     setSwapSourceRecipe(null);
     setSwapPool([]);
+    setSwapCerradas(null);
     setSwapDishFilter(null);
     setSwapSearch('');
   };
@@ -3167,7 +3183,7 @@ export default function NutritionScreen({ profile, pendingRecipe, onConsumedPend
             <div className="px-4 pb-3 space-y-3">
               {swapSourceRecipe && (
                 <div className="font-sans text-caption text-ink-2">
-                  Parecidas en calorías a <span className="text-ink font-bold">{swapSourceRecipe.name}</span>
+                  {swapCerradas ? 'Las que te dejó tu entrenador en vez de ' : 'Parecidas en calorías a '}<span className="text-ink font-bold">{swapSourceRecipe.name}</span>
                   {' · '}
                   <span className="font-mono text-accent-ink">{Math.round(macrosDeReceta(swapSourceRecipe).kcal)} kcal</span>
                 </div>
@@ -3223,6 +3239,7 @@ export default function NutritionScreen({ profile, pendingRecipe, onConsumedPend
                 <div className="text-center py-10 font-sans text-label text-ink-2 italic">
                   {swapSearch || swapDishFilter
                     ? 'Ninguna alternativa coincide con este filtro.'
+                    : swapCerradas ? 'Tu entrenador no te ha dejado más opciones para esta comida.'
                     : 'Sin alternativas parecidas que respeten tus alergias y preferencias.'}
                 </div>
               ) : visibleSwapCandidates.map(alt => (

@@ -130,6 +130,9 @@ function dia(n: number, items: DietCompletionLog['meals'][number]['items'], comi
 
 function sembrar(qc: QueryClient) {
   const fijo = (key: readonly unknown[], data: unknown) => qc.setQueryData(key, data);
+  // `?cerradas=1`: el coach cerró las recetas de la Comida → «Cambiar comida»
+  // solo ofrece esas (la pasta, que no se parece en kcal, y el bowl).
+  const cerradas = new URLSearchParams(window.location.search).has('cerradas');
   fijo(['dietsForAthlete', EMAIL], [DIETA]);
   fijo(['athleteDietConfig', EMAIL], { athleteId: EMAIL, activeDietIds: [DIETA.id] } as AthleteDietConfig);
   // `?batch=1`: cocina en tandas → Nutrición abre en «Mi semana».
@@ -141,12 +144,25 @@ function sembrar(qc: QueryClient) {
   fijo(['recipes', PERFIL.userId], RECETAS);
   fijo(['recipeFavorites', EMAIL], { athleteId: EMAIL, recipeIds: [] });
   fijo(['onboarding', EMAIL], { allergies: [], dislikedFoods: [], likedFoods: [], meals: [] });
-  fijo(reglasDeRecetaKey(EMAIL), { athleteId: EMAIL, reglas: [] });
+  fijo(reglasDeRecetaKey(EMAIL), {
+    athleteId: EMAIL, reglas: [],
+    ...(cerradas ? { ingestas: { '1_3': { recetas: { recetas: [{ id: 'r_pasta', nombre: 'Pasta boloñesa con queso' }, { id: 'r_bowl', nombre: 'Bowl de pollo y arroz' }] } } } } : {}),
+  });
   fijo(accesoGlobalKey, null);
   fijo(['catalogoAlimentos'], CATALOGO);
   fijo(['offIndice'], OFF);
   fijo(['offProducto', OFF[0].c], { c: OFF[0].c, n: 'Saucee', b: 'Action', k: 298, p: 1.2, h: 12, g: 27, az: 9, sat: 3.1, sal: 1.8, s: 15 });
   for (let n = 0; n <= 8; n++) fijo(['dietCompletionLog', EMAIL, haceDias(-n)], null);
+  if (cerradas) {
+    fijo(['dietCompletionLog', EMAIL, haceDias(0)], {
+      id: `${EMAIL}_${haceDias(0)}`, athleteId: EMAIL, date: haceDias(0), dietId: DIETA.id, budget: DIETA.budget, doneItemIds: [],
+      meals: [
+        { id: 'd_des', name: 'Desayuno', slot: 1, items: [] },
+        { id: 'd_com', name: 'Comida', slot: 3, items: [{ category: 'HC', foodLabel: 'Arroz con pechuga de pollo', quantity: 1, originRecipeId: 'r_arroz', nutrientes: { kcal: 459, p: 37, hc: 47, g: 15 } }] },
+        { id: 'd_cen', name: 'Cena', slot: 5, items: [] },
+      ],
+    } as DietCompletionLog);
+  }
   const desde = haceDias(30);
   const historial = [
     dia(1, [{ category: 'GRASA', foodLabel: '15g crema de frutos secos (cacahuete, pistacho, almendras...)', quantity: 1, baseGrams: 15, origen: { tipo: 'catalogo', id: 'f5' } }]),

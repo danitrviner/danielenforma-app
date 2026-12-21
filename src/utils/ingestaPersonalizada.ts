@@ -324,6 +324,18 @@ export type IngestasAMedida = Record<string, IngestaAMedida>;
 
 export const claveDeIngesta = (sl: Pick<MealSlotSpec, 'slot'>, i: number): string => `${i}_${sl.slot}`;
 
+/** Las recetas que el coach dejó para una comida de la DIETA del día (el
+ *  diario), que no siempre tiene las mismas comidas que el menú: primero la
+ *  misma posición y franja; si no, la única ingesta de esa franja con recetas.
+ *  Con dos comidas de la misma franja y ninguna en esa posición no se adivina. */
+export function recetasDeIngestaEnDieta(ingestas: IngestasAMedida | undefined, slot: number | undefined, i: number): RecetasDeIngesta | undefined {
+  if (!ingestas || slot == null) return undefined;
+  const exacta = ingestas[claveDeIngesta({ slot }, i)]?.recetas;
+  if (exacta) return exacta;
+  const deLaFranja = Object.entries(ingestas).filter(([clave, v]) => clave.endsWith(`_${slot}`) && !!v.recetas);
+  return deLaFranja.length === 1 ? deLaFranja[0][1].recetas : undefined;
+}
+
 /** Lo que hay que guardar de las ingestas del editor (solo las que llevan algo). */
 export function ingestasDeSlots(slots: readonly MealSlotSpec[]): IngestasAMedida {
   const out: IngestasAMedida = {};

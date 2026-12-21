@@ -117,6 +117,10 @@ export interface AlternativeOptions {
   dietId?: string | null;
   /** Texto de búsqueda libre sobre el nombre. */
   search?: string;
+  /** Las recetas que el coach cerró para esa comida: solo se ofrecen esas, y
+   *  todas (sin margen de kcal ni filtros de gusto: las eligió él). Alergias,
+   *  salud y tipo de dieta siguen mandando, como en el menú (`rankCerradas`). */
+  soloEstas?: ReadonlySet<string>;
   /** Solo recetas aptas para tupper. */
   onlyTupper?: boolean;
 }
@@ -174,6 +178,7 @@ export function findRecipeAlternatives(
     dias,
     ambito = 'cambios',
     dietId,
+    soloEstas,
   } = options;
 
   // 10-2026: se empareja por kcal y gramos. Mismas proporciones que antes con
@@ -194,9 +199,21 @@ export function findRecipeAlternatives(
 
   const scored: RecipeAlternative[] = [];
 
-  const { pool: enLista, conTiempo } = aplicarSeleccion(pool, prefs, { dietId, dias, ambito });
+  const { pool: enLista, conTiempo } = soloEstas
+    ? { pool: pool.filter(r => soloEstas.has(r.id)), conTiempo: true }
+    : aplicarSeleccion(pool, prefs, { dietId, dias, ambito });
   for (const r of enLista) {
     if (r.id === source.id) continue;
+
+    if (soloEstas) {
+      if (allergies.some(f => ingredientMatch(r, f)) || violatesHealthConditions(r, prefs.conditions) || violatesDietType(r, prefs.dietType)) continue;
+      if (nSearch && !norm(r.name).includes(nSearch)) continue;
+      const m = macrosDeReceta(r);
+      if (m.kcal <= 0) continue;
+      const kcalDrift = Math.abs(m.kcal - sourceM.kcal);
+      scored.push({ recipe: r, dishType: dishType(r), macros: m, kcalDrift, score: kcalDrift / 100 - (favorites.has(r.id) ? 3 : 0) });
+      continue;
+    }
 
     // ── Filtros duros ────────────────────────────────────────────────────────
     // Las alergias van primero y no las relaja ninguna opción: ofrecer un
