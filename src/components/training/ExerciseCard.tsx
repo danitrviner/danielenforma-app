@@ -20,7 +20,7 @@ import {
 import { rirPautadoPorSerie } from '../../utils/setPrefill';
 import RestRing from './RestRing';
 import { MOTIVOS_SALTAR, conMotivo, motivoDeLaNota } from '../../utils/saltarEjercicio';
-import { sugerirCarga, consejoEnVivo } from '../../utils/cargaSugerida';
+import { sugerirCarga, consejoEnVivo, type SerieHecha } from '../../utils/cargaSugerida';
 import { consejoDeDiaMalo } from '../../utils/diaMalo';
 import type { TipoDeSemana } from '../../utils/tipoDeSemana';
 import MarcaDeReferencia from './MarcaDeReferencia';
@@ -66,6 +66,8 @@ interface Props {
   onToggleReferencia?: (marcada: boolean) => void;
   /** P12: salto real de carga del ejercicio, sacado de su historial. */
   saltoKg?: number | null;
+  /** Las sesiones de antes de la última (`sesionesPreviasDe`): qué pesos ya superó. */
+  anteriores?: SerieHecha[][];
   /** F6: el atleta no ha hecho nunca este ejercicio. */
   esNuevo?: boolean;
   /** F7a: semana de descarga, puente o vuelta de parón. En ellas no se sugiere subir carga. */
@@ -103,7 +105,7 @@ export default React.memo(function ExerciseCard({
   onUpdateSet, onMarkDone, onAddRow, noteValue, onNoteChange,
   restTimer, onSkipRest, onAddRestSeconds,
   videoTargetRef, setEditorTargetRef, firstSetRowTargetRef, cambios,
-  onCerrarEjercicio, nuevaReferencia = false, onToggleReferencia, saltoKg, esNuevo = false, tipoSemana,
+  onCerrarEjercicio, nuevaReferencia = false, onToggleReferencia, saltoKg, anteriores, esNuevo = false, tipoSemana,
   fuera = false, variantes, onCambiar, cambiadoDe, onDeshacerCambio,
 }: Props) {
   const [hojaCambio, setHojaCambio] = React.useState(false);
@@ -129,7 +131,7 @@ export default React.memo(function ExerciseCard({
     previousSets: previa?.sets,
   });
 
-  const sugerencia = React.useMemo(() => sugerirCarga(we, previa, saltoKg, tipoSemana, fuera), [we, previa, saltoKg, tipoSemana, fuera]);
+  const sugerencia = React.useMemo(() => sugerirCarga(we, previa, saltoKg, tipoSemana, fuera, anteriores), [we, previa, saltoKg, tipoSemana, fuera, anteriores]);
   const consejo = React.useMemo(() => consejoEnVivo(we, exSets, saltoKg, tipoSemana, fuera), [we, exSets, saltoKg, tipoSemana, fuera]);
   // F23: una fila sin repeticiones no se marca; se avisa junto a ella.
   const { sinReps, marcar } = useMarcarSerie(exSets, onMarkDone);

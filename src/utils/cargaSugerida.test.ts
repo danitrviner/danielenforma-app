@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { WorkoutExercise, WorkoutEntryLog } from '../types';
-import { sugerirCarga, consejoEnVivo, rangoDeReps, saltoReal, pasoDeSubida, veredictoDeSerie, serieDeReferencia, repsAlRirPautado } from './cargaSugerida';
+import { WorkoutExercise, WorkoutEntryLog, WorkoutLog } from '../types';
+import { entradasDeLaUltimaVez, prefillWorkoutSets } from './setPrefill';
+import { sugerirCarga, consejoEnVivo, rangoDeReps, saltoReal, pasoDeSubida, veredictoDeSerie, serieDeReferencia, repsAlRirPautado, sesionesPreviasDe } from './cargaSugerida';
 
 const we: WorkoutExercise = { exerciseId: 'press', order: 0, sets: 3, reps: '8-12', rir: 2, restSeconds: 120 };
 const log = (sets: [number, number, number][]): WorkoutEntryLog => ({
@@ -271,5 +272,55 @@ describe('fuera de su gimnasio (17-11-2026)', () => {
       { entries: [{ exerciseId: 'ex1', sets: [{ weight: 81, repsDone: 8, rir: 2, fuera: true }, { weight: 82, repsDone: 8, rir: 2, fuera: true }] }] },
     ];
     expect(saltoReal(logs, 'ex1')).toBe(5);
+  });
+});
+
+describe('se sube desde el peso ya superado, no desde el de la última vez (22-12-2026)', () => {
+  const we: WorkoutExercise = { exerciseId: 'katana', order: 0, sets: 3, reps: '10-12', rir: 1, restSeconds: 90 };
+  const dia = (date: string, series: [number, number][], extra: Partial<WorkoutEntryLog> = {}, fuera = false): WorkoutLog => ({
+    id: date, athleteId: 'a', workoutId: 'w', assignmentId: date, date, completedAt: `${date}T10:00:00Z`,
+    ...(fuera ? { fuera } : {}),
+    entries: [{ exerciseId: 'katana', sets: series.map(([weight, repsDone]) => ({ weight, repsDone, rir: 1 })), ...extra }],
+  });
+  const HOY = '2026-12-21';
+  const sugerir = (logs: WorkoutLog[]) => {
+    const previa = entradasDeLaUltimaVez(logs, HOY).find(e => e.exerciseId === 'katana');
+    return sugerirCarga(we, previa, saltoReal(logs, 'katana'), null, false, sesionesPreviasDe(logs, 'katana', HOY));
+  };
+  const cinco = dia('2026-11-30', [[5, 12], [5, 12], [5, 12]]);
+  const tres = dia('2026-12-07', [[3, 12], [3, 12], [3, 12]]);
+
+  it('el caso real: 5×12, luego 3×12 → 6 kg, no 4; y la tabla llega igual', () => {
+    const r = sugerir([cinco, tres]);
+    expect(r.series).toEqual(Array(3).fill({ peso: 6, reps: 10 }));
+    expect(r.resumen).toContain('Hace poco ya llegaste al tope de repeticiones con 5 kg');
+    expect(r.resumen).toContain('pruebes con 6 kg');
+    const logs = [tres, cinco];
+    const [filas] = prefillWorkoutSets({ id: 'w', name: 'A', exercises: [we] } as never, entradasDeLaUltimaVez(logs, HOY),
+      id => saltoReal(logs, id), null, false, id => sesionesPreviasDe(logs, id, HOY));
+    expect(filas.map(f => f.weight)).toEqual(['6', '6', '6']);
+  });
+
+  it('serie a serie: cada una sube desde su propio peso superado', () => {
+    const r = sugerir([dia('2026-11-30', [[20, 12], [30, 12], [30, 12]]), dia('2026-12-07', [[20, 12], [20, 12], [20, 12]])]);
+    expect(r.series.map(s => s?.peso)).toEqual([22.5, 32.5, 32.5]);
+  });
+
+  it('un peso más alto con el que NO llegó al tope no cuenta', () => {
+    expect(sugerir([dia('2026-11-30', [[5, 9], [5, 9], [5, 9]]), tres]).series[0]).toEqual({ peso: 4, reps: 10 });
+  });
+
+  it('si la última vez no llegó al tope, manda esa sesión', () => {
+    expect(sugerir([cinco, dia('2026-12-07', [[3, 10], [3, 10], [3, 10]])]).series).toEqual([null, null, null]);
+  });
+
+  it('no mira más allá de una máquina nueva, una molestia, otro gimnasio o 4 semanas', () => {
+    const cuatro = { peso: 4, reps: 10 };
+    const series: [number, number][] = [[3, 12], [3, 12], [3, 12]];
+    expect(sugerir([cinco, dia('2026-12-07', series, { nuevaReferencia: true })]).series[0]).toEqual(cuatro);
+    expect(sugerir([cinco, dia('2026-12-07', series, { queParo: 'molestia', molestia: 5 })]).series[0]).toEqual(cuatro);
+    expect(sugerir([cinco, dia('2026-12-07', series, { note: 'El codo izquierdo me dolía un poco' })]).series[0]).toEqual(cuatro);
+    expect(sugerir([dia('2026-11-30', [[5, 12], [5, 12], [5, 12]], {}, true), tres]).series[0]).toEqual(cuatro);
+    expect(sugerir([dia('2026-11-08', [[5, 12], [5, 12], [5, 12]]), tres]).series[0]).toEqual(cuatro);
   });
 });

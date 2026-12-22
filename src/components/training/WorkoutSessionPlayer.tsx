@@ -27,7 +27,7 @@ import ExerciseCloseCard from './ExerciseCloseCard';
 import ParejaAlternaCard, { type LadoDePareja } from './ParejaAlternaCard';
 import { paginasDeSesion, siguienteTurno, descansoTrasTurno } from '../../utils/seriesAlternas';
 import { llevaSegmentos } from '../../utils/tecnicaDeSerie';
-import { saltoReal } from '../../utils/cargaSugerida';
+import { saltoReal, sesionesPreviasDe } from '../../utils/cargaSugerida';
 import AvisoDeRetoEnSesion from './AvisoDeRetoEnSesion';
 import { ListaDeNovedades } from './NovedadesDeSemana';
 import type { NovedadesDeLaSesion } from '../../utils/planificadorProgresion';
@@ -587,6 +587,14 @@ export default function WorkoutSessionPlayer({
     [logs, activeWorkout.exercises],
   );
 
+  // Las sesiones de antes de la última: qué pesos ya superó en cada ejercicio.
+  const anteriores = useMemo(
+    () => new Map(activeWorkout.exercises.map(we => [
+      we.exerciseId, sesionesPreviasDe(logs, we.exerciseId, activeAssignment.date),
+    ])),
+    [logs, activeWorkout.exercises, activeAssignment.date],
+  );
+
   // F6: ejercicios que el atleta no ha registrado nunca. Uno que solo ha
   // saltado con motivo (entrada sin series, F19) sigue siendo un estreno.
   const yaHechos = useMemo(
@@ -717,6 +725,7 @@ export default function WorkoutSessionPlayer({
         noteValue={exerciseNoteInputs[exIdx] || ''}
         onNoteChange={cb.onNoteChange}
         saltoKg={saltos.get(we.exerciseId)}
+        anteriores={anteriores.get(we.exerciseId)}
         esNuevo={!isEditingCompleted && !yaHechos.has(we.exerciseId)}
         tipoSemana={tipoSemana}
         nuevaReferencia={referenciasNuevas?.[exIdx] ?? false}
@@ -774,6 +783,7 @@ export default function WorkoutSessionPlayer({
         onToggleReferencia: marcarReferenciaNueva && !isEditingCompleted ? cb.onToggleReferencia : undefined,
         cambios: avisoSesion?.datos.porEjercicio[exIdx],
         saltoKg: saltos.get(we.exerciseId),
+        anteriores: anteriores.get(we.exerciseId),
         esNuevo: !isEditingCompleted && !yaHechos.has(we.exerciseId),
       };
     };

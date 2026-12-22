@@ -1,6 +1,6 @@
 import type { Exercise, ExperienceLevel, Mesocycle, MuscleGroup, Workout, WorkoutAssignment, WorkoutLog } from '../types.js';
 import { cicloDiasDeMeso } from './asignacionMesociclo.js';
-import { rangoDeReps, repsAlRirPautado, saltoReal, serieDeReferencia, veredictoDeSerie } from './cargaSugerida.js';
+import { rangoDeReps, repsAlRirPautado, saltoReal, serieDeReferencia, sesionesPreviasDe, veredictoDeSerie } from './cargaSugerida.js';
 import type { ZonaIem } from './cdg/zonas.js';
 import { semanasDeCalendarioEnDescarga } from './cierreMesociclo.js';
 import { finDeBloque } from './finDeBloque.js';
@@ -293,15 +293,16 @@ export function empujonDelObjetivo(o: {
       const filas = expandSetGroups(we);
       const previas = seriesPrincipales(previa.sets);
       const salto = saltoReal(o.logs as WorkoutLog[], base.exerciseId);
+      const anteriores = sesionesPreviasDe(o.logs, base.exerciseId, addDays(o.hoy, 1));
       filas.forEach((fila, i) => {
         const prev = serieDeReferencia(previas, i);
         const rango = rangoDeReps(fila.reps);
         if (!prev || !rango || !(prev.weight > 0) || !(prev.repsDone > 0)) return;
-        const v = veredictoDeSerie(prev, fila, salto);
+        const v = veredictoDeSerie(prev, fila, salto, anteriores.map(s => serieDeReferencia(s, i)));
         const nombre = enFrase(ex.name);
         let c: Omit<Empujon, 'exerciseId' | 'nombre'>;
         if (v?.que === 'subir') {
-          c = { tipo: 'sube', faltan: 0, peso: prev.weight, pesoNuevo: v.peso, texto: `En ${nombre} ya te toca subir: prueba con ${kg(v.peso)}.` };
+          c = { tipo: 'sube', faltan: 0, peso: v.superado ?? prev.weight, pesoNuevo: v.peso, texto: `En ${nombre} ya te toca subir: prueba con ${kg(v.peso)}.` };
         } else {
           const sinMargen = prev.rirApuntado !== true && (!!prev.alFallo || prev.rir < fila.rir);
           const reps = repsAlRirPautado(prev, fila.rir);

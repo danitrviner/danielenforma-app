@@ -7,7 +7,7 @@ import { expandSetGroups } from '../../utils/setGroups';
 import { generateWarmup } from '../../utils/warmup/WarmupGenerator';
 import { parseTargetReps } from '../../utils/warmup/WarmupEngine';
 import { seriesPrincipales } from '../../utils/seriesPrincipales';
-import { sugerirCarga, consejoEnVivo } from '../../utils/cargaSugerida';
+import { sugerirCarga, consejoEnVivo, type SerieHecha } from '../../utils/cargaSugerida';
 import { consejoDeDiaMalo } from '../../utils/diaMalo';
 import PistaDePesoFuera from './PistaDePesoFuera';
 import { pausaEntreTurnos, siguienteTurno, turnosDePareja } from '../../utils/seriesAlternas';
@@ -53,6 +53,8 @@ export interface LadoDePareja {
   cambios?: string[];
   /** P12: salto real de carga del ejercicio. */
   saltoKg?: number | null;
+  /** Las sesiones de antes de la última (`sesionesPreviasDe`): qué pesos ya superó. */
+  anteriores?: SerieHecha[][];
   /** F6: el atleta no ha hecho nunca este ejercicio. */
   esNuevo?: boolean;
 }
@@ -97,7 +99,7 @@ export default function ParejaAlternaCard({ lados, restTimer, onSkipRest, onAddR
         targetReps: parseTargetReps(expanded[0]?.reps ?? l.we.reps),
         previousSets: previa?.sets,
       }),
-      sugerencia: sugerirCarga(l.we, previa, l.saltoKg, tipoSemana, fuera),
+      sugerencia: sugerirCarga(l.we, previa, l.saltoKg, tipoSemana, fuera, l.anteriores),
       consejo: consejoEnVivo(l.we, l.exSets, l.saltoKg, tipoSemana, fuera),
       // Con referencia nueva no se compara con la última vez (es otra tarea).
       diaMalo: l.nuevaReferencia || !previa ? null : consejoDeDiaMalo(l.exSets, previa),
