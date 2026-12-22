@@ -26,7 +26,7 @@ import {
   sesionesPendientes, ultimaVez, ultimasDosVeces, serieTop, superaA, referenciaDe,
   recordDeReps, tablaDeRecords, seguroParaAmrap, esGuiado,
 } from './planDeLaSemana.js';
-import { saltoReal, veredictoDeSerie } from './cargaSugerida.js';
+import { saltoReal, sesionesPreviasDe, veredictoDeSerie } from './cargaSugerida.js';
 import { estrellasDe, gruposDeLasZonas } from './hipotesisDeBloque/tiposDeBloque.js';
 
 export const SCORE_RENDIMIENTO = {
@@ -218,6 +218,7 @@ export function opcionesDeRendimiento(input: EntradaRendimiento): ChallengeOptio
           { weight: c.top.weight, repsDone: c.top.reps, rir: c.top.rir, alFallo: c.top.alFallo, rirApuntado: c.top.rirApuntado },
           { reps: c.ej.prescripcion.reps, rir: c.ej.prescripcion.rir },
           saltoReal(workoutLogs, c.ej.exerciseId),
+          sesionesPreviasDe(workoutLogs, c.ej.exerciseId, today).flat(),
         ),
       }))
       // En el tope pero sin margen (más justo de lo pautado, o al fallo): ni
@@ -234,15 +235,20 @@ export function opcionesDeRendimiento(input: EntradaRendimiento): ChallengeOptio
       // con RIR 1 pautado son 11): ahí «ya en el tope» no sería verdad.
       const enElTope = c.top.reps >= hi ? 'ya en el tope' : 'y te sobraban repeticiones para el tope';
       if (veredicto?.que === 'subir') {
+        // Si ya superó más peso en una sesión anterior, se sube desde ese.
+        const desde = veredicto.superado ?? c.top.weight;
+        const historia = veredicto.superado != null
+          ? `Hace poco ya llegaste al tope con ${fmtKg(desde)}`
+          : `La última vez: ${fmtKg(c.top.weight)} × ${c.top.reps}, ${enElTope}`;
         options.push(meta({
           kind: 'doble_progresion',
           score: SCORE_RENDIMIENTO.dobleProgresion,
           difficulty: tuning.label,
-          title: `${c.ej.nombre}: toca subir de ${fmtKg(c.top.weight)}`,
-          description: `Rango ${lo}-${hi}. La última vez: ${fmtKg(c.top.weight)} × ${c.top.reps}, ${enElTope}. Esta semana sube al siguiente peso y saca al menos ${lo} repeticiones. Así se progresa.`,
+          title: `${c.ej.nombre}: toca subir de ${fmtKg(desde)}`,
+          description: `Rango ${lo}-${hi}. ${historia}. Esta semana sube al siguiente peso y saca al menos ${lo} repeticiones. Así se progresa.`,
           reason: `Doble progresión: llegó al tope del rango en ${c.ej.nombre} (${c.sesion.nombre})`,
           metric: {
-            unit: 'reps', target: lo, baseline: c.top.reps, subirDe: c.top.weight,
+            unit: 'reps', target: lo, baseline: c.top.reps, subirDe: desde,
             exerciseId: c.ej.exerciseId, exerciseName: c.ej.nombre,
             workoutId: c.sesion.workoutId, workoutName: c.sesion.nombre,
             assignmentId: c.sesion.assignmentId, sessionDate: c.sesion.date,

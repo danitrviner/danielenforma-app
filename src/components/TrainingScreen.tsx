@@ -21,7 +21,7 @@ import {
   alternarSesionFuera, cambiarPrerrelleno, esSesionFuera, fueraAlAbrir, serieConFuera, sesionesPendientesDeLaSemana,
 } from '../utils/sesionFuera';
 import { getPlanSemanal, guardarSesionesFuera } from '../db/planSemanal';
-import { saltoReal } from '../utils/cargaSugerida';
+import { saltoReal, sesionesPreviasDe } from '../utils/cargaSugerida';
 import { conEstadoReal } from '../utils/estadoDeAsignacion';
 import { mesocycleWeekNumber, resolverEjercicioDelMeso } from '../utils/progression';
 import { marcarRetoParaReevaluar } from '../hooks/useRetoDeLaSemana';
@@ -481,7 +481,8 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
     // F7a: en descarga, puente y vuelta de parón la tabla no llega con la
     // carga subida; se repite lo de la última vez.
     const semana = meso ? mesocycleWeekNumber(meso.startDate, assignment.date, cicloDiasDeMeso(meso)) : 0;
-    const prerrellenadas = prefillWorkoutSets(wo, entries, id => saltoReal(logs, id), tipoDeSemana(meso, semana));
+    const prerrellenadas = prefillWorkoutSets(wo, entries, id => saltoReal(logs, id), tipoDeSemana(meso, semana), false,
+      id => sesionesPreviasDe(logs, id, assignment.date));
     // Fuera de su gimnasio: peso vacío y el objetivo del rango. Lo es si el
     // atleta la marcó en el panel de la semana (con el ajuste activado).
     const prerrellenadasFuera = prefillWorkoutSets(wo, entries, id => saltoReal(logs, id), tipoDeSemana(meso, semana), true);
@@ -757,7 +758,8 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
     if (!actual || (playerSets[exIdx] ?? []).some(s => s.done)) return;
     setActiveWorkout({ ...activeWorkout, exercises: activeWorkout.exercises.map(we => (we === actual ? nuevo : we)) });
     setOriginales(prev => { const next = [...prev]; next[exIdx] = original; return next; });
-    const [filas] = prefillWorkoutSets({ ...activeWorkout, exercises: [nuevo] }, prevEntries, id => saltoReal(logs, id), tipoSemanaActiva, fuera);
+    const [filas] = prefillWorkoutSets({ ...activeWorkout, exercises: [nuevo] }, prevEntries, id => saltoReal(logs, id), tipoSemanaActiva, fuera,
+      id => sesionesPreviasDe(logs, id, activeAssignment?.date ?? hoyIsoLocal()));
     setPlayerSets(prev => { const next = [...prev]; next[exIdx] = filas ?? []; return next; });
     // «Otra máquina» era del ejercicio de antes.
     setReferenciasNuevas(prev => { const next = [...prev]; next[exIdx] = false; return next; });

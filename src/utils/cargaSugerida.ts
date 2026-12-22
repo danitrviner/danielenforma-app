@@ -2,7 +2,8 @@ import { WorkoutExercise, WorkoutEntryLog, WorkoutLog } from '../types.js';
 import { expandSetGroups } from './setGroups.js';
 import { seriesPrincipales } from './tecnicaDeSerie.js';
 import type { TipoDeSemana } from './tipoDeSemana.js';
-import { esSerieFuera } from './sesionFuera.js';
+import { esSerieFuera, esSesionFuera } from './sesionFuera.js';
+import { addDays } from './trainingWeek.js';
 
 /* Doble progresión: se sube la carga cuando el atleta llegó al TOPE del rango
    de repeticiones A RIR PAUTADO. Si no llegó, se repite la carga y se busca
@@ -111,7 +112,57 @@ export function repsAlRirPautado(
 /** Lo que toca con una serie que llegó al tope del rango con margen. */
 export type Veredicto =
   /** Sube: `peso` es la carga nueva y `reps` el mínimo del rango. */
-  { que: 'subir'; peso: number; reps: number };
+  { que: 'subir'; peso: number; reps: number;
+    /** El peso ya superado en una sesión ANTERIOR a la última, si la subida sale de él. */
+    superado?: number };
+
+/* ── El peso que ya superó (22-12-2026) ────────────────────────────────────
+   La app solo miraba la última sesión. Una atleta hizo tríceps katana con
+   5 kg × 12, a la semana siguiente 3 × 12, y a la tercera se le dijo «prueba
+   con 4 kg»: una subida que en realidad era bajar. Si la última vez llegó al
+   tope, se sube desde el peso MÁS ALTO con el que haya llegado al tope hace
+   poco, no desde el de la última vez. Si la última vez NO llegó al tope, manda
+   esa sesión: con menos peso y sin llegar, hoy no toca pedirle más. */
+
+/** ¿Le molestó algo ese día? Lo marcó, o lo escribió en la nota («el codo me
+ *  dolía un poco»), que es lo que hace casi siempre. Ante la duda, no se le
+ *  empuja a volver al peso de antes. */
+function huboMolestia(entry: Pick<WorkoutEntryLog, 'queParo' | 'molestia' | 'note'>): boolean {
+  return entry.queParo === 'molestia' || (entry.molestia ?? 0) > 0
+    || /dolor|dol[ií]|duele|molest|pinchaz|lesi[oó]n/i.test(entry.note ?? '');
+}
+
+/** Cuánto atrás se mira, desde la última sesión del ejercicio. */
+const DIAS_PESO_SUPERADO = 28;
+
+/**
+ * Las series de las sesiones anteriores a la última de un ejercicio (la más
+ * reciente primero), para saber qué pesos ya superó. Se corta en una máquina
+ * nueva (`nuevaReferencia`: lo de antes no se compara) y en una molestia (bajar
+ * peso por dolor no es un despiste). Las sesiones fuera de su gimnasio no cuentan.
+ */
+export function sesionesPreviasDe(
+  logs: readonly WorkoutLog[], exerciseId: string, antesDe: string, sinLogId?: string,
+): SerieHecha[][] {
+  const out: SerieHecha[][] = [];
+  let desde: string | null = null;
+  const anteriores = logs
+    .filter(l => l.date < antesDe && l.id !== sinLogId && !esSesionFuera(l))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  for (const log of anteriores) {
+    if (desde && log.date < desde) break;
+    const entry = log.entries.find(e => e.exerciseId === exerciseId);
+    if (!entry) continue;
+    if (huboMolestia(entry)) break;
+    const series = seriesPrincipales(entry.sets);
+    if (series.some(s => s.repsDone > 0)) {
+      if (desde) out.push(series);
+      else desde = addDays(log.date, -DIAS_PESO_SUPERADO); // la última: ya es `previa`
+    }
+    if (entry.nuevaReferencia) break;
+  }
+  return out;
+}
 
 /**
  * EL criterio de «toca subir», uno solo para toda la app (F7c, 17-11-2026):
@@ -129,6 +180,8 @@ export type Veredicto =
  */
 export function veredictoDeSerie(
   prev: SerieHecha | undefined, pauta: { reps: string; rir: number }, salto?: number | null,
+  /** Esa serie en sesiones anteriores (`sesionesPreviasDe`): se sube desde el peso más alto ya superado. */
+  anteriores: readonly (SerieHecha | undefined)[] = [],
 ): Veredicto | null {
   const rango = rangoDeReps(pauta.reps);
   if (!prev || !rango || prev.weight <= 0) return null;
@@ -137,8 +190,9 @@ export function veredictoDeSerie(
   if (prev.rirApuntado !== true && (prev.alFallo || prev.rir < pauta.rir)) return null;
   const reps = repsAlRirPautado(prev, pauta.rir);
   if (reps < rango.max) return null;
-  const paso = pasoDeSubida(prev.weight, salto);
-  return { que: 'subir', peso: Math.round((prev.weight + paso) * 100) / 100, reps: rango.min };
+  const superado = Math.max(prev.weight, ...anteriores.map(s => (s && veredictoDeSerie(s, pauta) ? s.weight : 0)));
+  const peso = Math.round((superado + pasoDeSubida(superado, salto)) * 100) / 100;
+  return { que: 'subir', peso, reps: rango.min, ...(superado > prev.weight ? { superado } : {}) };
 }
 
 /**
@@ -164,6 +218,8 @@ export function sugerirCarga(
   semana?: TipoDeSemana | null,
   /** Sesión fuera del gimnasio habitual (utils/sesionFuera.ts). */
   fuera = false,
+  /** Las sesiones de antes de `previa` (`sesionesPreviasDe`). */
+  anteriores: readonly (readonly SerieHecha[])[] = [],
 ): CargaSugerida {
   const filas = expandSetGroups(we);
   // F7a: en descarga, puente y vuelta de parón no se sube. La semana es para
@@ -173,8 +229,10 @@ export function sugerirCarga(
   // que se le pide es el RIR.
   if (!previa || semana || fuera) return { series: filas.map(() => null), resumen: null };
   const previas = seriesPrincipales(previa.sets);
+  let superado = 0;
   const series = filas.map((fila, i) => {
-    const v = veredictoDeSerie(serieDeReferencia(previas, i), fila, salto);
+    const v = veredictoDeSerie(serieDeReferencia(previas, i), fila, salto, anteriores.map(s => serieDeReferencia(s, i)));
+    superado = Math.max(superado, v?.superado ?? 0);
     return v ? { peso: v.peso, reps: v.reps } : null;
   });
   const suben = series.filter((s): s is SerieSugerida => s !== null);
@@ -183,7 +241,7 @@ export function sugerirCarga(
   // En la voz del coach, no de la app (Dani, 28-10-2026): el atleta lo lee
   // como un consejo suyo, y por eso se hace más caso.
   const resumen = suben.length === filas.length && pesos.length === 1
-    ? `La última vez llegaste al tope de repeticiones con margen. Hoy quiero que pruebes con ${kg(pesos[0])} y vemos cómo va. Es normal que salgan menos repeticiones que la última vez.`
+    ? `${superado > 0 ? `Hace poco ya llegaste al tope de repeticiones con ${kg(superado)}` : 'La última vez llegaste al tope de repeticiones con margen'}. Hoy quiero que pruebes con ${kg(pesos[0])} y vemos cómo va. Es normal que salgan menos repeticiones que la última vez.`
     : `En ${suben.length} de ${filas.length} series llegaste al tope con margen. Ahí te he subido el peso: pruébalo y vemos cómo va. Es normal que salgan menos repeticiones.`;
   return { series, resumen };
 }
