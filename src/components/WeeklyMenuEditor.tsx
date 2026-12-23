@@ -12,7 +12,7 @@ import {
   MealItem, WeeklyMenu, MenuDay, WeekDay, FoodCategory, DietMode,
   Macros, MenuMeal,
 } from '../types';
-import { queryRecetasForGenerator, getRecipes, getRecipeById, getFoodItems, createWeeklyMenu, updateWeeklyMenu, publishWeeklyMenu, getRecipeFavorites, getNutritionProgram, getWeeklyMenusForAthlete, saveReglasDeReceta, saveAccesoGlobalARecetas } from '../dbService';
+import { queryRecetasForGenerator, getRecipes, getRecipeById, createRecipe, getFoodItems, createWeeklyMenu, updateWeeklyMenu, publishWeeklyMenu, getRecipeFavorites, getNutritionProgram, getWeeklyMenusForAthlete, saveReglasDeReceta, saveAccesoGlobalARecetas } from '../dbService';
 import { senalesDeCambios, type SenalesDeCambios } from '../utils/gustosDelAtleta';
 import { semanaDelPrograma, totalSemanas, ajustesDeLaSemana, aplicarAjustes, kcalDeDieta, gramosDeMantenimiento } from '../utils/semanasNutricion';
 import { hoyIsoLocal } from '../utils/trainingWeek';
@@ -41,6 +41,10 @@ import { fotoDeReceta } from '../utils/fotoDeReceta';
 import FotoDeReceta from './FotoDeReceta';
 import PaquetesDelGenerador from './PaquetesDelGenerador';
 import IngestasDelMenu from './IngestasDelMenu';
+import PlatoDelMenuCoach, { type AlcanceDeGuardado } from './menu/PlatoDelMenuCoach';
+import { comoPautadoDelCoach, recetaDelPlato } from '../utils/platoDelCoach';
+import { recetasDelAtletaKey } from '../hooks/useRecetasDelAtleta';
+import { pautadoDe } from '../utils/reajusteDelAtleta';
 const WEEK_DAYS: WeekDay[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const WEEK_DAY_FULL: Record<WeekDay, string> = {
   mon: 'Lunes', tue: 'Martes', wed: 'Miércoles', thu: 'Jueves', fri: 'Viernes', sat: 'Sábado', sun: 'Domingo',
@@ -449,6 +453,7 @@ export default function WeeklyMenuEditor({ athleteEmail, athleteUid, coachId, on
       // plato que ya no lleva arroz), y las kcal se quedaban con las del plato
       // viejo. Al cambiar de receta se caen las dos cosas y se recalcula.
       racionesExtra: undefined,
+      ajusteDelCoach: undefined,
       kcal: Math.round(pick.macros.kcal),
     };
 
@@ -532,6 +537,46 @@ export default function WeeklyMenuEditor({ athleteEmail, athleteUid, coachId, on
     }
   };
 
+  /* ── Abrir un plato y editarlo (12-2026) ─────────────────────────────────── */
+  const [platoAbierto, setPlatoAbierto] = useState<{ day: WeekDay; mealId: string } | null>(null);
+  const mismoPlatoQue = (a: MenuMeal, b: MenuMeal) =>
+    a.recipeId === b.recipeId && pautadoDe(a).scale === pautadoDe(b).scale && !a.mezcla;
+  const guardarPlato = (day: WeekDay, original: MenuMeal, prueba: MenuMeal, alcance: AlcanceDeGuardado) => {
+    const plato = comoPautadoDelCoach(prueba);
+    setMenu(prev => (prev ? {
+      ...prev,
+      days: prev.days.map(d => {
+        if (d.day !== day && alcance !== 'semana') return d;
+        let toca = false;
+        const meals = d.meals.map(m => {
+          if (d.day === day && m.id === original.id) { toca = true; return plato; }
+          if (alcance === 'semana' && d.day !== day && mismoPlatoQue(m, original)) {
+            toca = true;
+            return { ...plato, id: m.id, name: m.name, slot: m.slot, objetivo: m.objetivo, objetivoMacros: m.objetivoMacros };
+          }
+          return m;
+        });
+        return toca ? { ...d, meals } : d;
+      }),
+    } : prev));
+    setPlatoAbierto(null);
+    showToast(alcance === 'semana' ? 'Plato cambiado en todos los días que lo lleva. Guarda para que le llegue.' : 'Plato cambiado. Guarda para que le llegue.', 'success');
+  };
+  /* El plato, con los gramos que deja el coach, entre las recetas del atleta:
+     entra en sus menús como «las suyas» (favoritasConLasSuyas). */
+  const guardarComoPlatoSuyo = async (prueba: MenuMeal, nombre: string) => {
+    const receta = recipesById.get(prueba.recipeId);
+    const datos = receta && athleteUid ? recetaDelPlato(receta, comoPautadoDelCoach(prueba), nombre, athleteUid) : null;
+    if (!datos || !athleteUid) { showToast('Esta receta no se puede guardar como plato suyo.'); return; }
+    try {
+      await createRecipe(datos);
+      await queryClient.invalidateQueries({ queryKey: recetasDelAtletaKey(athleteUid) });
+      showToast(`«${datos.name}» guardado entre sus platos.`, 'success');
+    } catch {
+      showToast('No se ha podido guardar el plato. Inténtalo otra vez.');
+    }
+  };
+
   const openPicker = async (day: WeekDay, mealId: string, mealIdx: number) => {
     setPickerFor({ day, mealId });
     setPickerLoading(true);
@@ -592,6 +637,7 @@ export default function WeeklyMenuEditor({ athleteEmail, athleteUid, coachId, on
       soloFruta: undefined,
       ajuste: c.ajuste,
       racionesExtra: undefined,
+      ajusteDelCoach: undefined,
       kcal: Math.round(c.macros.kcal),
     };
     setPickerFor(null);
@@ -962,7 +1008,14 @@ export default function WeeklyMenuEditor({ athleteEmail, athleteUid, coachId, on
                       </div>
                       {day.meals.map((meal, mealIdx) => (
                         <div key={meal.id} className="bg-bg border border-hairline rounded-surface p-3">
-                          <div className="flex items-start gap-3">
+                          <div
+                            className={`flex items-start gap-3 ${!meal.soloFruta && meal.recipeId ? 'cursor-pointer' : ''}`}
+                            {...(!meal.soloFruta && meal.recipeId ? {
+                              role: 'button', tabIndex: 0, title: 'Editar plato',
+                              onClick: () => { setPickerFor(null); setPlatoAbierto({ day: day.day, mealId: meal.id }); },
+                              onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter') { setPickerFor(null); setPlatoAbierto({ day: day.day, mealId: meal.id }); } },
+                            } : {})}
+                          >
                             <div className="w-12 h-12 rounded-surface overflow-hidden flex-shrink-0 bg-raised border border-hairline">
                               <FotoDeReceta
                                 src={meal.recipeImage}
@@ -979,9 +1032,10 @@ export default function WeeklyMenuEditor({ athleteEmail, athleteUid, coachId, on
                               <p className="font-sans font-bold text-body-s text-ink leading-tight truncate">{meal.recipeName}</p>
                               <p className="font-mono text-caption text-ink-2 ">{meal.soloFruta ? 'Solo fruta' : fmtMacros(macrosDelPlato(meal))} · {meal.kcal} kcal</p>
                               {/* Lo que el repaso le hace al plato: que el coach no lo tome por un error. */}
-                              {(textoSin(meal) || meal.mediaRacion) && (
+                              {(textoSin(meal) || meal.mediaRacion || meal.ajusteDelCoach) && (
                                 <div className="flex flex-wrap gap-1 mt-2">
                                   {textoSin(meal) && <span className="text-caption font-mono text-ink-2 bg-raised border border-hairline px-2 rounded-control">{textoSin(meal)}</span>}
+                                  {meal.ajusteDelCoach && <span className="text-caption font-mono text-accent-ink bg-accent/10 border border-accent/25 px-2 rounded-control">Retocado por ti</span>}
                                   {meal.mediaRacion && <span className="text-caption font-mono text-ink-2 bg-raised border border-hairline px-2 rounded-control">Media ración (volumen)</span>}
                                 </div>
                               )}
@@ -997,8 +1051,17 @@ export default function WeeklyMenuEditor({ athleteEmail, athleteUid, coachId, on
                             </div>
                           </div>
                           <div className="flex items-center gap-3 mt-3">
+                            {!meal.soloFruta && meal.recipeId && (
+                              <button
+                                onClick={() => { setPickerFor(null); setPlatoAbierto({ day: day.day, mealId: meal.id }); }}
+                                className="flex items-center gap-1 text-caption font-mono text-data hover:text-ink transition-colors"
+                              >
+                                <Icon name="edit" size="s" />
+                                Editar plato
+                              </button>
+                            )}
                             <button
-                              onClick={() => openPicker(day.day, meal.id, mealIdx)}
+                              onClick={() => { setPlatoAbierto(null); void openPicker(day.day, meal.id, mealIdx); }}
                               className="flex items-center gap-1 text-caption font-mono text-data hover:text-ink transition-colors"
                             >
                               <Icon name="swap_horiz" size="s" />
@@ -1078,6 +1141,20 @@ export default function WeeklyMenuEditor({ athleteEmail, athleteUid, coachId, on
                                 </p>
                               )}
                             </div>
+                          )}
+
+                          {platoAbierto?.day === day.day && platoAbierto.mealId === meal.id && (
+                            <React.Fragment key={meal.id}><PlatoDelMenuCoach
+                              dia={day}
+                              meal={meal}
+                              recipe={recipesById.get(meal.recipeId)}
+                              catalogo={catalogo}
+                              nombreDelDia={WEEK_DAY_FULL[day.day]}
+                              otrosDias={menu.days.filter(d => d.day !== day.day && d.meals.some(m => mismoPlatoQue(m, meal))).length}
+                              onGuardar={(plato, alcance) => guardarPlato(day.day, meal, plato, alcance)}
+                              onComoPlatoSuyo={athleteUid ? guardarComoPlatoSuyo : undefined}
+                              onClose={() => setPlatoAbierto(null)}
+                            /></React.Fragment>
                           )}
                         </div>
                       ))}
