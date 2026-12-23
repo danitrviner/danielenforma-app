@@ -34,15 +34,23 @@ export function incrementoDe(peso: number): number {
    decía «el siguiente peso son 5 kg más de golpe, llega a 16 repeticiones
    antes de subir». Dani (21-12): eso no es verdad, en las máquinas hay saltos
    de 0,25, 1,25 o 2,5. Así que al llegar al tope del rango SIEMPRE toca subir,
-   y nunca se supone un salto mayor que el estándar (+1 / +2,5 kg): si el
+   y nunca se supone un salto mayor que el estándar (+1 o +1,25 / +2,5 kg): si el
    historial enseña uno más pequeño, ese. El atleta ajusta el peso a lo que
    tenga su máquina. */
 
 /** Lo que se sube al llegar al tope: el estándar, o el salto del historial si es menor. */
 export function pasoDeSubida(peso: number, salto?: number | null): number {
   const estandar = incrementoDe(peso);
-  return salto != null && salto > 0 ? Math.min(salto, estandar) : estandar;
+  if (salto != null && salto > 0 && salto < estandar) return salto;
+  // Microcargas (Dani, 23-12-2026): por debajo de 20 kg, quien se mueve en
+  // pesos de 1,25 en 1,25 (7,5 / 10 / 12,5, o 5 / 6,25) sube 1,25 y no 1: con
+  // +1 se le proponían 8,5 o 18,5 kg, que no existen en su máquina. Quien usa
+  // kilos sueltos (3, 4, 5) sigue subiendo de 1 en 1.
+  if (peso < 20 && enRejillaDe125(peso) && (salto != null ? enRejillaDe125(salto) : !Number.isInteger(peso))) return 1.25;
+  return estandar;
 }
+
+const enRejillaDe125 = (n: number) => Number.isInteger(Math.round(n * 100) / 125);
 
 /**
  * El salto de carga que el atleta usa de verdad en un ejercicio: la diferencia

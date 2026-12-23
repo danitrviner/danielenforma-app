@@ -275,6 +275,27 @@ describe('fuera de su gimnasio (17-11-2026)', () => {
   });
 });
 
+describe('microcargas: por debajo de 20 kg, 1,25 para quien usa esa rejilla (23-12-2026)', () => {
+  it('pesos de 2,5 en 2,5 o de 1,25 en 1,25: sube 1,25', () => {
+    expect(pasoDeSubida(7.5, 2.5)).toBe(1.25);
+    expect(pasoDeSubida(17.5, 2.5)).toBe(1.25);
+    expect(pasoDeSubida(5, 1.25)).toBe(1.25);
+    expect(pasoDeSubida(15, 5)).toBe(1.25);
+    expect(pasoDeSubida(6.25, null)).toBe(1.25);
+  });
+  it('kilos sueltos: sigue de 1 en 1', () => {
+    expect(pasoDeSubida(5, 2)).toBe(1);   // la katana: 3 y 5 kg
+    expect(pasoDeSubida(8, 1)).toBe(1);
+    expect(pasoDeSubida(9, 2.5)).toBe(1);
+    expect(pasoDeSubida(5, null)).toBe(1);
+  });
+  it('un salto más pequeño del historial manda, y desde 20 kg no cambia nada', () => {
+    expect(pasoDeSubida(10, 0.5)).toBe(0.5);
+    expect(pasoDeSubida(20, 2.5)).toBe(2.5);
+    expect(pasoDeSubida(18.75, 1.25) + 18.75).toBe(20);
+  });
+});
+
 describe('saltoReal no se cree una diferencia suelta de décimas (23-12-2026)', () => {
   const con = (pesos: number[]) => [{ entries: [{ exerciseId: 'x', sets: pesos.map(weight => ({ weight, repsDone: 10, rir: 2 })) }] }];
   it('20, 29,4 y 30 kg: el 0,6 no es un salto', () => {
