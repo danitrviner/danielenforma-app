@@ -954,6 +954,11 @@ export interface WorkoutEntryLog {
    *  sesión el 1RM, los récords y la tendencia de este ejercicio no se
    *  comparan con lo anterior. Ver utils/referenciaDeEjercicio.ts. */
   nuevaReferencia?: boolean;
+  /** El atleta marcó «La máquina no da más peso» (23-12-2026): el peso más
+   *  alto de esta sesión es el tope de su máquina. Desde aquí no se le propone
+   *  más peso en este ejercicio, sino más repeticiones. Deja de valer si un día
+   *  apunta más peso o marca «otra máquina». Ver `topeDeMaquina` (cargaSugerida.ts). */
+  topeDeMaquina?: boolean;
   /** Qué paró la última serie, contestado por el atleta al cerrar el ejercicio
    *  (D2): 'musculo' | 'agarre' | 'aire' | 'ardor' | 'tecnica' | 'molestia'.
    *  Ver utils/queTeParo.ts (`MotivoDeParada`). */

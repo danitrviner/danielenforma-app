@@ -27,7 +27,7 @@ import ExerciseCloseCard from './ExerciseCloseCard';
 import ParejaAlternaCard, { type LadoDePareja } from './ParejaAlternaCard';
 import { paginasDeSesion, siguienteTurno, descansoTrasTurno } from '../../utils/seriesAlternas';
 import { llevaSegmentos } from '../../utils/tecnicaDeSerie';
-import { saltoReal, sesionesPreviasDe } from '../../utils/cargaSugerida';
+import { saltoReal, sesionesPreviasDe, topeDeMaquina } from '../../utils/cargaSugerida';
 import AvisoDeRetoEnSesion from './AvisoDeRetoEnSesion';
 import { ListaDeNovedades } from './NovedadesDeSemana';
 import type { NovedadesDeLaSesion } from '../../utils/planificadorProgresion';
@@ -60,6 +60,9 @@ interface Props {
   referenciasNuevas?: boolean[];
   /** Ausente = la casilla no se ofrece. */
   marcarReferenciaNueva?: (exIdx: number, marcada: boolean) => void;
+  /** Por ejercicio, si el atleta ha marcado «la máquina no da más peso». */
+  topesDeMaquina?: boolean[];
+  marcarTopeDeMaquina?: (exIdx: number, marcado: boolean) => void;
   /** Por ejercicio, el PAUTADO si hoy se cambió por su sustituto
    *  (utils/cambioDeEjercicio.ts). */
   originales?: (WorkoutExercise | undefined)[];
@@ -135,7 +138,7 @@ const CANSANCIO = Array.from({ length: 11 }, (_, i) => i);
 export default function WorkoutSessionPlayer({
   profile, activeAssignment, activeWorkout, playerSets, updateSet, addSetRow, prevEntries,
   exerciseNoteInputs, updateExerciseNote,
-  referenciasNuevas, marcarReferenciaNueva,
+  referenciasNuevas, marcarReferenciaNueva, topesDeMaquina, marcarTopeDeMaquina,
   originales, onCambiarEjercicio, onDeshacerCambio,
   quePararon, marcarQueParo, preguntarQueParo,
   molestias, marcarMolestia, comoLlega, onComoLlega,
@@ -479,6 +482,7 @@ export default function WorkoutSessionPlayer({
   const addSetRowStable = useEstable(addSetRow);
   const updateExerciseNoteStable = useEstable(updateExerciseNote);
   const marcarReferenciaNuevaStable = useEstable((exIdx: number, marcada: boolean) => marcarReferenciaNueva?.(exIdx, marcada));
+  const marcarTopeStable = useEstable((exIdx: number, marcado: boolean) => marcarTopeDeMaquina?.(exIdx, marcado));
   const marcarQueParoStable = useEstable((exIdx: number, motivo: MotivoDeParada | undefined) => marcarQueParo?.(exIdx, motivo));
   const handleMarkDoneStable = useEstable(handleMarkDone);
   const cambiarStable = useEstable((exIdx: number, id: string) => onCambiarEjercicio?.(exIdx, id));
@@ -517,6 +521,7 @@ export default function WorkoutSessionPlayer({
       onAddRow: (segmentoDe: number) => addSetRowStable(exIdx, segmentoDe),
       onNoteChange: (v: string) => updateExerciseNoteStable(exIdx, v),
       onToggleReferencia: (marcada: boolean) => marcarReferenciaNuevaStable(exIdx, marcada),
+      onToggleTope: (marcado: boolean) => marcarTopeStable(exIdx, marcado),
       onQueParo: (motivo: MotivoDeParada | undefined) => marcarQueParoStable(exIdx, motivo),
       onCerrarEjercicio: () => cerrarConTecnicaPendiente(exIdx),
       onCambiar: (id: string) => cambiarStable(exIdx, id),
@@ -592,6 +597,12 @@ export default function WorkoutSessionPlayer({
     () => new Map(activeWorkout.exercises.map(we => [
       we.exerciseId, sesionesPreviasDe(logs, we.exerciseId, activeAssignment.date),
     ])),
+    [logs, activeWorkout.exercises, activeAssignment.date],
+  );
+
+  // El tope de la máquina de cada ejercicio, si lo marcó en una sesión anterior.
+  const topes = useMemo(
+    () => new Map(activeWorkout.exercises.map(we => [we.exerciseId, topeDeMaquina(logs, we.exerciseId, activeAssignment.date)])),
     [logs, activeWorkout.exercises, activeAssignment.date],
   );
 
@@ -730,6 +741,9 @@ export default function WorkoutSessionPlayer({
         tipoSemana={tipoSemana}
         nuevaReferencia={referenciasNuevas?.[exIdx] ?? false}
         onToggleReferencia={marcarReferenciaNueva && !isEditingCompleted ? cb.onToggleReferencia : undefined}
+        topeKg={topes.get(we.exerciseId)}
+        topeMarcado={topesDeMaquina?.[exIdx] ?? false}
+        onToggleTope={marcarTopeDeMaquina && !isEditingCompleted ? cb.onToggleTope : undefined}
         restTimer={pageIdx === pIdx && restTimer && restSecondsLeft
           ? { totalSeconds: restTimer.restTotalSeconds, secondsLeft: restSecondsLeft }
           : null}
@@ -781,6 +795,9 @@ export default function WorkoutSessionPlayer({
         onNoteChange: cb.onNoteChange,
         nuevaReferencia: referenciasNuevas?.[exIdx] ?? false,
         onToggleReferencia: marcarReferenciaNueva && !isEditingCompleted ? cb.onToggleReferencia : undefined,
+        topeKg: topes.get(we.exerciseId),
+        topeMarcado: topesDeMaquina?.[exIdx] ?? false,
+        onToggleTope: marcarTopeDeMaquina && !isEditingCompleted ? cb.onToggleTope : undefined,
         cambios: avisoSesion?.datos.porEjercicio[exIdx],
         saltoKg: saltos.get(we.exerciseId),
         anteriores: anteriores.get(we.exerciseId),

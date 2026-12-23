@@ -183,6 +183,34 @@ export function sesionesPreviasDe(
   return out;
 }
 
+/* ── El tope de la máquina (23-12-2026) ────────────────────────────────────
+   Una atleta llegó a 60 kg × 18 en abducciones, que es todo lo que tiene su
+   máquina, y la app le seguía diciendo «prueba con 62,5». Lo escribió en la
+   nota: «la máquina tiene 60 de límite. Debería recomendarme más reps».
+
+   La app no puede adivinarlo: lo marca el atleta en la sesión («La máquina no
+   da más peso») y queda en `WorkoutEntryLog.topeDeMaquina`. El tope es el peso
+   más alto de esa sesión. Desde entonces nunca se propone más que eso: si va
+   por debajo, se sube hasta el tope; si ya está en él, se mantiene el peso y
+   se le piden más repeticiones. Se olvida solo si un día apunta más peso
+   (resulta que sí había) o marca «otra máquina o recorrido». */
+
+/** El tope de la máquina de un ejercicio, en kg, o `null` si no lo ha marcado
+ *  (o ya no vale). Solo miran las sesiones anteriores a `antesDe`. */
+export function topeDeMaquina(logs: readonly WorkoutLog[], exerciseId: string, antesDe: string): number | null {
+  let despues = 0; // lo más que ha cargado DESPUÉS de marcarlo
+  const orden = logs.filter(l => l.date < antesDe && !esSesionFuera(l)).sort((a, b) => b.date.localeCompare(a.date));
+  for (const log of orden) {
+    const entry = log.entries.find(e => e.exerciseId === exerciseId);
+    if (!entry) continue;
+    const max = Math.max(0, ...seriesPrincipales(entry.sets).filter(s => s.repsDone > 0 && !esSerieFuera(s)).map(s => s.weight));
+    if (entry.topeDeMaquina && max > 0) return despues > max ? null : max;
+    if (entry.nuevaReferencia) return null;
+    despues = Math.max(despues, max);
+  }
+  return null;
+}
+
 /**
  * EL criterio de «toca subir», uno solo para toda la app (F7c, 17-11-2026):
  * llegó al tope del rango A RIR PAUTADO. `null` = se repite la carga.
@@ -201,6 +229,8 @@ export function veredictoDeSerie(
   prev: SerieHecha | undefined, pauta: { reps: string; rir: number }, salto?: number | null,
   /** Esa serie en la sesión de justo antes (`sesionesPreviasDe`): si ahí ya superó más peso, se sube desde ese. */
   anteriores: readonly (SerieHecha | undefined)[] = [],
+  /** El tope de su máquina (`topeDeMaquina`): nunca se propone más peso que ese. */
+  tope?: number | null,
 ): Veredicto | null {
   const rango = rangoDeReps(pauta.reps);
   if (!prev || !rango || prev.weight <= 0) return null;
@@ -210,7 +240,11 @@ export function veredictoDeSerie(
   const reps = repsAlRirPautado(prev, pauta.rir);
   if (reps < rango.max) return null;
   const superado = Math.max(prev.weight, ...anteriores.map(s => (s && veredictoDeSerie(s, pauta) ? s.weight : 0)));
-  const peso = Math.round((superado + pasoDeSubida(superado, salto)) * 100) / 100;
+  let peso = Math.round((superado + pasoDeSubida(superado, salto)) * 100) / 100;
+  if (tope != null && tope > 0 && peso > tope) {
+    if (prev.weight >= tope) return null; // ya está en el tope: mismo peso, más repeticiones
+    peso = tope;
+  }
   return { que: 'subir', peso, reps: rango.min, ...(superado > prev.weight ? { superado } : {}) };
 }
 
@@ -239,6 +273,8 @@ export function sugerirCarga(
   fuera = false,
   /** La sesión de justo antes de `previa` (`sesionesPreviasDe`). */
   anteriores: readonly (readonly SerieHecha[])[] = [],
+  /** El tope de su máquina (`topeDeMaquina`), si lo ha marcado. */
+  tope?: number | null,
 ): CargaSugerida {
   const filas = expandSetGroups(we);
   // F7a: en descarga, puente y vuelta de parón no se sube. La semana es para
@@ -250,12 +286,25 @@ export function sugerirCarga(
   const previas = seriesPrincipales(previa.sets);
   let superado = 0;
   const series = filas.map((fila, i) => {
-    const v = veredictoDeSerie(serieDeReferencia(previas, i), fila, salto, anteriores.map(s => serieDeReferencia(s, i)));
+    const v = veredictoDeSerie(serieDeReferencia(previas, i), fila, salto, anteriores.map(s => serieDeReferencia(s, i)), tope);
     superado = Math.max(superado, v?.superado ?? 0);
     return v ? { peso: v.peso, reps: v.reps } : null;
   });
   const suben = series.filter((s): s is SerieSugerida => s !== null);
-  if (suben.length === 0) return { series, resumen: null };
+  if (suben.length === 0) {
+    // En el tope de la máquina y con el rango cumplido: no hay más kilos que
+    // poner, así que lo que se busca es una repetición más.
+    const enElTope = tope != null && tope > 0 && filas.some((fila, i) => {
+      const prev = serieDeReferencia(previas, i);
+      return !!prev && prev.weight >= tope && veredictoDeSerie(prev, fila) != null;
+    });
+    return {
+      series,
+      resumen: enElTope
+        ? `Con ${kg(tope!)} ya estás en el tope de la máquina, así que hoy no subimos peso. Mantenlo y busca una repetición más que la última vez en cada serie.`
+        : null,
+    };
+  }
   const pesos = [...new Set(suben.map(s => s.peso))];
   // En la voz del coach, no de la app (Dani, 28-10-2026): el atleta lo lee
   // como un consejo suyo, y por eso se hace más caso.
@@ -287,6 +336,8 @@ export function consejoEnVivo(
   semana?: TipoDeSemana | null,
   /** Sesión fuera del gimnasio habitual (utils/sesionFuera.ts). */
   fuera = false,
+  /** El tope de su máquina (`topeDeMaquina`), si lo ha marcado. */
+  tope?: number | null,
 ): ConsejoEnVivo | null {
   // F7a: en las semanas de aflojar tampoco se pide más peso a mitad de sesión.
   // Ni fuera de su gimnasio: allí el peso lo elige él para llegar al RIR.
@@ -302,7 +353,11 @@ export function consejoEnVivo(
   const reps = parseInt(hecha.repsDone, 10);
   if (!rango || !(peso > 0) || !(reps > rango.max) || hecha.rir === 'fallo') return null;
   if (Number(hecha.rir) < (filas[siguiente - 1]?.rir ?? 0)) return null;
-  const nuevo = Math.round((peso + pasoDeSubida(peso, salto)) * 100) / 100;
+  let nuevo = Math.round((peso + pasoDeSubida(peso, salto)) * 100) / 100;
+  if (tope != null && tope > 0 && nuevo > tope) {
+    if (peso >= tope) return null; // no hay más peso que poner
+    nuevo = tope;
+  }
   if ((parseFloat(proxima.s.weight) || 0) >= nuevo) return null;
   const rangoTxt = rango.min === rango.max ? `${rango.max}` : `${rango.min}-${rango.max}`;
   return {

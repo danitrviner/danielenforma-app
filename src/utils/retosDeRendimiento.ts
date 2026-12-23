@@ -26,7 +26,7 @@ import {
   sesionesPendientes, ultimaVez, ultimasDosVeces, serieTop, superaA, referenciaDe,
   recordDeReps, tablaDeRecords, seguroParaAmrap, esGuiado,
 } from './planDeLaSemana.js';
-import { saltoReal, sesionesPreviasDe, veredictoDeSerie } from './cargaSugerida.js';
+import { saltoReal, sesionesPreviasDe, topeDeMaquina, veredictoDeSerie } from './cargaSugerida.js';
 import { estrellasDe, gruposDeLasZonas } from './hipotesisDeBloque/tiposDeBloque.js';
 
 export const SCORE_RENDIMIENTO = {
@@ -219,6 +219,7 @@ export function opcionesDeRendimiento(input: EntradaRendimiento): ChallengeOptio
           { reps: c.ej.prescripcion.reps, rir: c.ej.prescripcion.rir },
           saltoReal(workoutLogs, c.ej.exerciseId),
           sesionesPreviasDe(workoutLogs, c.ej.exerciseId, today).flat(),
+          topeDeMaquina(workoutLogs, c.ej.exerciseId, today),
         ),
       }))
       // En el tope pero sin margen (más justo de lo pautado, o al fallo): ni

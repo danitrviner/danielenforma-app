@@ -21,7 +21,7 @@ import {
   alternarSesionFuera, cambiarPrerrelleno, esSesionFuera, fueraAlAbrir, serieConFuera, sesionesPendientesDeLaSemana,
 } from '../utils/sesionFuera';
 import { getPlanSemanal, guardarSesionesFuera } from '../db/planSemanal';
-import { saltoReal, sesionesPreviasDe } from '../utils/cargaSugerida';
+import { saltoReal, sesionesPreviasDe, topeDeMaquina } from '../utils/cargaSugerida';
 import { conEstadoReal } from '../utils/estadoDeAsignacion';
 import { mesocycleWeekNumber, resolverEjercicioDelMeso } from '../utils/progression';
 import { marcarRetoParaReevaluar } from '../hooks/useRetoDeLaSemana';
@@ -240,6 +240,8 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
   const [exerciseNoteInputs, setExerciseNoteInputs] = useState<string[]>([]);
   // D3: por ejercicio, si hoy cambia la máquina o el recorrido (referencia nueva).
   const [referenciasNuevas, setReferenciasNuevas] = useState<boolean[]>([]);
+  // Por ejercicio, si hoy ha marcado «la máquina no da más peso».
+  const [topesDeMaquina, setTopesDeMaquina] = useState<boolean[]>([]);
   // Por ejercicio (índice en orden), el ejercicio PAUTADO si hoy se ha
   // cambiado por su sustituto (utils/cambioDeEjercicio.ts). Solo esta sesión.
   const [originales, setOriginales] = useState<(WorkoutExercise | undefined)[]>([]);
@@ -482,7 +484,7 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
     // carga subida; se repite lo de la última vez.
     const semana = meso ? mesocycleWeekNumber(meso.startDate, assignment.date, cicloDiasDeMeso(meso)) : 0;
     const prerrellenadas = prefillWorkoutSets(wo, entries, id => saltoReal(logs, id), tipoDeSemana(meso, semana), false,
-      id => sesionesPreviasDe(logs, id, assignment.date));
+      id => sesionesPreviasDe(logs, id, assignment.date), id => topeDeMaquina(logs, id, assignment.date));
     // Fuera de su gimnasio: peso vacío y el objetivo del rango. Lo es si el
     // atleta la marcó en el panel de la semana (con el ajuste activado).
     const prerrellenadasFuera = prefillWorkoutSets(wo, entries, id => saltoReal(logs, id), tipoDeSemana(meso, semana), true);
@@ -547,6 +549,7 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
     setExerciseNoteInputs(borrador?.exerciseNoteInputs
       ?? wo.exercises.slice().sort((a, b) => a.order - b.order).map(() => ''));
     setReferenciasNuevas(Array.isArray(borrador?.referenciasNuevas) ? borrador.referenciasNuevas : []);
+    setTopesDeMaquina(Array.isArray(borrador?.topesDeMaquina) ? borrador.topesDeMaquina : []);
     setQuePararon(Array.isArray(borrador?.quePararon)
       ? borrador.quePararon.map(m => (esMotivoDeParada(m) ? m : undefined)) : []);
     setMolestias(Array.isArray(borrador?.molestias) ? borrador.molestias.map(m => m ?? undefined) : []);
@@ -625,6 +628,8 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
     setExerciseNoteInputs(exerciseNoteInputsFromLog);
     setReferenciasNuevas(orderedExercises.map(we =>
       existingLog.entries.find(e => e.exerciseId === we.exerciseId)?.nuevaReferencia === true));
+    setTopesDeMaquina(orderedExercises.map(we =>
+      existingLog.entries.find(e => e.exerciseId === we.exerciseId)?.topeDeMaquina === true));
     setQuePararon(orderedExercises.map(we => {
       const m = existingLog.entries.find(e => e.exerciseId === we.exerciseId)?.queParo;
       return esMotivoDeParada(m) ? m : undefined;
@@ -723,6 +728,14 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
     });
   };
 
+  const marcarTopeDeMaquina = (exIdx: number, marcado: boolean) => {
+    setTopesDeMaquina(prev => {
+      const next = [...prev];
+      next[exIdx] = marcado;
+      return next;
+    });
+  };
+
   const marcarReferenciaNueva = (exIdx: number, marcada: boolean) => {
     setReferenciasNuevas(prev => {
       const next = [...prev];
@@ -759,10 +772,12 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
     setActiveWorkout({ ...activeWorkout, exercises: activeWorkout.exercises.map(we => (we === actual ? nuevo : we)) });
     setOriginales(prev => { const next = [...prev]; next[exIdx] = original; return next; });
     const [filas] = prefillWorkoutSets({ ...activeWorkout, exercises: [nuevo] }, prevEntries, id => saltoReal(logs, id), tipoSemanaActiva, fuera,
-      id => sesionesPreviasDe(logs, id, activeAssignment?.date ?? hoyIsoLocal()));
+      id => sesionesPreviasDe(logs, id, activeAssignment?.date ?? hoyIsoLocal()),
+      id => topeDeMaquina(logs, id, activeAssignment?.date ?? hoyIsoLocal()));
     setPlayerSets(prev => { const next = [...prev]; next[exIdx] = filas ?? []; return next; });
     // «Otra máquina» era del ejercicio de antes.
     setReferenciasNuevas(prev => { const next = [...prev]; next[exIdx] = false; return next; });
+    setTopesDeMaquina(prev => { const next = [...prev]; next[exIdx] = false; return next; });
   };
 
   const cambiarPorSustituto = (exIdx: number, id: string) => {
@@ -839,6 +854,7 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
       playerSets,
       exerciseNoteInputs,
       referenciasNuevas,
+      topesDeMaquina,
       // Los huecos del array salen como `null` al pasar por JSON.
       quePararon:        quePararon.map(m => m ?? null),
       molestias:         molestias.map(m => m ?? null),
@@ -853,7 +869,7 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
       guardadoEn:        new Date().toISOString(),
       formaPrescrita:    formaPrescritaRef.current,
     });
-  }, [activeAssignment, activeWorkout, playerSets, exerciseNoteInputs, referenciasNuevas, quePararon, molestias, comoLlega, fuera, workoutNoteInput,
+  }, [activeAssignment, activeWorkout, playerSets, exerciseNoteInputs, referenciasNuevas, topesDeMaquina, quePararon, molestias, comoLlega, fuera, workoutNoteInput,
       celebration, canFinish, profile.email, comoLlegaNota, originales]);
 
   const handleFinish = async () => {
@@ -872,6 +888,7 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
           sets: seriesHechas<SetInput>(playerSets[exIdx] || []).map(s => serieConFuera(filaASerie(s), fuera)),
           note: (exerciseNoteInputs[exIdx] || '').trim() || undefined,
           ...(referenciasNuevas[exIdx] ? { nuevaReferencia: true } : {}),
+          ...(topesDeMaquina[exIdx] ? { topeDeMaquina: true } : {}),
           ...(originales[exIdx] ? { cambioDe: originales[exIdx]!.exerciseId } : {}),
           ...(quePararon[exIdx] ? { queParo: quePararon[exIdx] } : {}),
           // La molestia solo vale mientras siga diciendo que eso fue lo que le paró.
@@ -1156,6 +1173,8 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
         updateExerciseNote={updateExerciseNote}
         referenciasNuevas={referenciasNuevas}
         marcarReferenciaNueva={marcarReferenciaNueva}
+        topesDeMaquina={topesDeMaquina}
+        marcarTopeDeMaquina={marcarTopeDeMaquina}
         originales={originales}
         onCambiarEjercicio={editingLogId ? undefined : cambiarPorSustituto}
         onDeshacerCambio={editingLogId ? undefined : deshacerCambio}
