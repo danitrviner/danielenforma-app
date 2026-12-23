@@ -79,7 +79,11 @@ export function consejoDeDiaMalo(
   const antes = seriesPrincipales(previa.sets)[0];
   if (!esPeorQueLaUltimaVez(hoy, antes)) return null;
 
-  const peso = redondear(hoy.weight * (1 - BAJADA));
+  // Con pesos pequeños el redondeo devolvía el mismo peso («baja a 5 kg» a
+  // quien ya iba con 5, 23-12-2026): ahí se baja un salto entero.
+  let peso = redondear(hoy.weight * (1 - BAJADA));
+  if (peso >= hoy.weight) peso = hoy.weight - incrementoDe(hoy.weight - 0.01);
+  if (!(peso > 0)) return null;
   const kg = peso.toLocaleString('es-ES', { maximumFractionDigits: 2 });
   const quitar = pendientes.length >= 2 ? ' y te quitas la última serie' : '';
   return {

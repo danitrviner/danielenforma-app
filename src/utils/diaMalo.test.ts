@@ -34,6 +34,11 @@ describe('consejoDeDiaMalo', () => {
     expect(c.peso).toBe(11);
     expect(c.texto).not.toContain('te quitas la última serie');
   });
+  it('con pesos muy pequeños baja un salto entero, nunca propone el mismo peso', () => {
+    expect(consejoDeDiaMalo([fila('5', '8', true), fila('5', '', false)], { sets: [serie(5, 11)] })!.peso).toBe(4);
+    expect(consejoDeDiaMalo([fila('20', '8', true), fila('20', '', false)], { sets: [serie(20, 11)] })!.peso).toBe(19);
+    expect(consejoDeDiaMalo([fila('1', '8', true), fila('1', '', false)], { sets: [serie(1, 11)] })).toBeNull();
+  });
   it('no dice nada si la primera serie va como siempre', () => {
     expect(consejoDeDiaMalo([fila('80', '10', true), fila('80', '', false)], PREVIA)).toBeNull();
   });
