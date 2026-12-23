@@ -51,6 +51,8 @@ export interface SesionEnCurso {
   /** D3: por ejercicio, «otra máquina o recorrido». Opcional por
    *  compatibilidad con borradores guardados antes de que existiera. */
   referenciasNuevas?: boolean[];
+  /** Por ejercicio, «la máquina no da más peso». */
+  topesDeMaquina?: boolean[];
   /** D2: por ejercicio, qué paró la última serie (`null` = sin contestar; en
    *  JSON un hueco de array no puede ser `undefined`). */
   quePararon?: (string | null)[];

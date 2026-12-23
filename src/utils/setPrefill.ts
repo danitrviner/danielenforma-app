@@ -73,6 +73,8 @@ export function prefillWorkoutSets(
   fuera = false,
   /** Las sesiones de antes de la última de cada ejercicio (`sesionesPreviasDe`). */
   anterioresDe?: (exerciseId: string) => SerieHecha[][],
+  /** El tope de la máquina de cada ejercicio (`topeDeMaquina`), si lo ha marcado. */
+  topeDe?: (exerciseId: string) => number | null,
 ): SetPrefill[][] {
   return workout.exercises
     .slice()
@@ -81,7 +83,7 @@ export function prefillWorkoutSets(
       const prevEntry = prevEntries.find(e => e.exerciseId === we.exerciseId);
       // Donde toca subir (doble progresión, ver cargaSugerida.ts) la fila llega
       // ya con la carga nueva y el mínimo del rango, no con lo de la última vez.
-      const sugerida = sugerirCarga(we, prevEntry, saltoDe?.(we.exerciseId), semana, false, anterioresDe?.(we.exerciseId)).series;
+      const sugerida = sugerirCarga(we, prevEntry, saltoDe?.(we.exerciseId), semana, false, anterioresDe?.(we.exerciseId), topeDe?.(we.exerciseId)).series;
       // «La serie 2 de la última vez» cuenta solo series principales: las
       // bajadas de una técnica en otra serie que no sea la última van en medio.
       const previas = prevEntry ? seriesPrincipales(prevEntry.sets) : [];

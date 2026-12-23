@@ -1,6 +1,6 @@
 import type { Exercise, ExperienceLevel, Mesocycle, MuscleGroup, Workout, WorkoutAssignment, WorkoutLog } from '../types.js';
 import { cicloDiasDeMeso } from './asignacionMesociclo.js';
-import { rangoDeReps, repsAlRirPautado, saltoReal, serieDeReferencia, sesionesPreviasDe, veredictoDeSerie } from './cargaSugerida.js';
+import { rangoDeReps, repsAlRirPautado, saltoReal, serieDeReferencia, sesionesPreviasDe, topeDeMaquina, veredictoDeSerie } from './cargaSugerida.js';
 import type { ZonaIem } from './cdg/zonas.js';
 import { semanasDeCalendarioEnDescarga } from './cierreMesociclo.js';
 import { finDeBloque } from './finDeBloque.js';
@@ -294,11 +294,12 @@ export function empujonDelObjetivo(o: {
       const previas = seriesPrincipales(previa.sets);
       const salto = saltoReal(o.logs as WorkoutLog[], base.exerciseId);
       const anteriores = sesionesPreviasDe(o.logs, base.exerciseId, addDays(o.hoy, 1));
+      const tope = topeDeMaquina(o.logs as WorkoutLog[], base.exerciseId, addDays(o.hoy, 1));
       filas.forEach((fila, i) => {
         const prev = serieDeReferencia(previas, i);
         const rango = rangoDeReps(fila.reps);
         if (!prev || !rango || !(prev.weight > 0) || !(prev.repsDone > 0)) return;
-        const v = veredictoDeSerie(prev, fila, salto, anteriores.map(s => serieDeReferencia(s, i)));
+        const v = veredictoDeSerie(prev, fila, salto, anteriores.map(s => serieDeReferencia(s, i)), tope);
         const nombre = enFrase(ex.name);
         let c: Omit<Empujon, 'exerciseId' | 'nombre'>;
         if (v?.que === 'subir') {
@@ -308,7 +309,7 @@ export function empujonDelObjetivo(o: {
           const reps = repsAlRirPautado(prev, fila.rir);
           const meta = rango.max;
           const faltan = meta - reps;
-          if (faltan <= 0 && !sinMargen) return; // no debería pasar: habría veredicto de subir
+          if (faltan <= 0 && !sinMargen) return; // en el tope de la máquina: no hay peso al que pasar
           c = faltan <= 0
             // Llegó al tope, pero apurando más de lo pautado: lo que falta es margen.
             ? { tipo: 'con_margen', faltan: 0, peso: prev.weight, texto: `En ${nombre} ya llegas a ${meta} con ${kg(prev.weight)}. Hazlas sin ir al límite y subes de peso.` }

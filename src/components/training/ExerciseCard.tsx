@@ -64,6 +64,11 @@ interface Props {
   nuevaReferencia?: boolean;
   /** Ausente = no se ofrece la casilla (p. ej. en pantallas de solo lectura). */
   onToggleReferencia?: (marcada: boolean) => void;
+  /** El tope de su máquina (`topeDeMaquina`), si lo marcó en una sesión anterior. */
+  topeKg?: number | null;
+  /** Hoy ha marcado «la máquina no da más peso». */
+  topeMarcado?: boolean;
+  onToggleTope?: (marcado: boolean) => void;
   /** P12: salto real de carga del ejercicio, sacado de su historial. */
   saltoKg?: number | null;
   /** Las sesiones de antes de la última (`sesionesPreviasDe`): qué pesos ya superó. */
@@ -106,6 +111,7 @@ export default React.memo(function ExerciseCard({
   restTimer, onSkipRest, onAddRestSeconds,
   videoTargetRef, setEditorTargetRef, firstSetRowTargetRef, cambios,
   onCerrarEjercicio, nuevaReferencia = false, onToggleReferencia, saltoKg, anteriores, esNuevo = false, tipoSemana,
+  topeKg, topeMarcado = false, onToggleTope,
   fuera = false, variantes, onCambiar, cambiadoDe, onDeshacerCambio,
 }: Props) {
   const [hojaCambio, setHojaCambio] = React.useState(false);
@@ -131,8 +137,8 @@ export default React.memo(function ExerciseCard({
     previousSets: previa?.sets,
   });
 
-  const sugerencia = React.useMemo(() => sugerirCarga(we, previa, saltoKg, tipoSemana, fuera, anteriores), [we, previa, saltoKg, tipoSemana, fuera, anteriores]);
-  const consejo = React.useMemo(() => consejoEnVivo(we, exSets, saltoKg, tipoSemana, fuera), [we, exSets, saltoKg, tipoSemana, fuera]);
+  const sugerencia = React.useMemo(() => sugerirCarga(we, previa, saltoKg, tipoSemana, fuera, anteriores, topeKg), [we, previa, saltoKg, tipoSemana, fuera, anteriores, topeKg]);
+  const consejo = React.useMemo(() => (topeMarcado ? null : consejoEnVivo(we, exSets, saltoKg, tipoSemana, fuera, topeKg)), [we, exSets, saltoKg, tipoSemana, fuera, topeKg, topeMarcado]);
   // F23: una fila sin repeticiones no se marca; se avisa junto a ella.
   const { sinReps, marcar } = useMarcarSerie(exSets, onMarkDone);
   // F1: la primera serie ha salido claramente peor que la última vez. Con
@@ -399,7 +405,7 @@ export default React.memo(function ExerciseCard({
       {fuera && doneSets < totalSets && <PistaDePesoFuera reps={expanded[0]?.reps ?? we.reps} rir={pautados[0]} />}
       {/* Con «otra máquina o recorrido» marcado, la subida de peso
           que sale de la sesión anterior ya no aplica: era otra tarea. */}
-      {sugerencia.resumen && doneSets === 0 && !nuevaReferencia && (
+      {sugerencia.resumen && doneSets === 0 && !nuevaReferencia && !topeMarcado && (
         <ConsejoDelCoach texto={sugerencia.resumen} />
       )}
       {/* En plena sesión: la serie anterior se pasó del rango con margen. */}
@@ -479,6 +485,7 @@ export default React.memo(function ExerciseCard({
       <PieDeEjercicio
         we={we} ex={ex} doneSets={doneSets} noteValue={noteValue} onNoteChange={onNoteChange}
         nuevaReferencia={nuevaReferencia} onToggleReferencia={onToggleReferencia} personalNote={personalNote}
+        topeMarcado={topeMarcado} onToggleTope={onToggleTope}
       />
     </div>
   );
@@ -488,7 +495,7 @@ export default React.memo(function ExerciseCard({
    la nota del atleta y lo que el coach dejó escrito. Va aparte porque la
    tarjeta de series alternas (ParejaAlternaCard) lo pinta una vez por cada
    ejercicio de la pareja, con su nombre como `titulo`. */
-export function PieDeEjercicio({ we, ex, doneSets, noteValue, onNoteChange, nuevaReferencia = false, onToggleReferencia, personalNote, titulo }: {
+export function PieDeEjercicio({ we, ex, doneSets, noteValue, onNoteChange, nuevaReferencia = false, onToggleReferencia, topeMarcado = false, onToggleTope, personalNote, titulo }: {
   we: WorkoutExercise;
   ex: Exercise | undefined;
   /** Series principales ya marcadas: con alguna hecha no se pregunta por qué no se hizo. */
@@ -497,6 +504,8 @@ export function PieDeEjercicio({ we, ex, doneSets, noteValue, onNoteChange, nuev
   onNoteChange: (value: string) => void;
   nuevaReferencia?: boolean;
   onToggleReferencia?: (marcada: boolean) => void;
+  topeMarcado?: boolean;
+  onToggleTope?: (marcado: boolean) => void;
   personalNote: string | undefined;
   titulo?: string;
   key?: React.Key;
@@ -540,7 +549,7 @@ export function PieDeEjercicio({ we, ex, doneSets, noteValue, onNoteChange, nuev
           </div>
         )}
         {onToggleReferencia && !motivoMarcado && (
-          <MarcaDeReferencia marcada={nuevaReferencia} onCambiar={onToggleReferencia} />
+          <MarcaDeReferencia marcada={nuevaReferencia} onCambiar={onToggleReferencia} tope={topeMarcado} onCambiarTope={onToggleTope} />
         )}
         <label htmlFor={idNota} className="font-mono text-caption text-ink-2 uppercase tracking-wider block mb-2">Tu nota (opcional)</label>
         <textarea
