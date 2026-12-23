@@ -62,7 +62,10 @@ export function saltoReal(logs: readonly Pick<WorkoutLog, 'entries'>[], exercise
   const veces = new Map<number, number>();
   for (let i = 1; i < orden.length; i++) {
     const d = Math.round((orden[i] - orden[i - 1]) * 100) / 100;
-    if (d >= 0.5) veces.set(d, (veces.get(d) ?? 0) + 1);
+    // Por debajo de 1 kg solo valen los saltos de placa (0,5 / 0,75). Un 0,6
+    // suelto es apuntar 29,4 un día y 30 otro, no un salto de la máquina: con
+    // él la app proponía «sube de 20 a 20,6 kg» (23-12-2026).
+    if (d >= 1 || (d >= 0.5 && Number.isInteger(d * 4))) veces.set(d, (veces.get(d) ?? 0) + 1);
   }
   if (veces.size === 0) return null;
   return [...veces.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
@@ -120,9 +123,16 @@ export type Veredicto =
    La app solo miraba la última sesión. Una atleta hizo tríceps katana con
    5 kg × 12, a la semana siguiente 3 × 12, y a la tercera se le dijo «prueba
    con 4 kg»: una subida que en realidad era bajar. Si la última vez llegó al
-   tope, se sube desde el peso MÁS ALTO con el que haya llegado al tope hace
-   poco, no desde el de la última vez. Si la última vez NO llegó al tope, manda
-   esa sesión: con menos peso y sin llegar, hoy no toca pedirle más. */
+   tope y en la sesión de JUSTO ANTES ya había llegado con más peso, se sube
+   desde ese. Si la última vez NO llegó al tope, manda esa sesión: con menos
+   peso y sin llegar, hoy no toca pedirle más.
+
+   Solo la sesión de justo antes (23-12-2026). El primer día se miraban 4
+   semanas, y con los registros reales salió mal: quien lleva dos o más
+   sesiones con menos peso lo ha bajado A PROPÓSITO («bajé de peso para hacer
+   el recorrido completo», «me compré una rodillera») y la app le devolvía de
+   golpe al peso de antes más un salto: hack de 80 a 112,5 kg, press de hombros
+   de 45 a 67,5. Un bache es UNA sesión; dos seguidas ya es una decisión. */
 
 /** ¿Le molestó algo ese día? Lo marcó, o lo escribió en la nota («el codo me
  *  dolía un poco»), que es lo que hace casi siempre. Ante la duda, no se le
@@ -132,12 +142,13 @@ function huboMolestia(entry: Pick<WorkoutEntryLog, 'queParo' | 'molestia' | 'not
     || /dolor|dol[ií]|duele|molest|pinchaz|lesi[oó]n/i.test(entry.note ?? '');
 }
 
-/** Cuánto atrás se mira, desde la última sesión del ejercicio. */
+/** Lo más lejos que puede quedar la sesión de justo antes, desde la última. */
 const DIAS_PESO_SUPERADO = 28;
 
 /**
- * Las series de las sesiones anteriores a la última de un ejercicio (la más
- * reciente primero), para saber qué pesos ya superó. Se corta en una máquina
+ * Las series de la sesión de JUSTO ANTES de la última de un ejercicio, para
+ * saber si ya había superado más peso (una lista con una sesión, o vacía). No
+ * hay nada que mirar si en la última hubo una máquina
  * nueva (`nuevaReferencia`: lo de antes no se compara) y en una molestia (bajar
  * peso por dolor no es un despiste). Las sesiones fuera de su gimnasio no cuentan.
  */
@@ -156,7 +167,7 @@ export function sesionesPreviasDe(
     if (huboMolestia(entry)) break;
     const series = seriesPrincipales(entry.sets);
     if (series.some(s => s.repsDone > 0)) {
-      if (desde) out.push(series);
+      if (desde) { out.push(series); break; }
       else desde = addDays(log.date, -DIAS_PESO_SUPERADO); // la última: ya es `previa`
     }
     if (entry.nuevaReferencia) break;
@@ -180,7 +191,7 @@ export function sesionesPreviasDe(
  */
 export function veredictoDeSerie(
   prev: SerieHecha | undefined, pauta: { reps: string; rir: number }, salto?: number | null,
-  /** Esa serie en sesiones anteriores (`sesionesPreviasDe`): se sube desde el peso más alto ya superado. */
+  /** Esa serie en la sesión de justo antes (`sesionesPreviasDe`): si ahí ya superó más peso, se sube desde ese. */
   anteriores: readonly (SerieHecha | undefined)[] = [],
 ): Veredicto | null {
   const rango = rangoDeReps(pauta.reps);
@@ -218,7 +229,7 @@ export function sugerirCarga(
   semana?: TipoDeSemana | null,
   /** Sesión fuera del gimnasio habitual (utils/sesionFuera.ts). */
   fuera = false,
-  /** Las sesiones de antes de `previa` (`sesionesPreviasDe`). */
+  /** La sesión de justo antes de `previa` (`sesionesPreviasDe`). */
   anteriores: readonly (readonly SerieHecha[])[] = [],
 ): CargaSugerida {
   const filas = expandSetGroups(we);

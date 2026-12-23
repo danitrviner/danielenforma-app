@@ -275,6 +275,18 @@ describe('fuera de su gimnasio (17-11-2026)', () => {
   });
 });
 
+describe('saltoReal no se cree una diferencia suelta de décimas (23-12-2026)', () => {
+  const con = (pesos: number[]) => [{ entries: [{ exerciseId: 'x', sets: pesos.map(weight => ({ weight, repsDone: 10, rir: 2 })) }] }];
+  it('20, 29,4 y 30 kg: el 0,6 no es un salto', () => {
+    expect(saltoReal(con([20, 29.4, 30]), 'x')).toBe(9.4);
+    expect(pasoDeSubida(20, saltoReal(con([20, 29.4, 30]), 'x'))).toBe(2.5);
+  });
+  it('los saltos de placa pequeña sí cuentan', () => {
+    expect(saltoReal(con([10, 10.5, 11]), 'x')).toBe(0.5);
+    expect(saltoReal(con([20, 21.25, 22.5]), 'x')).toBe(1.25);
+  });
+});
+
 describe('se sube desde el peso ya superado, no desde el de la última vez (22-12-2026)', () => {
   const we: WorkoutExercise = { exerciseId: 'katana', order: 0, sets: 3, reps: '10-12', rir: 1, restSeconds: 90 };
   const dia = (date: string, series: [number, number][], extra: Partial<WorkoutEntryLog> = {}, fuera = false): WorkoutLog => ({
@@ -312,6 +324,13 @@ describe('se sube desde el peso ya superado, no desde el de la última vez (22-1
 
   it('si la última vez no llegó al tope, manda esa sesión', () => {
     expect(sugerir([cinco, dia('2026-12-07', [[3, 10], [3, 10], [3, 10]])]).series).toEqual([null, null, null]);
+  });
+
+  it('dos sesiones seguidas con menos peso es bajarlo a propósito: no se le devuelve al de antes (23-12-2026)', () => {
+    const r = sugerir([dia('2026-11-23', [[5, 12], [5, 12], [5, 12]]), dia('2026-11-30', [[3, 12], [3, 12], [3, 12]]), tres]);
+    expect(r.series).toEqual(Array(3).fill({ peso: 4, reps: 10 }));
+    expect(r.resumen).toContain('La última vez llegaste al tope');
+    expect(sesionesPreviasDe([cinco, dia('2026-11-23', [[6, 12]]), tres], 'katana', HOY)).toHaveLength(1);
   });
 
   it('no mira más allá de una máquina nueva, una molestia, otro gimnasio o 4 semanas', () => {
