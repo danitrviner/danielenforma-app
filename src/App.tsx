@@ -139,6 +139,10 @@ const RespuestaHarness = import.meta.env.DEV
 const MensajesHarness = import.meta.env.DEV
   ? pantallaDiferida('MensajesDevHarness', () => import('./components/MensajesDevHarness'))
   : null;
+// Banco de pruebas de la campana: leer una corrección desde el aviso (ruta /dev/avisos).
+const AvisosHarness = import.meta.env.DEV
+  ? pantallaDiferida('AvisosDevHarness', () => import('./components/AvisosDevHarness'))
+  : null;
 // Banco de pruebas de la primera semana: sala de espera y lista (ruta /dev/primera-semana).
 const PrimeraSemanaHarness = import.meta.env.DEV
   ? pantallaDiferida('PrimeraSemanaDevHarness', () => import('./components/PrimeraSemanaDevHarness'))
@@ -969,6 +973,14 @@ function AppContent() {
     return (
       <Suspense fallback={<div className="min-h-screen bg-bg" />}>
         <RespuestaHarness />
+      </Suspense>
+    );
+  }
+
+  if (AvisosHarness && location.pathname === '/dev/avisos') {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-bg" />}>
+        <AvisosHarness />
       </Suspense>
     );
   }
