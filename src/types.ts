@@ -2355,6 +2355,8 @@ export interface MenuComplement {
   /** Lo añadió el atleta (extra o capricho, 11-2026): no es de cuadrar, así
    *  que el reajuste del día no lo quita (utils/reajusteDelAtleta.ts). */
   delAtleta?: boolean;
+  /** Lo puso el coach a mano en esa comida de ese día: no se rehace al cuadrar el día. */
+  delCoach?: boolean;
 }
 
 /** Más ración de algo que la receta YA lleva: "+60g de arroz" en el arroz con
@@ -2460,6 +2462,9 @@ export interface MenuMeal {
   /** La ración la eligió el atleta («quiero más desayuno»): el reajuste de las
    *  demás comidas ya no la mueve. */
   racionDelAtleta?: boolean;
+  /** El coach retocó este plato a mano en el menú (12-2026): gramos, ración o
+   *  extras. Es lo pautado; ver `utils/platoDelCoach.ts`. */
+  ajusteDelCoach?: boolean;
 }
 
 export interface MenuDay {
