@@ -31,6 +31,7 @@ describe('avisoAlAprobar', () => {
     expect(a.aviso).toEqual({
       recipientEmail: 'ana@x.com', type: 'tarea_revision', title: 'Dani te ha pedido 2 cosas',
       body: 'Pésate tres días · Mándame el vídeo', link: 'home', createdAt: AHORA, read: false,
+      detalle: ['Pésate tres días', 'Mándame el vídeo'],
     });
     expect(avisoAlAprobar(p('tareasAtleta', { nuevas: [], cerrar: [{ taskId: 't1', title: 'x' }], origen: 'asistente' }), AHORA)).toBeNull();
   });

@@ -68,6 +68,10 @@ export interface AppNotification {
   link?: string;               // tab to navigate to on click
   createdAt: string;           // ISO string
   read: boolean;
+  /** Lo que el aviso deja LEER entero en la campana (23-12-2026): las
+   *  correcciones de un ejercicio o lo que pide Dani, una por línea. `body`
+   *  sigue siendo el resumen de una línea (push y binarios ya instalados). */
+  detalle?: string[];
 }
 
 // ─── COACH REPORTS ────────────────────────────────────────────────────────────
