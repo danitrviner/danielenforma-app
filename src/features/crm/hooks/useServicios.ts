@@ -2,11 +2,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   getCrmServicios, getCrmServiciosByCliente, createCrmServicioConPago,
   updateCrmServicio, archivarCrmServicio, desarchivarCrmServicio, cerrarServicioPorAbandono,
+  guardarServicioConPlan,
 } from '../../../dbService';
 import { crmKeys } from '../lib/crmQueries';
 import { clavesDe, type ConClaves } from '../lib/clavesDelCliente';
 import { hoyISO } from '../lib/fechas';
 import type { PlanDeCierre } from '../lib/abandono';
+import type { CambiosDelPlan } from '../lib/planDeCobros';
 import type { Cliente, CrmServicio, MotivoBaja, Periodicidad, TipoDeServicio, TipoServicio } from '../types';
 
 export interface NuevoServicio {
@@ -39,6 +41,8 @@ export interface NuevoServicio {
    * en vez de quedarse eternamente en «pendiente de cobro».
    */
   yaCobrado?: boolean;
+  /** Cuotas a medida (importe y día de cada una); manda sobre `cuotas` y `primerCobro`. */
+  plan?: { importeCents: number; fechaEmision: string }[];
   /** Servicio que este renueva; se marca `renovado` en el mismo lote. */
   renuevaA?: string;
 }
@@ -92,7 +96,7 @@ export function useCrearServicio() {
     mutationFn: async ({ cliente, datos, coachEmail }: {
       cliente: Cliente; datos: NuevoServicio; coachEmail: string;
     }) => {
-      const { generarPago, cuotas, primerCobro, yaCobrado, renuevaA, ...resto } = datos;
+      const { generarPago, cuotas, primerCobro, yaCobrado, renuevaA, plan, ...resto } = datos;
       return createCrmServicioConPago(
         {
           ...resto,
@@ -100,7 +104,7 @@ export function useCrearServicio() {
           clientNombre: cliente.nombre,
           createdBy: coachEmail,
         },
-        { generarPago, cuotas, primerCobro, yaCobrado, renuevaA }
+        { generarPago, cuotas, primerCobro, yaCobrado, renuevaA, plan }
       );
     },
     onSuccess: (_res, vars) => {
@@ -150,6 +154,24 @@ export function useCerrarServicio(clientId: string) {
         recortar: plan.recortar.map(r => ({ id: r.pago.id, importeCents: r.importeCents })),
       },
     ),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: crmKeys.serviciosDe(clientId) });
+      qc.invalidateQueries({ queryKey: crmKeys.pagosDe(clientId) });
+      qc.invalidateQueries({ queryKey: crmKeys.servicios });
+      qc.invalidateQueries({ queryKey: crmKeys.pagos });
+    },
+  });
+}
+
+/** «Editar servicio»: sus datos y su plan de cobros, en un lote (lib/planDeCobros.ts). */
+export function useGuardarServicioConPlan(clientId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ servicio, updates, cambios }: {
+      servicio: CrmServicio;
+      updates: Partial<Pick<CrmServicio, 'importeCents' | 'fechaInicio' | 'fechaFin'>>;
+      cambios: CambiosDelPlan;
+    }) => guardarServicioConPlan(servicio, updates, cambios),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: crmKeys.serviciosDe(clientId) });
       qc.invalidateQueries({ queryKey: crmKeys.pagosDe(clientId) });

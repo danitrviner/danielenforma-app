@@ -7,6 +7,8 @@ import { EscrituraEncolada } from '../../../db/crm';
 import Modal, { Campo, inputClass, BotonPrimario, BotonSecundario } from './Modal';
 import { CATALOGO_SERVICIOS, clasificarNombre, entradaDelCatalogo } from '../lib/catalogoServicios';
 import { servicioQueSolapa, finIncoherente } from '../lib/renovaciones';
+import { planNuevo, errorDelPlan, type LineaDeCobro } from '../lib/planDeCobros';
+import CuotasEditor from './CuotasEditor';
 import type { Cliente, CrmServicio, Periodicidad, TipoDeServicio, TipoServicio } from '../types';
 
 // Qué clase de venta es un servicio. Es lo que permite separar «facturación de
@@ -87,15 +89,21 @@ export default function NuevoServicioModal({ cliente, coachEmail, onCerrar, reno
   const fechaPrimerCobro = primerCobro || fechaInicio;
   // Cuántas cuotas quedarían cobradas al marcar «ya cobrado»: las que ya han
   // vencido. Se dice el número para que el coach no tenga que deducirlo.
+  const importeCents = parseEurosACents(importe);
+  /* Cuotas a medida (Dani, 18-12-2026: fraccionar con sus fechas). `null` es el
+     reparto de siempre: N iguales, una al mes. Al abrir «Ajustar cada cuota» el
+     plan pasa a ser estas filas y deja de seguir a los dos campos de arriba. */
+  const [aMedida, setAMedida] = useState<LineaDeCobro[] | null>(null);
+  const numCuotas = aMedida ? aMedida.length : cuotas;
   const cuotasVencidas = (() => {
     const hoy = hoyISO();
+    if (aMedida) return aMedida.filter(l => l.fecha && l.fecha <= hoy).length;
     let n = 0;
     // Desde la primera, como `createCrmServicioConPago` (sin arrastrar fin de mes).
     for (let i = 0; i < cuotas; i++) if (sumarMeses(fechaPrimerCobro, i) <= hoy) n++;
     return n;
   })();
-
-  const importeCents = parseEurosACents(importe);
+  const errorPlan = generarPago && aMedida ? errorDelPlan(aMedida, importeCents ?? 0) : null;
   const importeInvalido = importe.trim().length > 0 && importeCents === null;
   const fechasInvertidas = Boolean(fechaFin) && fechaFin < fechaInicio;
 
@@ -121,7 +129,7 @@ export default function NuevoServicioModal({ cliente, coachEmail, onCerrar, reno
 
   const puedeGuardar =
     tipoServicio !== null && nombre.trim().length > 0 && !importeInvalido && !fechasInvertidas && !crear.isPending
-    && (!solapa || duplicadoConfirmado);
+    && (!solapa || duplicadoConfirmado) && !errorPlan;
 
   const elegirTipoServicio = (t: TipoDeServicio) => {
     const e = entradaDelCatalogo(t);
@@ -149,8 +157,10 @@ export default function NuevoServicioModal({ cliente, coachEmail, onCerrar, reno
           fechaInicio,
           fechaFin: fechaFin || undefined,
           descripcion: descripcion.trim() || undefined,
-          generarPago,
-          cuotas,
+          // Un plan a medida sin filas es «no generar cobro».
+          generarPago: generarPago && (!aMedida || aMedida.length > 0),
+          cuotas: numCuotas,
+          plan: aMedida?.map(l => ({ importeCents: l.importeCents, fechaEmision: l.fecha })),
           primerCobro: fechaPrimerCobro,
           yaCobrado,
           renuevaA: renovacionDe?.id,
@@ -162,8 +172,8 @@ export default function NuevoServicioModal({ cliente, coachEmail, onCerrar, reno
             ? yaCobrado && cuotasVencidas > 0 ? 'Renovado y cobro registrado' : 'Renovado con cobro pendiente'
             : 'Renovado'
           : generarPago && (importeCents ?? 0) > 0
-          ? cuotas > 1
-            ? `Servicio creado y ${cuotas} cobros pendientes generados`
+          ? numCuotas > 1
+            ? `Servicio creado y ${numCuotas} cobros pendientes generados`
             : 'Servicio creado y cobro pendiente generado'
           : 'Servicio creado',
         'success'
@@ -359,7 +369,7 @@ export default function NuevoServicioModal({ cliente, coachEmail, onCerrar, reno
           </span>
         </label>
 
-        {generarPago && (
+        {generarPago && !aMedida && (
           <Campo
             label="Primer cobro"
             hint={
@@ -377,7 +387,7 @@ export default function NuevoServicioModal({ cliente, coachEmail, onCerrar, reno
           </Campo>
         )}
 
-        {generarPago && (
+        {generarPago && !aMedida && (
           <Campo
             label="Fraccionar en"
             hint={
@@ -402,6 +412,29 @@ export default function NuevoServicioModal({ cliente, coachEmail, onCerrar, reno
           </Campo>
         )}
 
+        {generarPago && (importeCents ?? 0) > 0 && (aMedida ? (
+          <div className="space-y-2">
+            <CuotasEditor
+              lineas={aMedida} onChange={setAMedida} importeCents={importeCents ?? 0}
+              hoy={hoyISO()} primeraPorDefecto={fechaPrimerCobro}
+            />
+            {errorPlan && <p className="font-sans text-caption text-danger">{errorPlan}</p>}
+            <button
+              type="button" onClick={() => setAMedida(null)}
+              className="font-sans text-caption text-ink-3 hover:text-accent-ink underline underline-offset-2 transition-colors"
+            >
+              Volver al reparto automático
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button" onClick={() => setAMedida(planNuevo(importeCents ?? 0, cuotas, fechaPrimerCobro))}
+            className="font-sans text-caption font-semibold text-accent-ink underline underline-offset-2"
+          >
+            Ajustar importe y fecha de cada cuota
+          </button>
+        ))}
+
         {/* Un servicio que se apunta DESPUÉS de haberlo cobrado. Sin esto,
             meter en el CRM lo que se vendió ayer lo dejaba «pendiente de
             cobro» para siempre y ese dinero no salía en la facturación: el
@@ -417,9 +450,9 @@ export default function NuevoServicioModal({ cliente, coachEmail, onCerrar, reno
             <span className="font-sans text-caption text-ink leading-relaxed">
               Ya lo he cobrado
               <span className="block text-ink-2">
-                {cuotasVencidas === cuotas
-                  ? `Se da${cuotas > 1 ? 'n' : ''} por cobrada${cuotas > 1 ? 's' : ''} ${cuotas > 1 ? `las ${cuotas} cuotas` : 'la cuota'}, cada una en su fecha de emisión.`
-                  : `Se dan por cobradas las ${cuotasVencidas} cuota${cuotasVencidas > 1 ? 's' : ''} ya vencida${cuotasVencidas > 1 ? 's' : ''}; las ${cuotas - cuotasVencidas} restantes quedan pendientes.`}
+                {cuotasVencidas === numCuotas
+                  ? `Se da${numCuotas > 1 ? 'n' : ''} por cobrada${numCuotas > 1 ? 's' : ''} ${numCuotas > 1 ? `las ${numCuotas} cuotas` : 'la cuota'}, cada una en su fecha de emisión.`
+                  : `Se dan por cobradas las ${cuotasVencidas} cuota${cuotasVencidas > 1 ? 's' : ''} ya vencida${cuotasVencidas > 1 ? 's' : ''}; las ${numCuotas - cuotasVencidas} restantes quedan pendientes.`}
               </span>
             </span>
           </label>

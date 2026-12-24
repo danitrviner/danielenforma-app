@@ -20,7 +20,7 @@ import type { Cliente, CrmPago, CrmServicio } from '../types';
 const dia = (n: number) => aDiaISO(new Date(Date.now() + n * 86_400_000));
 const cli = (id: string, nombre: string): Cliente => ({ id, fuente: 'perfil', nombre, estadoCrm: 'activo' });
 const srv = (id: string, clientId: string, nombre: string, ini: number, fin: number, importeCents = 75000): CrmServicio => ({
-  id, clientId, clientNombre: '', nombre, importeCents, periodicidad: 'trimestral', tipoServicio: undefined,
+  id, clientId, clientNombre: '', nombre, importeCents, periodicidad: /anual/.test(nombre) ? 'anual' : /semestral/.test(nombre) ? 'semestral' : 'trimestral', tipoServicio: undefined,
   fechaContratacion: dia(ini), fechaInicio: dia(ini), fechaFin: dia(fin), createdAt: '', updatedAt: '', createdBy: '',
 });
 const pago = (id: string, clientId: string, clientNombre: string, servicioId: string, extra: Partial<CrmPago> = {}): CrmPago => ({
