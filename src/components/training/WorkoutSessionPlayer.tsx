@@ -247,10 +247,12 @@ export default function WorkoutSessionPlayer({
   // Antes este intervalo solo corría con un descanso activo — el cronómetro
   // GENERAL de la sesión (debajo) necesita el mismo "ahora" recalculado
   // contra `Date.now()` durante TODA la sesión, no solo entre series. Se
-  // apaga al editar una sesión ya completada: ahí no hay nada corriendo en
-  // vivo, ni descanso ni cronómetro — la duración se enseña fija.
+  // apaga al editar una sesión ya completada: la duración se enseña fija. Salvo
+  // que haya un descanso en marcha: si está completando las series que le
+  // faltaban, la cuenta atrás tiene que correr.
+  const relojParado = isEditingCompleted && !restTimer;
   useEffect(() => {
-    if (isEditingCompleted) return;
+    if (relojParado) return;
     const marcarAhora = () => setNowMs(Date.now());
     marcarAhora();
     // 500 ms para que el segundo cambie a tiempo sin depender de que el tick
@@ -267,7 +269,7 @@ export default function WorkoutSessionPlayer({
       document.removeEventListener('visibilitychange', alVolver);
       window.removeEventListener('focus', marcarAhora);
     };
-  }, [isEditingCompleted]);
+  }, [relojParado]);
 
   const restSecondsLeft = restTimer ? Math.max(0, Math.ceil((restTimer.restEndsAt - nowMs) / 1000)) : null;
 

@@ -1,4 +1,6 @@
 import type { WorkoutAssignment, WorkoutExercise, WorkoutLog } from '../types.js';
+import { seriesPrincipales } from './seriesPrincipales.js';
+import { conBackoffsDesdeTop } from './topSet.js';
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Una sesión ya hecha se enseña como se hizo, no como está la rutina hoy
@@ -19,7 +21,8 @@ import type { WorkoutAssignment, WorkoutExercise, WorkoutLog } from '../types.js
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /** Pauta mínima de un ejercicio que ya no está en la rutina, sacada de lo que
- *  se apuntó: tantas series como se hicieron y el rango de reps real. */
+ *  se apuntó: tantas series como se hicieron (las bajadas y miniseries no son
+ *  series) y el rango de reps real. */
 function pautaDeducida(entrada: WorkoutLog['entries'][number], order: number): WorkoutExercise {
   const reps = entrada.sets.map(s => s.repsDone).filter(r => r > 0);
   const min = reps.length > 0 ? Math.min(...reps) : 0;
@@ -27,7 +30,7 @@ function pautaDeducida(entrada: WorkoutLog['entries'][number], order: number): W
   return {
     exerciseId: entrada.exerciseId,
     order,
-    sets: Math.max(1, entrada.sets.length),
+    sets: Math.max(1, seriesPrincipales(entrada.sets).length),
     reps: reps.length === 0 ? '—' : min === max ? String(min) : `${min}-${max}`,
     restSeconds: 0,
     rir: entrada.sets[0]?.rir ?? 0,
@@ -58,6 +61,50 @@ export function ejerciciosDeSesionHecha(
     const pautado = ordenada.find(we => we.exerciseId === entrada.exerciseId);
     return pautado ? { ...pautado, order: i } : pautaDeducida(entrada, i);
   });
+}
+
+interface FilaDeSesion {
+  weight: string;
+  done: boolean;
+  segmento?: boolean;
+  segmentoDe?: number;
+}
+
+/**
+ * La tabla de un ejercicio al EDITAR una sesión ya terminada: lo que se apuntó
+ * y, detrás, las series pautadas que faltan, sin marcar y prerrellenadas como
+ * en una sesión normal (23-12-2026). Antes solo salía lo apuntado: quien le
+ * daba a «Terminar» sin querer se encontraba los ejercicios que le faltaban
+ * con la tabla vacía y no podía añadirlos.
+ *
+ * Sin marcar no se guardan, así que abrir y guardar no cambia el registro. Con
+ * todas las series hechas no se toca nada: las bajadas que no hizo no reabren
+ * el ejercicio (se siguen pudiendo añadir a mano).
+ */
+export function filasParaEditar<F extends FilaDeSesion>(
+  hechas: readonly F[], prerrelleno: readonly F[],
+  /** Las series pautadas (`expandSetGroups`), para el peso de las back-off. */
+  pautas: Parameters<typeof conBackoffsDesdeTop>[1],
+): F[] {
+  const principales = seriesPrincipales(hechas);
+  const pendientes = seriesPrincipales(prerrelleno).slice(principales.length);
+  if (pendientes.length === 0) return [...hechas];
+
+  // Un segmento antiguo sin `segmentoDe` es de la última serie HECHA; se fija
+  // aquí porque con las pendientes detrás la última ya es otra.
+  const segmentosHechos = hechas.filter(f => f.segmento)
+    .map(f => (f.segmentoDe || principales.length === 0 ? f : { ...f, segmentoDe: principales.length }));
+  const yaHechos = segmentosHechos.map(f => f.segmentoDe);
+  const segmentosPendientes = prerrelleno.filter(f => {
+    if (!f.segmento) return false;
+    const i = yaHechos.indexOf(f.segmentoDe);
+    if (i === -1) return true;
+    yaHechos.splice(i, 1);
+    return false;
+  });
+
+  const filas: F[] = [...principales, ...pendientes, ...segmentosHechos, ...segmentosPendientes];
+  return principales.reduce<F[]>((acc, _, i) => [...conBackoffsDesdeTop(acc, pautas, i)], filas);
 }
 
 /**
