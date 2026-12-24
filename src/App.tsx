@@ -111,6 +111,12 @@ const CalendarioHarness = import.meta.env.DEV
 // que los dos de arriba, pero del lado ATLETA: tampoco hay login sandbox de
 // atleta. Caché de react-query sembrada a mano, ninguna lectura ni escritura
 // llega a Firestore.
+// Banco de pruebas de Training Lab (ruta /dev/training-lab): las variantes de
+// la portada con datos de ejemplo. Misma poda en producción.
+const TrainingLabHarness = import.meta.env.DEV
+  ? pantallaDiferida('TrainingLabDevHarness', () => import('./components/academy/TrainingLabDevHarness'))
+  : null;
+
 const RevisionHarness = import.meta.env.DEV
   ? pantallaDiferida('RevisionDevHarness', () => import('./components/RevisionDevHarness'))
   : null;
@@ -933,6 +939,14 @@ function AppContent() {
     return (
       <Suspense fallback={<div className="min-h-screen bg-bg" />}>
         <CalendarioHarness />
+      </Suspense>
+    );
+  }
+
+  if (TrainingLabHarness && location.pathname === '/dev/training-lab') {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-bg" />}>
+        <TrainingLabHarness />
       </Suspense>
     );
   }
