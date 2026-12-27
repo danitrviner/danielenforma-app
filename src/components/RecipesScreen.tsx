@@ -581,7 +581,10 @@ export function RecipeDetail({ recipe, isFav, isDisliked, isOwn, enabledModes, s
                 </li>
               ))}
             </ul>
-          ) : isRecetas && scaledRecipe.ingredientsText && scaledRecipe.ingredientsText.length > 0 ? (
+          ) : scaledRecipe.ingredientsText && scaledRecipe.ingredientsText.length > 0 ? (
+            /* Sea de quien sea la receta: las que crea el entrenador con el
+               asistente no son del recetario y solo traen este formato, así
+               que al atleta le salían «Sin ingredientes disponibles». */
             <ul className="space-y-2">
               {scaledRecipe.ingredientsText.map((ing, idx) => (
                 <li key={idx} className="flex items-center justify-between py-2 border-b border-hairline last:border-0">
@@ -626,17 +629,16 @@ export function RecipeDetail({ recipe, isFav, isDisliked, isOwn, enabledModes, s
         </section>
 
         {/* Steps */}
-        {((isRecetas && recipe.stepsText && recipe.stepsText.length > 0) ||
-          (!isRecetas && recipe.steps.length > 0)) && (
+        {((recipe.stepsText?.length ?? 0) > 0 || (!isRecetas && (recipe.steps?.length ?? 0) > 0)) && (
           <section className="bg-raised border border-hairline rounded-surface p-5 space-y-4">
             <h2 className="font-sans font-bold text-body-s text-ink uppercase tracking-wider flex items-center gap-2">
               <span className="material-symbols-outlined text-accent-ink text-title-s">format_list_numbered</span>
               Preparación
             </h2>
             <div className="space-y-4">
-              {(isRecetas
+              {((recipe.stepsText?.length ?? 0) > 0 || isRecetas
                 ? (recipe.stepsText ?? []).map((s, i) => ({ idx: i, text: s.description, items: s.items ?? [] }))
-                : recipe.steps.map((s, i) => ({ idx: i, text: s, items: [] as { position: number; description: string }[] }))
+                : (recipe.steps ?? []).map((s, i) => ({ idx: i, text: s, items: [] as { position: number; description: string }[] }))
               ).map(({ idx, text, items }) => {
                 const done = !!checkedSteps[idx];
                 return (
