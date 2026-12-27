@@ -32,7 +32,7 @@ import SelectorPeriodoRevision from './SelectorPeriodoRevision';
 import BloquePatrones from './BloquePatrones';
 import BloqueMejoresEjercicios from './BloqueMejoresEjercicios';
 import BloqueEstimuloSemanal from './BloqueEstimuloSemanal';
-import BloqueEjerciciosCambiados, { type EstiloCambiados } from './BloqueEjerciciosCambiados';
+import BloqueEjerciciosCambiados from './BloqueEjerciciosCambiados';
 import { cambiosHechos } from '../../utils/cambioDeEjercicio';
 import BloqueEjercicioSemana from './BloqueEjercicioSemana';
 import { semanaASemanaDelBloque } from '../../utils/semanaASemanaDelBloque';
@@ -277,8 +277,6 @@ export default function ClientRevisionPanel({
   const { ventana, informe } = revision;
   // Variantes que eligió el atleta en la sesión, en el periodo que se revisa.
   const ejerciciosCambiados = useMemo(() => cambiosHechos(logs, ventana.desde, ventana.hasta), [logs, ventana.desde, ventana.hasta]);
-  // Solo en desarrollo: `?cambiados=linea` enseña la otra forma del bloque.
-  const estiloCambiados: EstiloCambiados = import.meta.env.DEV && new URLSearchParams(window.location.search).get('cambiados') === 'linea' ? 'linea' : 'lista';
   // Semanas del bloque «Estímulo por semana»: las del bloque si se está mirando
   // un mesociclo; si no, las seis últimas.
   const semanasIem = useMemo(() => {
@@ -703,7 +701,7 @@ export default function ClientRevisionPanel({
 
         {ejerciciosCambiados.length > 0 && (
           <Seccion titulo="Ejercicios que ha cambiado">
-            <BloqueEjerciciosCambiados cambios={ejerciciosCambiados} exercises={exercises} estilo={estiloCambiados} />
+            <BloqueEjerciciosCambiados cambios={ejerciciosCambiados} exercises={exercises} />
           </Seccion>
         )}
 

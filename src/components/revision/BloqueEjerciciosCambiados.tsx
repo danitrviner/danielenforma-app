@@ -11,39 +11,20 @@ import { Icon } from '../ui';
    (utils/cambioDeEjercicio.ts), en el periodo que se revisa. Antes el coach
    solo se enteraba por el aviso del tercer cambio. Sin cambios no se pinta.
 
-   Dos formas para que Dani elija (`estilo`): 'lista', una fila por cambio con
-   sus días; 'linea', todo en una frase corta.
+   Una fila por cambio con sus días: la forma que eligió Dani (27-12-2026)
+   frente a una sola línea.
    ═══════════════════════════════════════════════════════════════════════════ */
-
-export type EstiloCambiados = 'lista' | 'linea';
 
 interface Props {
   cambios: readonly CambioHecho[];
   exercises: readonly Pick<Exercise, 'id' | 'name'>[];
-  estilo?: EstiloCambiados;
 }
 
 const veces = (n: number) => (n === 1 ? '1 vez' : `${n} veces`);
 
-export default function BloqueEjerciciosCambiados({ cambios, exercises, estilo = 'lista' }: Props) {
+export default function BloqueEjerciciosCambiados({ cambios, exercises }: Props) {
   if (cambios.length === 0) return null;
   const nombre = (id: string) => exercises.find(e => e.id === id)?.name ?? id;
-
-  if (estilo === 'linea') {
-    return (
-      <p className="flex items-start gap-2 font-sans text-label text-ink text-pretty">
-        <Icon name="swap_horiz" size="s" className="text-accent-ink mt-0.5 flex-shrink-0" />
-        <span>
-          {cambios.map((c, i) => (
-            <React.Fragment key={`${c.de}-${c.a}`}>
-              {i > 0 && ' · '}
-              <span className="font-bold">{nombre(c.de)}</span> por {nombre(c.a)} <span className="font-mono text-caption text-ink-3">({veces(c.veces)})</span>
-            </React.Fragment>
-          ))}
-        </span>
-      </p>
-    );
-  }
 
   return (
     <ul className="m-0 p-0 list-none">

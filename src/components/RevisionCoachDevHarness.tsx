@@ -660,7 +660,7 @@ export default function RevisionCoachDevHarness() {
   const mesoActual = useMemo(() => mesoActualDe(caso), [caso]);
   // En un primer bloque no hay bloque anterior.
   const bloques = useMemo(() => (caso === 'primer' ? [mesoActual] : [MESO_ANTERIOR, mesoActual]), [caso, mesoActual]);
-  // `?cambiados=lista|linea`: el atleta cambió el remo con barra por el remo
+  // `?cambiados=1`: el atleta cambió el remo con barra por el remo
   // con mancuerna en las sesiones del bloque en curso (Revisión › «Ejercicios
   // que ha cambiado»).
   const conCambios = new URLSearchParams(window.location.search).has('cambiados');
