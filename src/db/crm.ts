@@ -20,7 +20,7 @@
 
 import {
   db, collection, doc, addDoc, updateDoc, deleteDoc,
-  runTransaction, writeBatch,
+  runTransaction, writeBatch, deleteField,
 } from '../firebase';
 import type {
   CrmContacto, CrmServicio, CrmPago, CrmSuscripcion, CrmReunion,
@@ -301,6 +301,10 @@ export async function createCrmServicioConPago(
   data: Omit<CrmServicio, 'id' | 'createdAt' | 'updatedAt'>,
   opciones: {
     generarPago: boolean; cuotas?: number; primerCobro?: string; yaCobrado?: boolean;
+    /** Cuotas a medida (importe y día de cada una). Si viene, manda sobre
+     *  `cuotas` y `primerCobro`, que solo saben repartir a partes iguales y de
+     *  mes en mes. */
+    plan?: { importeCents: number; fechaEmision: string }[];
     /** Id del servicio que este renueva: se marca `renovado` en el mismo lote. */
     renuevaA?: string;
   }
@@ -318,11 +322,14 @@ export async function createCrmServicioConPago(
 
   const servicio: CrmServicio = { ...data, id: servicioRef.id, createdAt: ts, updatedAt: ts };
   const debeGenerarPago = opciones.generarPago && data.importeCents > 0;
-  const numCuotas = Math.max(1, opciones.cuotas ?? 1);
+  const aMedida = opciones.plan?.length
+    ? [...opciones.plan].sort((a, b) => a.fechaEmision.localeCompare(b.fechaEmision))
+    : null;
+  const numCuotas = aMedida ? aMedida.length : Math.max(1, opciones.cuotas ?? 1);
 
   const pagos: CrmPago[] = [];
   if (debeGenerarPago) {
-    const importes = repartirEnCuotas(data.importeCents, numCuotas);
+    const importes = aMedida ? aMedida.map(c => c.importeCents) : repartirEnCuotas(data.importeCents, numCuotas);
     // La emisión del primer cobro es la fecha en que TOCA cobrar, que no tiene
     // por qué ser hoy: un plan que empieza el lunes que viene se cobra ese
     // lunes. Antes se anclaba siempre a `fechaContratacion` y un servicio
@@ -334,7 +341,7 @@ export async function createCrmServicioConPago(
       // Cada cuota se cuenta desde la PRIMERA, no desde la anterior: encadenar
       // `sumarMeses` arrastra el recorte de fin de mes (31-ene → 28-feb →
       // 28-mar…) y las cuotas de un día 29-31 se iban adelantando solas.
-      const fechaCuota = sumarMeses(primeraCuota, i);
+      const fechaCuota = aMedida ? aMedida[i].fechaEmision : sumarMeses(primeraCuota, i);
       const pagoRef = doc(collection(db, COL_PAGOS));
       // Un servicio que el coach está apuntando DESPUÉS de haberlo cobrado
       // («lo vendí el martes y lo meto el jueves») nacía igualmente pendiente y
@@ -443,6 +450,68 @@ export async function cerrarServicioPorAbandono(
 
   void marcarCatalogoCambiado(COL_SERVICIOS);
   if (cuotas.borrar.length + cuotas.recortar.length > 0) void marcarCatalogoCambiado(COL_PAGOS);
+}
+
+/** El plan se preparó con cobros que ya no están como estaban (otro dispositivo
+ *  cobró una cuota mientras la hoja estaba abierta). */
+export class PlanDesfasado extends Error {
+  constructor() {
+    super('Los cobros han cambiado mientras editabas. Cierra y vuelve a abrir el servicio.');
+    this.name = 'PlanDesfasado';
+  }
+}
+
+/**
+ * «Editar servicio»: sus datos y su plan de cobros en UN lote, o todo o nada.
+ * Qué cobros se crean, cambian o borran lo decide `cambiosDelPlan`
+ * (features/crm/lib/planDeCobros.ts), que ya se niega a tocar lo cobrado. Aquí
+ * se vuelve a mirar contra el catálogo por si la hoja estaba abierta con datos
+ * viejos: cambiar de importe o borrar una cuota que entretanto se cobró sería
+ * perder dinero ya cobrado.
+ */
+export async function guardarServicioConPlan(
+  servicio: Pick<CrmServicio, 'id' | 'clientId' | 'clientNombre' | 'tipo' | 'createdBy'>,
+  updates: Partial<Pick<CrmServicio, 'importeCents' | 'fechaInicio' | 'fechaFin'>>,
+  cambios: {
+    crear: { concepto: string; importeCents: number; fechaEmision: string; numeroCuota?: number; totalCuotas?: number }[];
+    actualizar: { id: string; importeCents?: number; fechaEmision?: string; concepto?: string; numeroCuota?: number | null; totalCuotas?: number | null }[];
+    borrar: string[];
+  },
+): Promise<void> {
+  await authReady;
+  const tocaCobros = cambios.crear.length + cambios.actualizar.length + cambios.borrar.length > 0;
+  if (tocaCobros) {
+    const estado = new Map((await getCrmPagos()).map(p => [p.id, p.estado]));
+    const delicados = [
+      ...cambios.borrar,
+      ...cambios.actualizar.filter(c => c.importeCents != null || c.fechaEmision != null).map(c => c.id),
+    ];
+    if (delicados.some(id => estado.get(id) !== 'pendiente')) throw new PlanDesfasado();
+    if (cambios.actualizar.some(c => !estado.has(c.id))) throw new PlanDesfasado();
+  }
+  const ts = ahora();
+  const lote = writeBatch(db);
+  lote.update(doc(db, COL_SERVICIOS, servicio.id), stripUndefined({ ...updates, updatedAt: ts }) as Record<string, unknown>);
+  for (const id of cambios.borrar) lote.delete(doc(db, COL_PAGOS, id));
+  for (const { id, numeroCuota, totalCuotas, ...resto } of cambios.actualizar) {
+    lote.update(doc(db, COL_PAGOS, id), {
+      ...(stripUndefined(resto) as Record<string, unknown>),
+      ...(numeroCuota === null ? { numeroCuota: deleteField() } : numeroCuota != null ? { numeroCuota } : {}),
+      ...(totalCuotas === null ? { totalCuotas: deleteField() } : totalCuotas != null ? { totalCuotas } : {}),
+      updatedAt: ts,
+    });
+  }
+  for (const c of cambios.crear) {
+    lote.set(doc(collection(db, COL_PAGOS)), stripUndefined({
+      clientId: servicio.clientId, clientNombre: servicio.clientNombre, servicioId: servicio.id,
+      ...c, tipo: servicio.tipo, estado: 'pendiente',
+      createdAt: ts, updatedAt: ts, createdBy: servicio.createdBy,
+    }));
+  }
+  await conTimeout('Guardar servicio', lote.commit());
+
+  void marcarCatalogoCambiado(COL_SERVICIOS);
+  if (tocaCobros) void marcarCatalogoCambiado(COL_PAGOS);
 }
 
 export async function archivarCrmServicio(id: string): Promise<void> {

@@ -8,6 +8,7 @@ import { Badge, Button, Skeleton } from '../../../components/ui';
 import ErrorState from './ErrorState';
 import NuevoServicioModal from './NuevoServicioModal';
 import DejoElProgramaModal from './DejoElProgramaModal';
+import EditarServicioModal from './EditarServicioModal';
 import PagoModal from './PagoModal';
 import type { Cliente, CrmPago, CrmServicio } from '../types';
 
@@ -25,10 +26,11 @@ function diaCorto(iso: string): string {
   return formatDia(iso).replace(/\s\d{4}$/, '');
 }
 
-function Tarjeta({ c, hoy, onCobrar, onEditar, onRenovar, onCerrar }: {
+function Tarjeta({ c, hoy, onCobrar, onEditar, onRenovar, onCerrar, onEditarServicio }: {
   c: Contrato; hoy: string;
   onCobrar: (p: CrmPago) => void; onEditar: (p: CrmPago) => void;
   onRenovar: (s: CrmServicio) => void; onCerrar: (s: CrmServicio) => void;
+  onEditarServicio: (s: CrmServicio) => void;
   key?: React.Key;
 }) {
   const s = c.servicio;
@@ -98,6 +100,7 @@ function Tarjeta({ c, hoy, onCobrar, onEditar, onRenovar, onCerrar }: {
             Renovar
           </Button>
         )}
+        <Button variant="secondary" size="s" onClick={() => onEditarServicio(s)}>Editar</Button>
         <Button variant="danger" size="s" onClick={() => onCerrar(s)}>
           {c.sePuedeCerrar ? 'Dejó el programa' : 'No renueva'}
         </Button>
@@ -113,6 +116,7 @@ export default function ContratosDelCliente({ cliente, coachEmail }: { cliente: 
   const [nuevo, setNuevo] = useState(false);
   const [renovando, setRenovando] = useState<CrmServicio | null>(null);
   const [cerrando, setCerrando] = useState<CrmServicio | null>(null);
+  const [editando, setEditando] = useState<CrmServicio | null>(null);
   const [pago, setPago] = useState<{ pago: CrmPago; cobrar: boolean } | null>(null);
 
   const vivos = useMemo(
@@ -139,6 +143,7 @@ export default function ContratosDelCliente({ cliente, coachEmail }: { cliente: 
           onEditar={p => setPago({ pago: p, cobrar: false })}
           onRenovar={setRenovando}
           onCerrar={setCerrando}
+          onEditarServicio={setEditando}
         />
       ))}
 
@@ -179,6 +184,7 @@ export default function ContratosDelCliente({ cliente, coachEmail }: { cliente: 
       {renovando && (
         <NuevoServicioModal cliente={cliente} coachEmail={coachEmail} renovacionDe={renovando} onCerrar={() => setRenovando(null)} />
       )}
+      {editando && <EditarServicioModal cliente={cliente} servicio={editando} onCerrar={() => setEditando(null)} />}
       {cerrando && <DejoElProgramaModal cliente={cliente} servicio={cerrando} onCerrar={() => setCerrando(null)} />}
       {pago && (
         <PagoModal pago={pago.pago} cobrar={pago.cobrar} coachEmail={coachEmail} onCerrar={() => setPago(null)} />

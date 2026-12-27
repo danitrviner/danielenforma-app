@@ -8,6 +8,7 @@ import EmptyState from './EmptyState';
 import MetricCard from './MetricCard';
 import NuevoServicioModal from './NuevoServicioModal';
 import DejoElProgramaModal from './DejoElProgramaModal';
+import EditarServicioModal from './EditarServicioModal';
 import { sePuedeCerrar } from '../lib/abandono';
 import type { Cliente, CrmServicio } from '../types';
 import { Button, Icon } from '../../../components/ui';
@@ -23,6 +24,7 @@ export default function ServiciosTab({ cliente, coachEmail, sinResumen }: { clie
   const [modalAbierto, setModalAbierto] = useState(false);
   const [verArchivados, setVerArchivados] = useState(false);
   const [aCerrar, setACerrar] = useState<CrmServicio | null>(null);
+  const [editando, setEditando] = useState<CrmServicio | null>(null);
 
   const hoy = hoyISO();
 
@@ -95,9 +97,21 @@ export default function ServiciosTab({ cliente, coachEmail, sinResumen }: { clie
     {
       id: 'acciones',
       header: '',
-      width: '48px',
+      width: '80px',
       align: 'right',
       render: s => (
+        <span className="inline-flex items-center gap-1">
+        {!s.archivado && (
+          <button
+            type="button"
+            onClick={() => setEditando(s)}
+            aria-label="Editar servicio"
+            title="Editar"
+            className="w-7 h-7 rounded-control inline-flex items-center justify-center text-ink-2 hover:bg-hairline transition-colors"
+          >
+            <Icon name="edit" size="m" />
+          </button>
+        )}
         <button
           type="button"
           onClick={() => onArchivar(s)}
@@ -107,6 +121,7 @@ export default function ServiciosTab({ cliente, coachEmail, sinResumen }: { clie
         >
           <Icon name={s.archivado ? 'unarchive' : 'archive'} size="m" />
         </button>
+        </span>
       ),
     },
   ];
@@ -160,6 +175,7 @@ export default function ServiciosTab({ cliente, coachEmail, sinResumen }: { clie
           onCerrar={() => setModalAbierto(false)}
         />
       )}
+      {editando && <EditarServicioModal cliente={cliente} servicio={editando} onCerrar={() => setEditando(null)} />}
       {aCerrar && (
         <DejoElProgramaModal cliente={cliente} servicio={aCerrar} onCerrar={() => setACerrar(null)} />
       )}
