@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { AcademyCategory } from '../../types';
 import { Icon } from '../ui';
 
@@ -47,6 +47,13 @@ const PIGMENTO: Record<AcademyCategory, { de: string; a: string; icono: string }
 type Props = {
   category: AcademyCategory;
   coverImageUrl?: string;
+  /**
+   * Fotograma de una lección del curso (ver `miniaturaDeVideo`). Se usa cuando
+   * el curso no tiene foto propia: una portada con imagen real, teñida con el
+   * pigmento de la categoría para que todas las tarjetas sigan siendo familia.
+   * Si falla la carga se cae a la portada generada.
+   */
+  fotograma?: string;
   /** Título del curso: solo para el texto alternativo de la foto. */
   title: string;
   /** Portada grande (hero de «continuar»): el icono crece y se separa más. */
@@ -61,8 +68,10 @@ type Props = {
   className?: string;
 };
 
-export default function PortadaCurso({ category, coverImageUrl, title, grande = false, alto, className = '' }: Props) {
+export default function PortadaCurso({ category, coverImageUrl, fotograma, title, grande = false, alto, className = '' }: Props) {
   const { de, a, icono } = PIGMENTO[category];
+  const [roto, setRoto] = useState(false);
+  const conFotograma = !coverImageUrl && !!fotograma && !roto;
 
   return (
     <div className={`relative overflow-hidden bg-inset ${alto ?? 'aspect-video'} ${className}`}>
@@ -75,6 +84,14 @@ export default function PortadaCurso({ category, coverImageUrl, title, grande = 
           loading="lazy"
           className="w-full h-full object-cover"
         />
+      ) : conFotograma ? (
+        <>
+          <img src={fotograma} alt="" loading="lazy" onError={() => setRoto(true)} className="w-full h-full object-cover scale-110" />
+          {/* El tinte: sin él, seis capturas de pantalla seguidas se ven como
+              una galería de fotos; con él, como portadas de una colección. */}
+          <div className="absolute inset-0 mix-blend-multiply" style={{ background: `linear-gradient(140deg, ${de} 0%, ${a} 100%)`, opacity: 0.6 }} aria-hidden="true" />
+          <div className="absolute inset-0" style={{ background: `linear-gradient(140deg, color-mix(in srgb, ${de} 40%, transparent) 0%, transparent 70%)` }} aria-hidden="true" />
+        </>
       ) : (
         <div
           className={`w-full h-full flex items-center ${grande ? 'justify-end pr-8 sm:pr-12' : 'justify-center'}`}

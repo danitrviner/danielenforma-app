@@ -34,8 +34,9 @@ interface Fila {
  * módulo es que nunca aparece por delante del entreno de fuerza.
  */
 export default function HojaHerramientas({ open, onClose, athleteEmail, ajustesRevision, onGo }: Props) {
-  // Misma clave que AcademyScreen: una sola lectura. Mientras carga se trata
-  // como disponible; si el entrenador no ha dado acceso, la fila se atenúa.
+  // Misma clave que AcademyScreen: una sola lectura. La fila ya no se atenúa
+  // sin acceso: Primeros pasos lo ve todo el mundo (23-12), así que siempre hay
+  // algo que abrir; solo cambia lo que promete el texto.
   const { data: acceso, isPending } = useQuery({
     queryKey: ['academyAccess', athleteEmail],
     queryFn: () => getAcademyAccess(athleteEmail),
@@ -49,8 +50,8 @@ export default function HojaHerramientas({ open, onClose, athleteEmail, ajustesR
   const filas: Fila[] = [
     {
       id: 'academy', titulo: 'Training Lab',
-      descripcion: sinTrainingLab ? 'Tu entrenador aún no te ha dado acceso' : 'Cursos y lecciones de tu entrenador',
-      icono: 'school', tono: 'bg-accent-bg text-accent-ink', deshabilitada: sinTrainingLab,
+      descripcion: sinTrainingLab ? 'Primeros pasos: cómo usar la app' : 'Cursos y lecciones de tu entrenador',
+      icono: 'school', tono: 'bg-accent-bg text-accent-ink',
     },
     { id: 'cardio', titulo: 'Cardio', descripcion: 'Sesión libre o la pautada de hoy', icono: 'monitor_heart', tono: 'bg-raised text-data' },
     {
