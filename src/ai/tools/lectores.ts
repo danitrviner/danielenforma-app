@@ -45,7 +45,8 @@ import { mesoQueVeElAtleta } from '../../utils/bloqueDelAtleta.js';
 import { weekKey } from '../../utils/seriesCorrelation.js';
 import { resolveQuestions } from '../../utils/questionnaireResolve.js';
 import { SYSTEM_FOODS } from '../../nutricion_seed_en_forma.js';
-import { Macros, MuscleGroup, MuscleGroupConfig, MUSCLE_LABELS, MUSCLE_ORDER, ExperienceLevel } from '../../types.js';
+import { Macros, MuscleGroup, MuscleGroupConfig, MUSCLE_LABELS, MUSCLE_ORDER, ExperienceLevel, type Exercise, type WorkoutLog } from '../../types.js';
+import { cambiosHechos } from '../../utils/cambioDeEjercicio.js';
 import { tareaPorId, type BriefSeccion } from '../tareas.js';
 import { mediana } from '../../utils/perfilProgramacion.js';
 import { checkinsOf, findProfile, isoDate, markAthleteText, objetivoParaElAsistente, toResult } from './comunes.js';
@@ -431,6 +432,13 @@ export async function getClientBrief(email: string, tareaId: string): Promise<st
   return [cabecera, ...partes].join('\n\n');
 }
 
+/** Los ejercicios que el atleta cambió por una variante en la ventana, con
+ *  nombres: lo pautado, lo que hizo en su lugar y qué días. */
+function ejerciciosCambiados(logs: readonly WorkoutLog[], exercises: readonly Exercise[], desde: string, hasta: string) {
+  const nombre = (id: string) => exercises.find(e => e.id === id)?.name ?? id;
+  return cambiosHechos(logs, desde, hasta).map(c => ({ pautado: nombre(c.de), hizo: nombre(c.a), veces: c.veces, fechas: c.fechas }));
+}
+
 export async function getTrainingHistory(email: string, weeks: number): Promise<string> {
   const w = Math.min(Math.max(1, Math.round(weeks || 4)), 16);
   const [logs, exercises, mesos] = await Promise.all([
@@ -465,6 +473,8 @@ export async function getTrainingHistory(email: string, weeks: number): Promise<
       .slice(0, 12)
       .map(e => ({ name: e.name, sets: e.sets, tonnage: e.tonnage, bestOrm: e.bestOrm, deltaOrmPct: e.deltaOrmPct, isPR: e.isPR })),
     highlights: report.highlights,
+    // Lo hecho ya cuenta el ejercicio real; esto dice cuál estaba pautado.
+    ejerciciosCambiados: ejerciciosCambiados(logs, exercises, periodStart, today),
   });
 }
 
@@ -1282,6 +1292,8 @@ export async function getRevisionEngine(email: string, periodoPedido: string): P
       suben: revision.suben.map(e => ({ ejercicio: e.name, deltaPct: e.deltaOrmPct })),
       bajan: revision.bajan.map(e => ({ ejercicio: e.name, deltaPct: e.deltaOrmPct })),
       patrones: revision.patrones.map(p => ({ patron: p.label, series: p.sets, deltaOrmPct: p.ormDeltaPct })),
+      // Variantes que eligió el atleta en la sesión («solo hoy»): el plan no cambió.
+      ejerciciosCambiados: ejerciciosCambiados(logs, exercises, ventana.desde, ventana.hasta),
     },
     volumenPorGrupo: revision.mapa
       .filter(c => c.realizadasSemana > 0 || c.planificadasSemana != null)

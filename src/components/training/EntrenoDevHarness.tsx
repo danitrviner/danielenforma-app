@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { resumenDeNota } from '../../utils/resumenTecnico';
-import type { Exercise, UserProfile, Workout, WorkoutAssignment, WorkoutEntryLog, WorkoutLog } from '../../types';
+import type { Exercise, UserProfile, Workout, WorkoutAssignment, WorkoutEntryLog, WorkoutExercise, WorkoutLog } from '../../types';
+import { cambiarEjercicio } from '../../utils/cambioDeEjercicio';
 import { hoyIsoLocal, addDays } from '../../utils/trainingWeek';
 import { prefillWorkoutSets } from '../../utils/setPrefill';
 import { topeDeMaquina } from '../../utils/cargaSugerida';
@@ -42,6 +43,9 @@ const EJERCICIOS = [
   { id: 'elev', name: 'Elevaciones laterales' },
   { id: 'curl', name: 'Curl en polea baja con barra' },
   { id: 'tri', name: 'Extensión de tríceps en polea alta' },
+  // Variantes del curl (el coach las deja; el atleta cambia «solo hoy»).
+  { id: 'curl-manc', name: 'Curl con mancuernas', equipment: ['Mancuernas'] },
+  { id: 'curl-predicador', name: 'Curl en banco predicador', equipment: ['Máquina'] },
   { id: 'jalon', name: 'Jalón al pecho con agarre neutro estrecho en máquina' },
 ] as unknown as Exercise[];
 const WORKOUT: Workout = {
@@ -51,7 +55,7 @@ const WORKOUT: Workout = {
     { exerciseId: 'remo', order: 1, sets: 2, reps: '10-12', rir: 1, restSeconds: 0, technique: 'dropset' },
     { exerciseId: 'elev', order: 2, sets: 2, reps: '12-15', rir: 1, restSeconds: 0, technique: 'myoreps' },
     // Series alternas (P4): comparten página y se hacen por turnos.
-    { exerciseId: 'curl', order: 3, sets: 3, reps: '10-12', rir: 1, restSeconds: 120, alterna: 'p1' },
+    { exerciseId: 'curl', order: 3, sets: 3, reps: '10-12', rir: 1, restSeconds: 120, alterna: 'p1', sustitutos: ['curl-manc', 'curl-predicador'] },
     { exerciseId: 'tri', order: 4, sets: 3, reps: '10-15', rir: 1, restSeconds: 120, alterna: 'p1' },
     // Test (D5): la última serie va a AMRAP y llega con «fallo» y sin repeticiones.
     { exerciseId: 'jalon', order: 5, sets: 2, reps: '8-10', rir: 2, restSeconds: 0, technique: 'amrap' },
@@ -138,6 +142,13 @@ export default function EntrenoDevHarness() {
     setReferencias([]); setQuePararon([]); setMolestias([]); setComoLlega(undefined);
     setCelebracion(null); setCansancio(undefined);
   };
+  // Cambio por una variante (utils/cambioDeEjercicio.ts): solo esta sesión.
+  const [ejercicios, setEjercicios] = useState<WorkoutExercise[]>(() => WORKOUT.exercises.slice().sort((a, b) => a.order - b.order));
+  const [originales, setOriginales] = useState<(WorkoutExercise | undefined)[]>([]);
+  const ponerEjercicio = (exIdx: number, we: WorkoutExercise, original: WorkoutExercise | undefined) => {
+    setEjercicios(prev => prev.map((e, i) => (i === exIdx ? we : e)));
+    setOriginales(prev => { const n = [...prev]; n[exIdx] = original; return n; });
+  };
   const assignment: WorkoutAssignment = { id: 'dev', workoutId: 'w', athleteId: 'dev@example.com', date: HOY, status: 'pending' };
 
   return (
@@ -173,7 +184,13 @@ export default function EntrenoDevHarness() {
       <WorkoutSessionPlayer
         profile={{ userId: 'dev', email: 'dev@example.com', displayName: 'Dev' } as UserProfile}
         activeAssignment={assignment}
-        activeWorkout={WORKOUT}
+        activeWorkout={{ ...WORKOUT, exercises: ejercicios }}
+        originales={originales}
+        onCambiarEjercicio={(exIdx, id) => {
+          const sustituto = EJERCICIOS.find(e => e.id === id);
+          if (sustituto && !originales[exIdx]) ponerEjercicio(exIdx, cambiarEjercicio(ejercicios[exIdx], sustituto as Exercise), ejercicios[exIdx]);
+        }}
+        onDeshacerCambio={exIdx => { const o = originales[exIdx]; if (o) ponerEjercicio(exIdx, o, undefined); }}
         playerSets={sets}
         updateSet={(exIdx, sIdx, field, value) => setSets(prev => prev.map((ex, i) => (i !== exIdx ? ex
           : ex.map((s, j) => (j === sIdx ? { ...s, [field]: value } : s)))))}

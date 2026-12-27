@@ -19,6 +19,8 @@ import {
 } from './ExerciseCard';
 import { rirPautadoPorSerie } from '../../utils/setPrefill';
 import type { TipoDeSemana } from '../../utils/tipoDeSemana';
+import type { VarianteOfrecida } from '../../utils/cambioDeEjercicio';
+import { AvisoCambiadoHoy, BotonCambiarEjercicio } from './CambioDeEjercicio';
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Series alternas en la sesión del atleta (P4) — versión «una tabla por
@@ -61,6 +63,12 @@ export interface LadoDePareja {
   anteriores?: SerieHecha[][];
   /** F6: el atleta no ha hecho nunca este ejercicio. */
   esNuevo?: boolean;
+  /** Variantes del coach para este ejercicio y cómo cambiarlo (solo hoy), o
+   *  de cuál viene si ya se cambió. Igual que en ExerciseCard. */
+  variantes?: readonly VarianteOfrecida[];
+  onCambiar?: (id: string) => void;
+  cambiadoDe?: string;
+  onDeshacerCambio?: () => void;
 }
 
 interface Props {
@@ -169,15 +177,28 @@ export default function ParejaAlternaCard({ lados, restTimer, onSkipRest, onAddR
                   </span>
                 )}
               </div>
+              {l.cambiadoDe && (
+                <AvisoCambiadoHoy cambiadoDe={l.cambiadoDe} onDeshacer={l.onDeshacerCambio && datos[k].hechas === 0 ? l.onDeshacerCambio : undefined} className="mt-2" />
+              )}
               {l.cambios && l.cambios.length > 0 && (
                 <p className="mt-1 font-sans text-caption text-ink">
                   <span className="font-bold text-accent-ink">Cambia esta semana: </span>{l.cambios.join(' · ')}
                 </p>
               )}
             </div>
-            <span className="flex-shrink-0 font-mono text-caption font-bold px-2 py-1 rounded-control bg-inset text-ink-2">
-              {datos[k].hechas}/{l.exSets.length}
-            </span>
+            <div className="flex-shrink-0 flex items-center gap-1.5">
+              {l.onCambiar && !!l.variantes?.length && datos[k].hechas === 0 && (
+                <BotonCambiarEjercicio
+                  nombre={nombres[k]}
+                  pauta={[`${l.exSets.length} series`, resumenRangosPautados(datos[k].expanded), resumenRirPautado(datos[k].pautados)].filter(Boolean).join(' · ')}
+                  variantes={l.variantes}
+                  onCambiar={l.onCambiar}
+                />
+              )}
+              <span className="font-mono text-caption font-bold px-2 py-1 rounded-control bg-inset text-ink-2">
+                {datos[k].hechas}/{l.exSets.length}
+              </span>
+            </div>
           </div>
         ))}
       </div>

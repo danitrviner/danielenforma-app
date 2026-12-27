@@ -155,3 +155,41 @@ export function cambiosRepetidos(
   }
   return out;
 }
+
+/** Un ejercicio pautado que el atleta cambió por otro, y cuándo. */
+export interface CambioHecho {
+  /** El pautado (`cambioDe`). */
+  de: string;
+  /** El que hizo en su lugar. */
+  a: string;
+  veces: number;
+  /** Días en que lo cambió, del más antiguo al más reciente. */
+  fechas: string[];
+}
+
+/**
+ * Los cambios de ejercicio que el atleta hizo entre `desde` y `hasta` (los dos
+ * incluidos), agrupados por pareja pautado → hecho. Primero el que más veces;
+ * a igualdad, el más reciente. Es lo que leen el asistente y la Revisión del
+ * coach: antes el cambio solo se veía en el aviso del tercer cambio.
+ */
+export function cambiosHechos(
+  logs: readonly Pick<WorkoutLog, 'date' | 'entries'>[],
+  desde: string,
+  hasta: string,
+): CambioHecho[] {
+  const porPareja = new Map<string, CambioHecho>();
+  for (const l of logs) {
+    if (l.date < desde || l.date > hasta) continue;
+    for (const e of l.entries) {
+      if (!e.cambioDe || e.cambioDe === e.exerciseId) continue;
+      const clave = `${e.cambioDe}→${e.exerciseId}`;
+      const c = porPareja.get(clave) ?? { de: e.cambioDe, a: e.exerciseId, veces: 0, fechas: [] };
+      if (!c.fechas.includes(l.date)) { c.fechas.push(l.date); c.veces += 1; }
+      porPareja.set(clave, c);
+    }
+  }
+  const lista = [...porPareja.values()];
+  for (const c of lista) c.fechas.sort();
+  return lista.sort((x, y) => y.veces - x.veces || y.fechas[y.fechas.length - 1].localeCompare(x.fechas[x.fechas.length - 1]));
+}

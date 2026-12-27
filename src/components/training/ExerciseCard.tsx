@@ -4,7 +4,7 @@ import type { ResumenTecnico } from '../../utils/resumenTecnico';
 import { useTamanoQueCabe } from '../../hooks/useTamanoQueCabe';
 import React from 'react';
 import { Exercise, WorkoutEntryLog, WorkoutExercise } from '../../types';
-import { Icon, Button, Sheet } from '../ui';
+import { Icon, Button } from '../ui';
 import { COACH_NOMBRE } from '../../utils/coach';
 import { TECHNIQUE_EMOJI, TECHNIQUE_LABEL, TECHNIQUE_COLOR } from '../../utils/workoutTechniques';
 import { ajustesDe, partesDeTecnica, llevaSegmentos, pesoDeBajada, serieDelSegmento, seriesConTecnica, seriesPrincipales, pautaDelBloque } from '../../utils/tecnicaDeSerie';
@@ -25,6 +25,7 @@ import { consejoDeDiaMalo } from '../../utils/diaMalo';
 import type { TipoDeSemana } from '../../utils/tipoDeSemana';
 import MarcaDeReferencia from './MarcaDeReferencia';
 import type { VarianteOfrecida } from '../../utils/cambioDeEjercicio';
+import { AvisoCambiadoHoy, BotonCambiarEjercicio } from './CambioDeEjercicio';
 import PistaDePesoFuera from './PistaDePesoFuera';
 
 /** Tamaños del nombre del ejercicio (px): ver useTamanoQueCabe. */
@@ -114,7 +115,6 @@ export default React.memo(function ExerciseCard({
   topeKg, topeMarcado = false, onToggleTope,
   fuera = false, variantes, onCambiar, cambiadoDe, onDeshacerCambio,
 }: Props) {
-  const [hojaCambio, setHojaCambio] = React.useState(false);
   const expanded = expandSetGroups(we);
   // Fuera de su gimnasio los kilos de la última vez son de otras máquinas: no
   // se usan ni de pista ni para comparar. La nota de la última vez y lo que le
@@ -275,15 +275,12 @@ export default React.memo(function ExerciseCard({
           {/* Cambiar por una variante del coach (14-12-2026, Dani eligió el botón
               redondo junto al contador). */}
           {puedeCambiar && (
-            <button
-              type="button"
-              onClick={() => setHojaCambio(true)}
-              aria-label={`Cambiar ${nombreEjercicio} por otro`}
-              title="Cambiar por otro"
-              className="zona-tactil relative h-8 w-8 flex items-center justify-center rounded-full border border-hairline text-ink-2 hover:text-accent-ink hover:border-accent-line active:scale-95 transition-[color,border-color,transform]"
-            >
-              <Icon name="swap_horiz" size="s" />
-            </button>
+            <BotonCambiarEjercicio
+              nombre={nombreEjercicio}
+              pauta={`${totalSets} series${resumenRangosPautados(expanded) ? ` · ${resumenRangosPautados(expanded)}` : ''}${rirPautado ? ` · ${rirPautado}` : ''}`}
+              variantes={variantes!}
+              onCambiar={onCambiar!}
+            />
           )}
           <span className="font-mono text-caption font-bold px-2 py-1 rounded-control bg-inset text-ink-2">
             {doneSets}/{totalSets}
@@ -293,46 +290,7 @@ export default React.memo(function ExerciseCard({
 
 
       {cambiadoDe && (
-        <div className="mx-4 mt-2 flex items-center gap-2 rounded-control border border-accent-line bg-accent/10 px-3 py-2">
-          <Icon name="swap_horiz" size="s" className="text-accent-ink flex-shrink-0" />
-          <p className="flex-1 min-w-0 font-sans text-caption text-ink">
-            <span className="font-bold">Solo hoy</span>, en lugar de {cambiadoDe}. Tu plan no cambia.
-          </p>
-          {onDeshacerCambio && doneSets === 0 && (
-            <button type="button" onClick={onDeshacerCambio} className="zona-tactil relative font-sans text-caption font-bold text-accent-ink underline underline-offset-2 flex-shrink-0">
-              Deshacer
-            </button>
-          )}
-        </div>
-      )}
-
-      {puedeCambiar && (
-        <Sheet open={hojaCambio} onClose={() => setHojaCambio(false)} title={`Cambiar ${nombreEjercicio} por…`} size="s">
-          <div className="space-y-3">
-            <p className="font-sans text-caption text-ink-3">
-              Mantienes lo pautado: <span className="font-mono text-ink-2">{totalSets} series{resumenRangosPautados(expanded) ? ` · ${resumenRangosPautados(expanded)}` : ''}{rirPautado ? ` · ${rirPautado}` : ''}</span>. Es solo para hoy.
-            </p>
-            <div className="space-y-2">
-              {variantes!.map(v => (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => { setHojaCambio(false); onCambiar!(v.id); }}
-                  className="fila-pulsable w-full text-left flex items-center gap-3 rounded-control border border-hairline bg-surface px-3 py-3 hover:border-accent-line active:scale-[.98] transition-[border-color,transform]"
-                >
-                  <div className="flex-1 min-w-0">
-                    <p className="font-sans text-title-s font-semibold text-ink">{v.nombre}</p>
-                    {v.detalle && <p className="font-mono text-caption text-ink-3">{v.detalle}</p>}
-                  </div>
-                  <Icon name="chevron_right" size="s" className="text-ink-3" />
-                </button>
-              ))}
-            </div>
-            <p className="font-sans text-caption text-ink-3">
-              {variantes!.length > 1 ? 'Son las que te ha dejado tu entrenador, por orden de preferencia.' : 'Es la que te ha dejado tu entrenador para este ejercicio.'}
-            </p>
-          </div>
-        </Sheet>
+        <AvisoCambiadoHoy cambiadoDe={cambiadoDe} onDeshacer={onDeshacerCambio && doneSets === 0 ? onDeshacerCambio : undefined} className="mx-4 mt-2" />
       )}
 
       {cambios && cambios.length > 0 && (

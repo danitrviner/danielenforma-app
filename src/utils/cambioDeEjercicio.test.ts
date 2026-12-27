@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Exercise, WorkoutExercise, WorkoutLog } from '../types';
 import {
-  AVISO_CAMBIOS, cambiarEjercicio, cambiosRepetidos, detalleDelSustituto, entradaDelPautado,
+  AVISO_CAMBIOS, cambiarEjercicio, cambiosHechos, cambiosRepetidos, detalleDelSustituto, entradaDelPautado,
   reaplicarCambios, sustitutosOfrecidos, alternarSustituto, MAX_SUSTITUTOS,
 } from './cambioDeEjercicio';
 import { ejerciciosDeSesionHecha } from './sesionHecha';
@@ -135,5 +135,28 @@ describe('el sustituto en el mesociclo', () => {
     const conCambio: WorkoutExercise = { ...remo, weeklyProgression: [{ atWeek: 3, cambios: { exerciseId: 'press' } }] };
     expect(resolverEjercicioDelMeso(conCambio, {}, 2).sustitutos).toEqual(['remo-manc']);
     expect(resolverEjercicioDelMeso(conCambio, {}, 3).sustitutos).toBeUndefined();
+  });
+});
+
+describe('cambiosHechos', () => {
+  const sesion = (date: string, entries: { exerciseId: string; cambioDe?: string }[]) =>
+    ({ date, entries: entries.map(e => ({ ...e, sets: [] })) }) as unknown as WorkoutLog;
+  const logs = [
+    sesion('2026-12-01', [{ exerciseId: 'remo-manc', cambioDe: 'remo-maq' }, { exerciseId: 'press' }]),
+    sesion('2026-12-08', [{ exerciseId: 'remo-manc', cambioDe: 'remo-maq' }]),
+    sesion('2026-12-10', [{ exerciseId: 'fondos', cambioDe: 'press' }]),
+    sesion('2026-12-20', [{ exerciseId: 'remo-manc', cambioDe: 'remo-maq' }]),
+  ];
+
+  it('agrupa por pautado → hecho, solo dentro de la ventana y con sus fechas', () => {
+    expect(cambiosHechos(logs, '2026-12-01', '2026-12-14')).toEqual([
+      { de: 'remo-maq', a: 'remo-manc', veces: 2, fechas: ['2026-12-01', '2026-12-08'] },
+      { de: 'press', a: 'fondos', veces: 1, fechas: ['2026-12-10'] },
+    ]);
+  });
+
+  it('sin cambios en la ventana no devuelve nada', () => {
+    expect(cambiosHechos(logs, '2026-11-01', '2026-11-30')).toEqual([]);
+    expect(cambiosHechos([sesion('2026-12-01', [{ exerciseId: 'press', cambioDe: 'press' }])], '2026-12-01', '2026-12-01')).toEqual([]);
   });
 });
