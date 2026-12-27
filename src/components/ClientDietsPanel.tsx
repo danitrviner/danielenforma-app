@@ -415,6 +415,7 @@ export default function ClientDietsPanel({
         <RecetasDelAtletaPanel
           athleteEmail={athlete.email}
           athleteUid={athlete.userId}
+          athleteName={athlete.displayName}
           diets={athleteDiets}
           dietConfig={athleteDietConfig}
           onboarding={onboardingData}
