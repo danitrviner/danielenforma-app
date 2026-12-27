@@ -8,7 +8,6 @@ import {
 import { accesoGlobalKey, reglasDeRecetaKey } from '../hooks/useReglasDeReceta';
 import { useToast } from '../hooks/useToast';
 import { useConfirm } from '../hooks/useConfirm';
-import { useRecetasDelAtleta } from '../hooks/useRecetasDelAtleta';
 import { esPlatoDelRecetario } from '../db/recetasHidratacion';
 import { athleteConditions, HEALTH_CONDITIONS, restrictionLabel } from '../utils/dietaryRestrictions';
 import { dietTypeVigente, ingredientMatch } from '../utils/foodPrefs';
@@ -31,6 +30,7 @@ import { RecipeDetail } from './RecipesScreen';
 import RecetasDelGeneradorPanel from './RecetasDelGeneradorPanel';
 import ReglasDeRecetasPanel from './ReglasDeRecetasPanel';
 import ResumenDelRepaso from './nutrition/repaso/ResumenDelRepaso';
+import PlatosDelAtleta from './nutrition/platos/PlatosDelAtleta';
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Dietas › Información › Recetas del atleta (10-2026)
@@ -50,8 +50,10 @@ import ResumenDelRepaso from './nutrition/repaso/ResumenDelRepaso';
 
 interface Props {
   athleteEmail: string;
-  /** UID del atleta: sus recetas del diario salen en «En su plan» como favoritas. */
+  /** UID del atleta: con él salen sus platos (los que creó y los que le dejó el coach). */
   athleteUid?: string;
+  /** Para titular «Platos de [nombre]». */
+  athleteName?: string;
   diets: Diet[];
   dietConfig: AthleteDietConfig | null;
   onboarding: OnboardingData | null;
@@ -183,7 +185,7 @@ const Seccion: React.FC<{ titulo: string; sub: string; children: React.ReactNode
   );
 };
 
-export default function RecetasDelAtletaPanel({ athleteEmail, athleteUid, diets, dietConfig, onboarding, nutritionConfig }: Props) {
+export default function RecetasDelAtletaPanel({ athleteEmail, athleteUid, athleteName, diets, dietConfig, onboarding, nutritionConfig }: Props) {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const { confirm, ConfirmDialog } = useConfirm();
@@ -207,8 +209,6 @@ export default function RecetasDelAtletaPanel({ athleteEmail, athleteUid, diets,
     queryKey: ['recipeFavorites', athleteEmail],
     queryFn: () => getRecipeFavorites(athleteEmail),
   });
-  // Las que se ha creado en su diario: siempre en su plan y como favoritas.
-  const suyas = useRecetasDelAtleta(athleteUid);
 
   const paquetes = global?.paquetes ?? SIN_PAQUETES;
   // Los que van por reglas, con su lista hecha: para contar y para pasarlos al plan.
@@ -568,6 +568,15 @@ export default function RecetasDelAtletaPanel({ athleteEmail, athleteUid, diets,
       {/* Lo que dijo en su repaso de platos: lo que le toca hacer al coach, primero */}
       <ResumenDelRepaso favoritos={favoritos} recomendaciones={nutritionConfig?.recomendaciones} caprichos={onboarding?.caprichos} />
 
+      {/* Sus platos: lo que él cuenta que come, hecho recetas suyas que el menú adapta */}
+      {athleteUid && (
+        <PlatosDelAtleta
+          athleteEmail={athleteEmail} athleteUid={athleteUid} athleteName={athleteName}
+          diets={diets} onboarding={onboarding} nutritionConfig={nutritionConfig}
+          comeSiempre={favoritos?.arranque?.comeSiempre}
+        />
+      )}
+
       {/* El tablero */}
       <div className="grid gap-4 lg:grid-cols-2 items-start">
         {/* Disponibles */}
@@ -785,27 +794,6 @@ export default function RecetasDelAtletaPanel({ athleteEmail, athleteUid, diets,
           <p className="font-sans text-caption text-ink-2">
             {propia || planBorrador ? 'Su plan propio.' : 'Empieza con tu plantilla.'} La estrella la pone arriba en su recetario.
           </p>
-
-          {suyas.length > 0 && (
-            <div className="space-y-1.5 rounded-control border border-accent-line bg-accent/5 p-3">
-              <p className="flex items-center gap-1 font-sans text-caption font-bold text-ink">
-                <Icon name="favorite" size="s" filled className="text-accent-ink" />
-                Creadas por él en su diario <span className="font-mono font-normal text-ink-3">{suyas.length}</span>
-              </p>
-              <p className="font-sans text-caption text-ink-2">Siempre en su plan y como favoritas: el menú las tiene en cuenta.</p>
-              <ul className="m-0 p-0 list-none space-y-1">
-                {suyas.map(r => (
-                  <li key={r.id} className="flex items-center justify-between gap-2 rounded-control bg-bg px-2.5 py-1.5">
-                    <span className="min-w-0 truncate font-sans text-label text-ink">{r.name}</span>
-                    <span className="flex-shrink-0 font-mono text-caption text-ink-3">
-                      {(r.intakeTypes ?? []).length > 0 ? r.intakeTypes!.map(t => NOMBRE_FRANJA[t] ?? `Comida ${t}`).join(', ') : 'Cualquier comida'}
-                      {r.kcal ? ` · ${Math.round(r.kcal).toLocaleString('es-ES')} kcal` : ''}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
 
           {recuento.length > 0 && (
             <div className="grid gap-1.5 grid-cols-[repeat(auto-fit,minmax(88px,1fr))]">

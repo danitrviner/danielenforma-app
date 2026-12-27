@@ -271,6 +271,11 @@ const PaquetesHarness = import.meta.env.DEV
   ? pantallaDiferida('PaquetesDevHarness', () => import('./components/PaquetesDevHarness'))
   : null;
 
+// Banco de pruebas de «Platos de [cliente]»: lo que cuenta → platos suyos que se adaptan (ruta /dev/platos).
+const PlatosDelClienteHarness = import.meta.env.DEV
+  ? pantallaDiferida('PlatosDelClienteDevHarness', () => import('./components/PlatosDelClienteDevHarness'))
+  : null;
+
 // Banco de pruebas de los matices de la ficha del ejercicio (ruta /dev/matices).
 const MaticesHarness = import.meta.env.DEV
   ? pantallaDiferida('MaticesDevHarness', () => import('./components/MaticesDevHarness'))
@@ -1136,6 +1141,13 @@ function AppContent() {
     return (
       <Suspense fallback={<div className="min-h-screen bg-bg" />}>
         <OrdenCicloHarness />
+      </Suspense>
+    );
+  }
+  if (PlatosDelClienteHarness && location.pathname === '/dev/platos') {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-bg" />}>
+        <PlatosDelClienteHarness />
       </Suspense>
     );
   }
