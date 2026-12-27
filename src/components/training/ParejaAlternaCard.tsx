@@ -50,6 +50,10 @@ export interface LadoDePareja {
   onNoteChange: (value: string) => void;
   nuevaReferencia: boolean;
   onToggleReferencia?: (marcada: boolean) => void;
+  /** El tope de su máquina (`topeDeMaquina`) y la marca de hoy. */
+  topeKg?: number | null;
+  topeMarcado?: boolean;
+  onToggleTope?: (marcado: boolean) => void;
   cambios?: string[];
   /** P12: salto real de carga del ejercicio. */
   saltoKg?: number | null;
@@ -99,8 +103,9 @@ export default function ParejaAlternaCard({ lados, restTimer, onSkipRest, onAddR
         targetReps: parseTargetReps(expanded[0]?.reps ?? l.we.reps),
         previousSets: previa?.sets,
       }),
-      sugerencia: sugerirCarga(l.we, previa, l.saltoKg, tipoSemana, fuera, l.anteriores),
-      consejo: consejoEnVivo(l.we, l.exSets, l.saltoKg, tipoSemana, fuera),
+      sugerencia: sugerirCarga(l.we, previa, l.saltoKg, tipoSemana, fuera, l.anteriores, l.topeKg),
+      // Si hoy ha marcado que la máquina no da más, no se le pide más peso.
+      consejo: l.topeMarcado ? null : consejoEnVivo(l.we, l.exSets, l.saltoKg, tipoSemana, fuera, l.topeKg),
       // Con referencia nueva no se compara con la última vez (es otra tarea).
       diaMalo: l.nuevaReferencia || !previa ? null : consejoDeDiaMalo(l.exSets, previa),
     };
@@ -216,7 +221,7 @@ export default function ParejaAlternaCard({ lados, restTimer, onSkipRest, onAddR
             {fuera && d.hechas < l.exSets.length && (
               <PistaDePesoFuera nombre={nombres[k]} reps={d.expanded[0]?.reps ?? l.we.reps} rir={d.pautados[0]} />
             )}
-            {d.sugerencia.resumen && d.hechas === 0 && !l.nuevaReferencia && (
+            {d.sugerencia.resumen && d.hechas === 0 && !l.nuevaReferencia && !l.topeMarcado && (
               <ConsejoDelCoach texto={`${nombres[k]}: ${d.sugerencia.resumen}`} />
             )}
             {d.consejo && (
@@ -348,6 +353,7 @@ export default function ParejaAlternaCard({ lados, restTimer, onSkipRest, onAddR
           we={l.we} ex={l.ex} doneSets={datos[k].hechas}
           noteValue={l.noteValue} onNoteChange={l.onNoteChange}
           nuevaReferencia={l.nuevaReferencia} onToggleReferencia={l.onToggleReferencia}
+          topeMarcado={l.topeMarcado} onToggleTope={l.onToggleTope}
           personalNote={l.personalNote}
         />
       ))}

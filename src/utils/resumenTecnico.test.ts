@@ -30,7 +30,7 @@ describe('resumen técnico', () => {
 
   it('avisa al dejar correcciones y no al quitarlas', () => {
     const a = avisoDeResumenTecnico('a@b.c', 'Press banca', ['Uno', 'Dos'], 'k', 'AHORA');
-    expect(a?.aviso).toMatchObject({ recipientEmail: 'a@b.c', type: 'tarea_revision', title: 'Dani te ha corregido Press banca', body: 'Uno · Dos', link: 'training' });
+    expect(a?.aviso).toMatchObject({ recipientEmail: 'a@b.c', type: 'tarea_revision', title: 'Dani te ha corregido Press banca', body: 'Uno · Dos', link: 'training', detalle: ['Uno', 'Dos'] });
     expect(avisoDeResumenTecnico('a@b.c', 'Press banca', [], 'k', 'AHORA')).toBeNull();
   });
 });

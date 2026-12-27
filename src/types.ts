@@ -68,6 +68,10 @@ export interface AppNotification {
   link?: string;               // tab to navigate to on click
   createdAt: string;           // ISO string
   read: boolean;
+  /** Lo que el aviso deja LEER entero en la campana (23-12-2026): las
+   *  correcciones de un ejercicio o lo que pide Dani, una por línea. `body`
+   *  sigue siendo el resumen de una línea (push y binarios ya instalados). */
+  detalle?: string[];
 }
 
 // ─── COACH REPORTS ────────────────────────────────────────────────────────────
@@ -954,6 +958,11 @@ export interface WorkoutEntryLog {
    *  sesión el 1RM, los récords y la tendencia de este ejercicio no se
    *  comparan con lo anterior. Ver utils/referenciaDeEjercicio.ts. */
   nuevaReferencia?: boolean;
+  /** El atleta marcó «La máquina no da más peso» (23-12-2026): el peso más
+   *  alto de esta sesión es el tope de su máquina. Desde aquí no se le propone
+   *  más peso en este ejercicio, sino más repeticiones. Deja de valer si un día
+   *  apunta más peso o marca «otra máquina». Ver `topeDeMaquina` (cargaSugerida.ts). */
+  topeDeMaquina?: boolean;
   /** Qué paró la última serie, contestado por el atleta al cerrar el ejercicio
    *  (D2): 'musculo' | 'agarre' | 'aire' | 'ardor' | 'tecnica' | 'molestia'.
    *  Ver utils/queTeParo.ts (`MotivoDeParada`). */
@@ -2351,6 +2360,8 @@ export interface MenuComplement {
   /** Lo añadió el atleta (extra o capricho, 11-2026): no es de cuadrar, así
    *  que el reajuste del día no lo quita (utils/reajusteDelAtleta.ts). */
   delAtleta?: boolean;
+  /** Lo puso el coach a mano en esa comida de ese día: no se rehace al cuadrar el día. */
+  delCoach?: boolean;
 }
 
 /** Más ración de algo que la receta YA lleva: "+60g de arroz" en el arroz con
@@ -2456,6 +2467,9 @@ export interface MenuMeal {
   /** La ración la eligió el atleta («quiero más desayuno»): el reajuste de las
    *  demás comidas ya no la mueve. */
   racionDelAtleta?: boolean;
+  /** El coach retocó este plato a mano en el menú (12-2026): gramos, ración o
+   *  extras. Es lo pautado; ver `utils/platoDelCoach.ts`. */
+  ajusteDelCoach?: boolean;
 }
 
 export interface MenuDay {

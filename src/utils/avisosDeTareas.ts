@@ -24,6 +24,11 @@ function recortar(texto: string): string {
 
 const limpios = (titulos: string[]) => titulos.map(t => t.trim()).filter(Boolean);
 
+/** Las tareas enteras para leerlas en la campana, solo si el cuerpo no las enseña ya (varias, o una recortada). */
+function detalleSiHaceFalta(lista: string[], cuerpo: string): { detalle?: string[] } {
+  return lista.length > 1 || lista[0] !== cuerpo ? { detalle: lista } : {};
+}
+
 /** Dani acaba de dejarle tareas. `clave` la pone quien llama: una por propuesta o por tarea. */
 export function avisoDeTareasNuevas(email: string, titulos: string[], clave: string, ahora: string): AvisoDeTareas | null {
   const lista = limpios(titulos);
@@ -34,6 +39,7 @@ export function avisoDeTareasNuevas(email: string, titulos: string[], clave: str
       recipientEmail: email, type: 'tarea_revision',
       title: lista.length === 1 ? `${COACH_NOMBRE} te ha pedido una cosa` : `${COACH_NOMBRE} te ha pedido ${lista.length} cosas`,
       body: recortar(lista.join(' · ')), link: 'home', createdAt: ahora, read: false,
+      ...detalleSiHaceFalta(lista, recortar(lista.join(' · '))),
     },
   };
 }
@@ -59,6 +65,7 @@ export function avisoDeTareasDeHoy(
       title: lista.length === 1 ? `Hoy toca: ${lista[0]}` : `Hoy tienes ${lista.length} cosas que te pidió ${COACH_NOMBRE}`,
       body: lista.length === 1 ? `Te lo pidió ${COACH_NOMBRE} en la revisión.` : recortar(lista.join(' · ')),
       link: 'home', createdAt: ahora, read: false,
+      ...(lista.length > 1 ? { detalle: lista } : {}),
     },
   };
 }

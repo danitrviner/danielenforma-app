@@ -4,7 +4,7 @@ import type {
 import { mesocycleWeekNumber, resolverEjercicioDelMeso, vueltasDelCiclo } from '../progression.js';
 import { cicloDiasDeMeso } from '../asignacionMesociclo.js';
 import { novedadesDeSemana, type Novedad } from '../semanasDelBloque.js';
-import { sugerirCarga, saltoReal, sesionesPreviasDe, rangoDeReps } from '../cargaSugerida.js';
+import { sugerirCarga, saltoReal, sesionesPreviasDe, topeDeMaquina, rangoDeReps } from '../cargaSugerida.js';
 import { tipoDeSemana } from '../tipoDeSemana.js';
 import { nombreDeMeso } from '../nombresMeso.js';
 import { addDays } from '../trainingWeek.js';
@@ -98,7 +98,8 @@ export function cargasQueVienen(o: {
     if (!previa) continue;
     const salto = saltoReal(o.logs, we.exerciseId);
     const nombre = nombreDe.get(we.exerciseId) ?? 'Ejercicio';
-    const s = sugerirCarga(we, previa, salto, null, false, sesionesPreviasDe(o.logs, we.exerciseId, addDays(o.hoy, 1)));
+    const s = sugerirCarga(we, previa, salto, null, false, sesionesPreviasDe(o.logs, we.exerciseId, addDays(o.hoy, 1)),
+      topeDeMaquina(o.logs, we.exerciseId, addDays(o.hoy, 1)));
     const suben = s.series.filter((x): x is { peso: number; reps: number } => x != null);
     if (suben.length > 0) {
       const peso = Math.max(...suben.map(x => x.peso));

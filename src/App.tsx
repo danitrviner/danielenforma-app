@@ -145,6 +145,10 @@ const RespuestaHarness = import.meta.env.DEV
 const MensajesHarness = import.meta.env.DEV
   ? pantallaDiferida('MensajesDevHarness', () => import('./components/MensajesDevHarness'))
   : null;
+// Banco de pruebas de la campana: leer una corrección desde el aviso (ruta /dev/avisos).
+const AvisosHarness = import.meta.env.DEV
+  ? pantallaDiferida('AvisosDevHarness', () => import('./components/AvisosDevHarness'))
+  : null;
 // Banco de pruebas de la primera semana: sala de espera y lista (ruta /dev/primera-semana).
 const PrimeraSemanaHarness = import.meta.env.DEV
   ? pantallaDiferida('PrimeraSemanaDevHarness', () => import('./components/PrimeraSemanaDevHarness'))
@@ -271,6 +275,11 @@ const OrdenCicloHarness = import.meta.env.DEV
 // Banco de pruebas de los paquetes de recetas por comida, con las piezas reales (ruta /dev/paquetes).
 const PaquetesHarness = import.meta.env.DEV
   ? pantallaDiferida('PaquetesDevHarness', () => import('./components/PaquetesDevHarness'))
+  : null;
+
+// Banco de pruebas de «Platos de [cliente]»: lo que cuenta → platos suyos que se adaptan (ruta /dev/platos).
+const PlatosDelClienteHarness = import.meta.env.DEV
+  ? pantallaDiferida('PlatosDelClienteDevHarness', () => import('./components/PlatosDelClienteDevHarness'))
   : null;
 
 // Banco de pruebas de los matices de la ficha del ejercicio (ruta /dev/matices).
@@ -987,6 +996,14 @@ function AppContent() {
     );
   }
 
+  if (AvisosHarness && location.pathname === '/dev/avisos') {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-bg" />}>
+        <AvisosHarness />
+      </Suspense>
+    );
+  }
+
   if (MensajesHarness && location.pathname === '/dev/mensajes') {
     return (
       <Suspense fallback={<div className="min-h-screen bg-bg" />}>
@@ -1138,6 +1155,13 @@ function AppContent() {
     return (
       <Suspense fallback={<div className="min-h-screen bg-bg" />}>
         <OrdenCicloHarness />
+      </Suspense>
+    );
+  }
+  if (PlatosDelClienteHarness && location.pathname === '/dev/platos') {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-bg" />}>
+        <PlatosDelClienteHarness />
       </Suspense>
     );
   }

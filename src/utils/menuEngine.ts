@@ -1370,7 +1370,7 @@ export function reajustarDia(args: ReajustarDiaArgs): MenuDay {
     macros: macrosDelPlato(m),
     racionesExtra: undefined,
     // La fruta que pidió el coach se queda; los extras de cuadrar se rehacen.
-    complements: (m.complements ?? []).filter(c => c.obligatoria),
+    complements: (m.complements ?? []).filter(c => c.obligatoria || c.delCoach),
   }));
   const extras = prepararExtras(args.catalogo, args.prefs ?? { liked: [], disliked: [], allergies: [], conditions });
   return finalizeDay(dia.day, diet, target, targets, meals, foods, mode, recetasPorId, conditions, 0, extras, meals.map(m => !!m.soloFruta));

@@ -205,6 +205,7 @@ export {
   updateClienteCrmFields, importarCrmContactosBatch,
   getCrmServicios, getCrmServiciosByCliente, createCrmServicioConPago,
   updateCrmServicio, archivarCrmServicio, desarchivarCrmServicio, cerrarServicioPorAbandono,
+  guardarServicioConPlan, PlanDesfasado, RenovacionYaHecha,
   getCrmPagos, getCrmPagosByCliente, createCrmPago, updateCrmPago, deleteCrmPago,
   getCrmSuscripciones, getCrmSuscripcionesByCliente, createCrmSuscripcion,
   updateCrmSuscripcion, deleteCrmSuscripcion, registrarCobroSuscripcion,

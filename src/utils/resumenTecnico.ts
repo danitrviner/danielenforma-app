@@ -110,6 +110,8 @@ export function avisoDeResumenTecnico(
       title: `${COACH_NOMBRE} te ha corregido ${ejercicio}`.slice(0, 80),
       body: cuerpo.length <= 120 ? cuerpo : `${cuerpo.slice(0, 119).trimEnd()}…`,
       link: 'training', createdAt: ahora, read: false,
+      // Enteras y una por línea: en la campana se leen sin abrir el entreno.
+      detalle: [...claves],
     },
   };
 }

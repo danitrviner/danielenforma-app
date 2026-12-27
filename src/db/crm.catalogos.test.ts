@@ -27,6 +27,7 @@ vi.mock('../firebase', () => ({
   addDoc: vi.fn(async () => ({ id: 'nuevo' })),
   updateDoc: vi.fn(async () => {}),
   deleteDoc: vi.fn(async () => {}),
+  deleteField: () => '__borrar__',
   runTransaction: vi.fn(async (_db: unknown, fn: (tx: unknown) => Promise<unknown>) =>
     fn({
       get: async () => ({ exists: () => true, data: () => estado.suscripcionEnServidor }),
@@ -35,7 +36,7 @@ vi.mock('../firebase', () => ({
     }),
   ),
   writeBatch: () => ({
-    set: () => {},
+    set: (_ref: unknown, datos: unknown) => { estado.creadosEnLote.push(datos); },
     update: (ref: { __doc: string }, datos: unknown) => { estado.updatesEnLote.push({ ref: ref.__doc, datos }); },
     delete: (ref: { __doc: string }) => { estado.borradosEnLote.push(ref.__doc); },
     commit: async () => {},
@@ -56,6 +57,7 @@ const estado = {
   suscripcionEnServidor: {} as Record<string, unknown>,
   updatesEnLote: [] as Array<{ ref: string; datos: unknown }>,
   borradosEnLote: [] as string[],
+  creadosEnLote: [] as unknown[],
 };
 
 vi.mock('./catalogoVersionado', () => ({
@@ -75,6 +77,8 @@ beforeEach(() => {
   estado.documentos = [];
   estado.suscripcionEnServidor = {};
   estado.updatesEnLote = [];
+  estado.borradosEnLote = [];
+  estado.creadosEnLote = [];
   vi.mocked(marcarCatalogoCambiado).mockClear();
   vi.mocked(leerCatalogo).mockClear();
 });
@@ -186,6 +190,52 @@ describe('escrituras del CRM — todas marcan su sello', () => {
 
   it('cerrarServicioPorAbandono sin cuotas que tocar solo marca servicios', async () => {
     await crm.cerrarServicioPorAbandono('s1', { fecha: '2026-12-17', motivo: 'precio' }, { borrar: [], recortar: [] });
+    expect(sellosMarcados()).toEqual(['crmServicios']);
+  });
+
+  it('createCrmServicioConPago con plan a medida: respeta importes y fechas de cada cuota', async () => {
+    const { pagos } = await crm.createCrmServicioConPago(
+      { ...base, nombre: 'Trimestral', importeCents: 30000, fechaContratacion: '2026-12-21', fechaInicio: '2026-12-21' } as never,
+      { generarPago: true, plan: [
+        { importeCents: 8000, fechaEmision: '2027-02-20' }, { importeCents: 10000, fechaEmision: '2026-12-21' }, { importeCents: 12000, fechaEmision: '2027-01-15' },
+      ] },
+    );
+    expect(pagos.map(p => [p.concepto, p.importeCents, p.fechaEmision])).toEqual([
+      ['Trimestral (1/3)', 10000, '2026-12-21'], ['Trimestral (2/3)', 12000, '2027-01-15'], ['Trimestral (3/3)', 8000, '2027-02-20'],
+    ]);
+  });
+
+  const servicioEditado = { id: 's1', ...base, tipo: 'renovacion' } as never;
+
+  it('guardarServicioConPlan: servicio y cobros en un lote, y marca los dos sellos', async () => {
+    estado.documentos = [{ id: 'p1', estado: 'pagado' }, { id: 'p2', estado: 'pendiente' }, { id: 'p3', estado: 'pendiente' }];
+    await crm.guardarServicioConPlan(servicioEditado, { importeCents: 30000, fechaFin: '2027-03-07' }, {
+      crear: [{ concepto: 'Trimestral (3/3)', importeCents: 8000, fechaEmision: '2027-02-20', numeroCuota: 3, totalCuotas: 3 }],
+      actualizar: [{ id: 'p1', totalCuotas: 3 }, { id: 'p2', importeCents: 12000, numeroCuota: null, totalCuotas: null }],
+      borrar: ['p3'],
+    });
+    expect(estado.updatesEnLote[0]).toMatchObject({ ref: 'crmServicios/s1', datos: { importeCents: 30000, fechaFin: '2027-03-07' } });
+    expect(estado.updatesEnLote[1]).toMatchObject({ ref: 'crmPagos/p1', datos: { totalCuotas: 3 } });
+    expect(estado.updatesEnLote[2]).toMatchObject({ ref: 'crmPagos/p2', datos: { importeCents: 12000, numeroCuota: '__borrar__', totalCuotas: '__borrar__' } });
+    expect(estado.borradosEnLote).toEqual(['crmPagos/p3']);
+    expect(estado.creadosEnLote).toEqual([expect.objectContaining({
+      clientId: 'c1', servicioId: 's1', estado: 'pendiente', tipo: 'renovacion', importeCents: 8000, numeroCuota: 3,
+    })]);
+    expect(sellosMarcados()).toEqual(['crmPagos', 'crmServicios']);
+  });
+
+  it('guardarServicioConPlan se niega si una cuota se cobró mientras se editaba', async () => {
+    estado.documentos = [{ id: 'p2', estado: 'pagado' }, { id: 'p3', estado: 'pagado' }];
+    const vacio = { crear: [], actualizar: [], borrar: [] };
+    await expect(crm.guardarServicioConPlan(servicioEditado, {}, { ...vacio, borrar: ['p3'] })).rejects.toBeInstanceOf(crm.PlanDesfasado);
+    await expect(crm.guardarServicioConPlan(servicioEditado, {}, { ...vacio, actualizar: [{ id: 'p2', importeCents: 1 }] })).rejects.toBeInstanceOf(crm.PlanDesfasado);
+    await expect(crm.guardarServicioConPlan(servicioEditado, {}, { ...vacio, actualizar: [{ id: 'p9', totalCuotas: 2 }] })).rejects.toBeInstanceOf(crm.PlanDesfasado);
+    expect(estado.updatesEnLote).toEqual([]);
+    expect(sellosMarcados()).toEqual([]);
+  });
+
+  it('guardarServicioConPlan sin tocar cobros solo marca servicios', async () => {
+    await crm.guardarServicioConPlan(servicioEditado, { fechaFin: '2027-03-07' }, { crear: [], actualizar: [], borrar: [] });
     expect(sellosMarcados()).toEqual(['crmServicios']);
   });
 

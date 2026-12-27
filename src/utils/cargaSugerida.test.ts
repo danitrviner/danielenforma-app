@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { WorkoutExercise, WorkoutEntryLog, WorkoutLog } from '../types';
 import { entradasDeLaUltimaVez, prefillWorkoutSets } from './setPrefill';
-import { sugerirCarga, consejoEnVivo, rangoDeReps, saltoReal, pasoDeSubida, veredictoDeSerie, serieDeReferencia, repsAlRirPautado, sesionesPreviasDe } from './cargaSugerida';
+import { sugerirCarga, consejoEnVivo, rangoDeReps, saltoReal, pasoDeSubida, veredictoDeSerie, serieDeReferencia, repsAlRirPautado, sesionesPreviasDe, topeDeMaquina } from './cargaSugerida';
 
 const we: WorkoutExercise = { exerciseId: 'press', order: 0, sets: 3, reps: '8-12', rir: 2, restSeconds: 120 };
 const log = (sets: [number, number, number][]): WorkoutEntryLog => ({
@@ -362,5 +362,65 @@ describe('se sube desde el peso ya superado, no desde el de la última vez (22-1
     expect(sugerir([cinco, dia('2026-12-07', series, { note: 'El codo izquierdo me dolía un poco' })]).series[0]).toEqual(cuatro);
     expect(sugerir([dia('2026-11-30', [[5, 12], [5, 12], [5, 12]], {}, true), tres]).series[0]).toEqual(cuatro);
     expect(sugerir([dia('2026-11-08', [[5, 12], [5, 12], [5, 12]]), tres]).series[0]).toEqual(cuatro);
+  });
+});
+
+describe('el tope de la máquina (23-12-2026)', () => {
+  const abd: WorkoutExercise = { exerciseId: 'abd', order: 0, sets: 2, reps: '15-20', rir: 1, restSeconds: 90 };
+  const dia = (date: string, sets: [number, number][], extra: Partial<WorkoutEntryLog> = {}): WorkoutLog => ({
+    id: date, athleteId: 'a', workoutId: 'w', date,
+    entries: [{ exerciseId: 'abd', sets: sets.map(([weight, repsDone]) => ({ weight, repsDone, rir: 1 })), ...extra }],
+  } as WorkoutLog);
+  const HOY = '2026-12-24';
+  const sugerir = (logs: WorkoutLog[]) => sugerirCarga(
+    abd, entradasDeLaUltimaVez(logs, HOY).find(e => e.exerciseId === 'abd'), saltoReal(logs, 'abd'), null, false,
+    sesionesPreviasDe(logs, 'abd', HOY), topeDeMaquina(logs, 'abd', HOY));
+  const marcado = dia('2026-12-10', [[60, 20], [60, 20]], { topeDeMaquina: true });
+
+  it('el caso real: 60 kg × 20 en el tope → mismo peso y una repetición más, no 62,5', () => {
+    expect(topeDeMaquina([marcado], 'abd', HOY)).toBe(60);
+    const r = sugerir([marcado]);
+    expect(r.series).toEqual([null, null]);
+    expect(r.resumen).toContain('tope de la máquina');
+    expect(r.resumen).toContain('60 kg');
+    expect(r.resumen).not.toContain('62,5');
+  });
+
+  it('sigue valiendo en las sesiones siguientes, sin volver a marcarlo', () => {
+    const logs = [marcado, dia('2026-12-17', [[60, 21], [60, 20]])];
+    expect(topeDeMaquina(logs, 'abd', HOY)).toBe(60);
+    expect(sugerir(logs).series).toEqual([null, null]);
+    const [filas] = prefillWorkoutSets({ id: 'w', name: 'A', exercises: [abd] } as never, entradasDeLaUltimaVez(logs, HOY),
+      id => saltoReal(logs, id), null, false, id => sesionesPreviasDe(logs, id, HOY), id => topeDeMaquina(logs, id, HOY));
+    expect(filas.map(f => f.weight)).toEqual(['60', '60']);
+  });
+
+  it('en el tope pero sin llegar al rango: no se dice nada', () => {
+    expect(sugerir([marcado, dia('2026-12-17', [[60, 17], [60, 16]])]).resumen).toBeNull();
+  });
+
+  it('por debajo del tope se sube, pero nunca por encima de él', () => {
+    const logs = [marcado, dia('2026-12-17', [[58, 20], [58, 20]])];
+    expect(sugerir(logs).series).toEqual([{ peso: 60, reps: 15 }, { peso: 60, reps: 15 }]);
+    expect(sugerir([marcado, dia('2026-12-12', [[50, 20], [50, 20]]), dia('2026-12-17', [[50, 20], [50, 20]])]).series[0]).toEqual({ peso: 52.5, reps: 15 });
+  });
+
+  it('se olvida si luego apunta más peso o marca «otra máquina»', () => {
+    expect(topeDeMaquina([marcado, dia('2026-12-17', [[65, 15], [65, 15]])], 'abd', HOY)).toBeNull();
+    expect(topeDeMaquina([marcado, dia('2026-12-17', [[40, 15], [40, 15]], { nuevaReferencia: true })], 'abd', HOY)).toBeNull();
+    expect(sugerir([marcado, dia('2026-12-17', [[65, 20], [65, 20]])]).series[0]).toEqual({ peso: 67.5, reps: 15 });
+  });
+
+  it('sin marcar no hay tope, y una sesión fuera de su gimnasio no lo pone', () => {
+    expect(topeDeMaquina([dia('2026-12-10', [[60, 20], [60, 20]])], 'abd', HOY)).toBeNull();
+    expect(topeDeMaquina([{ ...marcado, fuera: true } as WorkoutLog], 'abd', HOY)).toBeNull();
+  });
+
+  it('el reto y el consejo en plena sesión tampoco piden más peso', () => {
+    expect(veredictoDeSerie({ weight: 60, repsDone: 20, rir: 1 }, { reps: '15-20', rir: 1 }, null, [], 60)).toBeNull();
+    expect(veredictoDeSerie({ weight: 57.5, repsDone: 20, rir: 1 }, { reps: '15-20', rir: 1 }, 5, [], 60)?.peso).toBe(60);
+    const sets = [{ weight: '60', repsDone: '22', rir: '1', done: true }, { weight: '60', repsDone: '', rir: '1', done: false }];
+    expect(consejoEnVivo(abd, sets)?.peso).toBe(62.5);
+    expect(consejoEnVivo(abd, sets, null, null, false, 60)).toBeNull();
   });
 });

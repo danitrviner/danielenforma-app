@@ -63,6 +63,13 @@ const ONBOARDING = {
 function sembrar(qc: QueryClient) {
   const fijo = (key: readonly unknown[], data: unknown) => qc.setQueryData(key, data);
   fijo(['recipes', PERFIL.userId], []);
+  // Catálogo de muestra, para montar platos del cliente en «Coach» (sin sesión llega vacío).
+  const al = (id: string, nombre: string, kcal: number, p: number, hc: number, g: number) => ({ id, nombre, estado: 'listo', porCien: { kcal, p, hc, g } });
+  fijo(['catalogoAlimentos'], [
+    al('arroz', 'Arroz blanco cocido', 130, 2.7, 28, 0.3), al('pollo', 'Pechuga de pollo a la plancha', 150, 30, 0, 3.2),
+    al('aceite', 'Aceite de oliva', 884, 0, 0, 100), al('leche', 'Leche semidesnatada', 46, 3.3, 4.8, 1.6),
+    al('cereales', 'Copos de maíz', 378, 7, 84, 0.9), al('whey', 'Proteína whey', 380, 78, 7, 6),
+  ]);
   // `?repaso=1`: el atleta ya hizo el repaso de platos, para ver su resumen en «Coach».
   const conRepaso = new URLSearchParams(window.location.search).get('repaso') === '1';
   fijo(['recipeFavorites', EMAIL], {
@@ -129,6 +136,7 @@ export default function RecetarioDevHarness() {
           : <RecetasDelAtletaPanel
               athleteEmail={EMAIL}
               athleteUid="dev-atleta-uid"
+              athleteName="Ana Pruebas"
               diets={[DIETA]}
               dietConfig={{ athleteId: EMAIL, activeDietIds: [DIETA.id] } as AthleteDietConfig}
               onboarding={ONBOARDING}

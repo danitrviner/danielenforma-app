@@ -21,11 +21,11 @@ import {
   alternarSesionFuera, cambiarPrerrelleno, esSesionFuera, fueraAlAbrir, serieConFuera, sesionesPendientesDeLaSemana,
 } from '../utils/sesionFuera';
 import { getPlanSemanal, guardarSesionesFuera } from '../db/planSemanal';
-import { saltoReal, sesionesPreviasDe } from '../utils/cargaSugerida';
+import { saltoReal, sesionesPreviasDe, topeDeMaquina } from '../utils/cargaSugerida';
 import { conEstadoReal } from '../utils/estadoDeAsignacion';
 import { mesocycleWeekNumber, resolverEjercicioDelMeso } from '../utils/progression';
 import { marcarRetoParaReevaluar } from '../hooks/useRetoDeLaSemana';
-import { ejerciciosDeSesionHecha, logDeAsignacion } from '../utils/sesionHecha';
+import { ejerciciosDeSesionHecha, filasParaEditar, logDeAsignacion } from '../utils/sesionHecha';
 import { cicloDiasDeMeso } from '../utils/asignacionMesociclo';
 import { useToast } from '../hooks/useToast';
 import { useTourTarget } from '../features/tutorial/TourTargetContext';
@@ -240,6 +240,8 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
   const [exerciseNoteInputs, setExerciseNoteInputs] = useState<string[]>([]);
   // D3: por ejercicio, si hoy cambia la máquina o el recorrido (referencia nueva).
   const [referenciasNuevas, setReferenciasNuevas] = useState<boolean[]>([]);
+  // Por ejercicio, si hoy ha marcado «la máquina no da más peso».
+  const [topesDeMaquina, setTopesDeMaquina] = useState<boolean[]>([]);
   // Por ejercicio (índice en orden), el ejercicio PAUTADO si hoy se ha
   // cambiado por su sustituto (utils/cambioDeEjercicio.ts). Solo esta sesión.
   const [originales, setOriginales] = useState<(WorkoutExercise | undefined)[]>([]);
@@ -482,7 +484,7 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
     // carga subida; se repite lo de la última vez.
     const semana = meso ? mesocycleWeekNumber(meso.startDate, assignment.date, cicloDiasDeMeso(meso)) : 0;
     const prerrellenadas = prefillWorkoutSets(wo, entries, id => saltoReal(logs, id), tipoDeSemana(meso, semana), false,
-      id => sesionesPreviasDe(logs, id, assignment.date));
+      id => sesionesPreviasDe(logs, id, assignment.date), id => topeDeMaquina(logs, id, assignment.date));
     // Fuera de su gimnasio: peso vacío y el objetivo del rango. Lo es si el
     // atleta la marcó en el panel de la semana (con el ajuste activado).
     const prerrellenadasFuera = prefillWorkoutSets(wo, entries, id => saltoReal(logs, id), tipoDeSemana(meso, semana), true);
@@ -547,6 +549,7 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
     setExerciseNoteInputs(borrador?.exerciseNoteInputs
       ?? wo.exercises.slice().sort((a, b) => a.order - b.order).map(() => ''));
     setReferenciasNuevas(Array.isArray(borrador?.referenciasNuevas) ? borrador.referenciasNuevas : []);
+    setTopesDeMaquina(Array.isArray(borrador?.topesDeMaquina) ? borrador.topesDeMaquina : []);
     setQuePararon(Array.isArray(borrador?.quePararon)
       ? borrador.quePararon.map(m => (esMotivoDeParada(m) ? m : undefined)) : []);
     setMolestias(Array.isArray(borrador?.molestias) ? borrador.molestias.map(m => m ?? undefined) : []);
@@ -565,10 +568,13 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
   /** Reabre una asignación YA completada para corregir algo (peso/reps mal
    * apuntados, por ejemplo). A diferencia de `openPlayer`, la tabla no se
    * prerrellena con la sesión anterior sino con lo que de verdad se guardó
-   * en ESTE `WorkoutLog` — y todas las series llegan marcadas como hechas,
-   * así que cada ejercicio se ve "cerrado" hasta que se pulse "Editar" (ver
-   * ExerciseCloseCard/WorkoutSessionPlayer). No toca el borrador local: una
-   * sesión completada no tiene nada a medias que recuperar. */
+   * en ESTE `WorkoutLog`, con esas series marcadas como hechas, así que un
+   * ejercicio completo se ve "cerrado" hasta que se pulse "Editar" (ver
+   * ExerciseCloseCard/WorkoutSessionPlayer). Las series pautadas que no se
+   * hicieron llegan detrás, sin marcar, para poder completar una sesión que se
+   * terminó sin querer (`filasParaEditar`). Y como completarla puede ser media
+   * hora más de gimnasio, lo que no se llegó a guardar se recupera del borrador
+   * local, igual que en una sesión normal. */
   const reopenCompletedPlayer = (assignment: WorkoutAssignment) => {
     // Por id y, si no, por fecha: una asignación recreada al reprogramar el
     // mesociclo tiene id nuevo, pero el entreno de ese día sigue siendo suyo.
@@ -595,10 +601,20 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
     const wo: Workout = { ...baseWorkout, exercises: ejerciciosDeSesionHecha(resueltos, existingLog) };
     const orderedExercises = wo.exercises.slice().sort((a, b) => a.order - b.order);
 
-    const playerSetsFromLog: SetInput[][] = orderedExercises.map(we => {
+    // "Última vez" para la referencia en pantalla: la sesión anterior a
+    // ESTA, no la propia sesión que se está editando.
+    const prevEntriesForEdit = entradasDeLaUltimaVez(logs, assignment.date, existingLog.id);
+    const tipo = meso
+      ? tipoDeSemana(meso, mesocycleWeekNumber(meso.startDate, assignment.date, cicloDiasDeMeso(meso)))
+      : null;
+    // Lo que tocaba, prerrellenado como al empezar: de aquí salen las series
+    // que faltan.
+    const prerrellenadas = prefillWorkoutSets(wo, prevEntriesForEdit, id => saltoReal(logs, id), tipo, esSesionFuera(existingLog),
+      id => sesionesPreviasDe(logs, id, assignment.date), id => topeDeMaquina(logs, id, assignment.date));
+
+    const playerSetsFromLog: SetInput[][] = orderedExercises.map((we, exIdx) => {
       const entry = existingLog.entries.find(e => e.exerciseId === we.exerciseId);
-      if (!entry) return [];
-      return entry.sets.map(s => ({
+      const hechas: SetInput[] = (entry?.sets ?? []).map(s => ({
         weight: String(s.weight),
         repsDone: String(s.repsDone),
         rir: s.alFallo ? 'fallo' : String(s.rir),
@@ -611,25 +627,32 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
         // lleva la marca y sigue sin ella salvo que ahora lo cambie.
         ...(s.rirApuntado != null ? { rirApuntado: s.rirApuntado } : {}),
       }));
+      return filasParaEditar(hechas, prerrellenadas[exIdx] ?? [], expandSetGroups(we));
     });
     const exerciseNoteInputsFromLog = orderedExercises.map(we =>
       existingLog.entries.find(e => e.exerciseId === we.exerciseId)?.note ?? '');
 
-    // "Última vez" para la referencia en pantalla: la sesión anterior a
-    // ESTA, no la propia sesión que se está editando.
-    const prevEntriesForEdit = entradasDeLaUltimaVez(logs, assignment.date, existingLog.id);
+    // Lo que se quedó sin guardar la última vez que se abrió para editar. Solo
+    // si es posterior a lo guardado: si no, el registro es más nuevo.
+    formaPrescritaRef.current = formaDeSesion(playerSetsFromLog);
+    const guardado = cargarSesion(profile.email, assignment.id, wo.id, formaPrescritaRef.current);
+    const borrador = guardado && guardado.guardadoEn > existingLog.completedAt ? guardado : null;
 
     setActiveAssignment(assignment);
     setActiveWorkout(wo);
-    setPlayerSets(playerSetsFromLog);
-    setExerciseNoteInputs(exerciseNoteInputsFromLog);
+    setPlayerSets(borrador?.playerSets ?? playerSetsFromLog);
+    setExerciseNoteInputs(borrador?.exerciseNoteInputs ?? exerciseNoteInputsFromLog);
     setReferenciasNuevas(orderedExercises.map(we =>
       existingLog.entries.find(e => e.exerciseId === we.exerciseId)?.nuevaReferencia === true));
-    setQuePararon(orderedExercises.map(we => {
-      const m = existingLog.entries.find(e => e.exerciseId === we.exerciseId)?.queParo;
+    setTopesDeMaquina(orderedExercises.map(we =>
+      existingLog.entries.find(e => e.exerciseId === we.exerciseId)?.topeDeMaquina === true));
+    setQuePararon(orderedExercises.map((we, i) => {
+      const m = borrador?.quePararon ? borrador.quePararon[i] : existingLog.entries.find(e => e.exerciseId === we.exerciseId)?.queParo;
       return esMotivoDeParada(m) ? m : undefined;
     }));
-    setMolestias(orderedExercises.map(we => existingLog.entries.find(e => e.exerciseId === we.exerciseId)?.molestia));
+    setMolestias(orderedExercises.map((we, i) => (borrador?.molestias
+      ? borrador.molestias[i] ?? undefined
+      : existingLog.entries.find(e => e.exerciseId === we.exerciseId)?.molestia)));
     // Lo que se cambió ese día sigue constando como cambio al corregir.
     setOriginales(orderedExercises.map(we => {
       const de = existingLog.entries.find(e => e.exerciseId === we.exerciseId)?.cambioDe;
@@ -638,7 +661,7 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
     setComoLlega(existingLog.comoLlega);
     setComoLlegaNota(existingLog.comoLlegaNota);
     setFuera(esSesionFuera(existingLog));
-    setWorkoutNoteInput(existingLog.note ?? '');
+    setWorkoutNoteInput(borrador?.workoutNoteInput ?? existingLog.note ?? '');
     setCelebration(null);
     setPrevEntries(prevEntriesForEdit);
     setEditingLogId(existingLog.id);
@@ -647,6 +670,9 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
     // ya se guardó con el log (`completedDurationSeg`, prop aparte), no una
     // que siga corriendo.
     setSessionStartedAt(null);
+    if (borrador && JSON.stringify(borrador.playerSets) !== JSON.stringify(playerSetsFromLog)) {
+      showToast('Recuperamos los cambios que no habías guardado.');
+    }
   };
 
   /** Cierra el player y deja el estado como estaba antes de abrirlo. **No borra
@@ -723,6 +749,14 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
     });
   };
 
+  const marcarTopeDeMaquina = (exIdx: number, marcado: boolean) => {
+    setTopesDeMaquina(prev => {
+      const next = [...prev];
+      next[exIdx] = marcado;
+      return next;
+    });
+  };
+
   const marcarReferenciaNueva = (exIdx: number, marcada: boolean) => {
     setReferenciasNuevas(prev => {
       const next = [...prev];
@@ -759,10 +793,12 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
     setActiveWorkout({ ...activeWorkout, exercises: activeWorkout.exercises.map(we => (we === actual ? nuevo : we)) });
     setOriginales(prev => { const next = [...prev]; next[exIdx] = original; return next; });
     const [filas] = prefillWorkoutSets({ ...activeWorkout, exercises: [nuevo] }, prevEntries, id => saltoReal(logs, id), tipoSemanaActiva, fuera,
-      id => sesionesPreviasDe(logs, id, activeAssignment?.date ?? hoyIsoLocal()));
+      id => sesionesPreviasDe(logs, id, activeAssignment?.date ?? hoyIsoLocal()),
+      id => topeDeMaquina(logs, id, activeAssignment?.date ?? hoyIsoLocal()));
     setPlayerSets(prev => { const next = [...prev]; next[exIdx] = filas ?? []; return next; });
     // «Otra máquina» era del ejercicio de antes.
     setReferenciasNuevas(prev => { const next = [...prev]; next[exIdx] = false; return next; });
+    setTopesDeMaquina(prev => { const next = [...prev]; next[exIdx] = false; return next; });
   };
 
   const cambiarPorSustituto = (exIdx: number, id: string) => {
@@ -839,6 +875,7 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
       playerSets,
       exerciseNoteInputs,
       referenciasNuevas,
+      topesDeMaquina,
       // Los huecos del array salen como `null` al pasar por JSON.
       quePararon:        quePararon.map(m => m ?? null),
       molestias:         molestias.map(m => m ?? null),
@@ -853,7 +890,7 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
       guardadoEn:        new Date().toISOString(),
       formaPrescrita:    formaPrescritaRef.current,
     });
-  }, [activeAssignment, activeWorkout, playerSets, exerciseNoteInputs, referenciasNuevas, quePararon, molestias, comoLlega, fuera, workoutNoteInput,
+  }, [activeAssignment, activeWorkout, playerSets, exerciseNoteInputs, referenciasNuevas, topesDeMaquina, quePararon, molestias, comoLlega, fuera, workoutNoteInput,
       celebration, canFinish, profile.email, comoLlegaNota, originales]);
 
   const handleFinish = async () => {
@@ -872,6 +909,7 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
           sets: seriesHechas<SetInput>(playerSets[exIdx] || []).map(s => serieConFuera(filaASerie(s), fuera)),
           note: (exerciseNoteInputs[exIdx] || '').trim() || undefined,
           ...(referenciasNuevas[exIdx] ? { nuevaReferencia: true } : {}),
+          ...(topesDeMaquina[exIdx] ? { topeDeMaquina: true } : {}),
           ...(originales[exIdx] ? { cambioDe: originales[exIdx]!.exerciseId } : {}),
           ...(quePararon[exIdx] ? { queParo: quePararon[exIdx] } : {}),
           // La molestia solo vale mientras siga diciendo que eso fue lo que le paró.
@@ -892,16 +930,33 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
       if (editingLogId) {
         // `fuera: false` solo si antes lo estaba: así una corrección cualquiera
         // no le añade el campo a un registro que nunca lo tuvo.
-        const marcaFuera = fuera || logs.find(l => l.id === editingLogId)?.fuera ? { fuera } : {};
+        const original = logs.find(l => l.id === editingLogId);
+        const marcaFuera = fuera || original?.fuera ? { fuera } : {};
+        // Lo que el coach contestó a la nota de un ejercicio sigue ahí mientras
+        // la nota sea la misma: guardar una corrección lo borraba.
+        const conRespuestas = entries.map(e => {
+          const antes = original?.entries.find(o => o.exerciseId === e.exerciseId);
+          if (!antes || !e.note || antes.note !== e.note) return e;
+          return {
+            ...e,
+            ...(antes.noteCoachSeen != null ? { noteCoachSeen: antes.noteCoachSeen } : {}),
+            ...(antes.noteReply ? { noteReply: antes.noteReply } : {}),
+          };
+        });
         await updateWorkoutLog(editingLogId, {
-          entries,
+          entries: conRespuestas,
           note: workoutNoteInput.trim() || undefined,
           completedAt: now,
           ...marcaFuera,
         });
         queryClient.setQueryData<WorkoutLog[]>(logsKey, prev => prev?.map(l =>
-          l.id === editingLogId ? { ...l, entries, note: workoutNoteInput.trim() || undefined, completedAt: now, ...marcaFuera } : l
+          l.id === editingLogId ? { ...l, entries: conRespuestas, note: workoutNoteInput.trim() || undefined, completedAt: now, ...marcaFuera } : l
         ));
+        // Ya está en Firestore: el borrador y el descanso sobran. Y si ha
+        // completado series que faltaban, el reto de la semana puede moverse.
+        borrarSesion(profile.email, activeAssignment.id);
+        borrarDescanso(profile.email, activeAssignment.id);
+        marcarRetoParaReevaluar(queryClient, profile.email);
         void haptics.success();
         showToast('Cambios guardados.');
         cerrarPlayer();
@@ -1156,6 +1211,8 @@ export default function TrainingScreen({ profile }: TrainingScreenProps) {
         updateExerciseNote={updateExerciseNote}
         referenciasNuevas={referenciasNuevas}
         marcarReferenciaNueva={marcarReferenciaNueva}
+        topesDeMaquina={topesDeMaquina}
+        marcarTopeDeMaquina={marcarTopeDeMaquina}
         originales={originales}
         onCambiarEjercicio={editingLogId ? undefined : cambiarPorSustituto}
         onDeshacerCambio={editingLogId ? undefined : deshacerCambio}

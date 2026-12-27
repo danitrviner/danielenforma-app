@@ -3,6 +3,7 @@ import { resumenDeNota } from '../../utils/resumenTecnico';
 import type { Exercise, UserProfile, Workout, WorkoutAssignment, WorkoutEntryLog, WorkoutLog } from '../../types';
 import { hoyIsoLocal, addDays } from '../../utils/trainingWeek';
 import { prefillWorkoutSets } from '../../utils/setPrefill';
+import { topeDeMaquina } from '../../utils/cargaSugerida';
 import { formatearDuracion } from '../../utils/duracionSesion';
 import { SegmentedControl } from '../ui';
 import { nuevaSerieVacia, seriesHechas, filaASerie, type SetInput } from './setInput';
@@ -63,7 +64,8 @@ const ANTERIOR: WorkoutEntryLog[] = [
     noteReply: { text: 'Baja un poco el agarre y frena 2 s abajo. Si sigue molestando, me escribes.', at: addDays(HOY, -6) + 'T10:00:00.000Z' },
   },
   { exerciseId: 'remo', sets: [60, 60].map(w => ({ weight: w, repsDone: 10, rir: 1 })) },
-  { exerciseId: 'elev', sets: [10, 10].map(w => ({ weight: w, repsDone: 12, rir: 1 })) },
+  // El tope de la máquina: llegó a 15 con todo el peso → hoy se le piden más repeticiones, no más kilos.
+  { exerciseId: 'elev', sets: [10, 10].map(w => ({ weight: w, repsDone: 15, rir: 1 })), topeDeMaquina: true },
   // D1a: la primera serie se apuntó a RIR 0 con RIR 1 pautado → hoy llega con 10, no con 11.
   { exerciseId: 'curl', sets: [25, 25, 25].map((w, i) => ({ weight: w, repsDone: 11, rir: i === 0 ? 0 : 1, ...(i === 0 ? { rirApuntado: true } : {}) })) },
   { exerciseId: 'tri', sets: [30, 30, 30].map(w => ({ weight: w, repsDone: 13, rir: 1 })) },
@@ -82,7 +84,7 @@ const LOGS = [{
 
 /** La tabla como llega en la sesión real: prerrellenada con la última vez y el RIR pautado. */
 function setsIniciales(fuera = false): SetInput[][] {
-  return prefillWorkoutSets(WORKOUT, ANTERIOR, undefined, null, fuera);
+  return prefillWorkoutSets(WORKOUT, ANTERIOR, undefined, null, fuera, undefined, id => topeDeMaquina(LOGS, id, HOY));
 }
 
 // `?clip=<id>` pone un vídeo real de Clips; sin él, uno que no existe.
@@ -106,6 +108,7 @@ export default function EntrenoDevHarness() {
   const [notas, setNotas] = useState<string[]>(WORKOUT.exercises.map(() => ''));
   // D3: «otra máquina o recorrido» por ejercicio.
   const [referencias, setReferencias] = useState<boolean[]>([]);
+  const [topes, setTopes] = useState<boolean[]>([]);
   // D2: «¿qué te ha parado?» — aquí se pregunta en los dos primeros ejercicios.
   const [quePararon, setQuePararon] = useState<(string | undefined)[]>([]);
   // D5 y D4: molestia por ejercicio y cómo llega hoy.
@@ -180,6 +183,8 @@ export default function EntrenoDevHarness() {
         updateExerciseNote={(exIdx, v) => setNotas(prev => prev.map((n, i) => (i === exIdx ? v : n)))}
         referenciasNuevas={referencias}
         marcarReferenciaNueva={(exIdx, marcada) => setReferencias(prev => { const n = [...prev]; n[exIdx] = marcada; return n; })}
+        topesDeMaquina={topes}
+        marcarTopeDeMaquina={(exIdx, marcado) => setTopes(prev => { const n = [...prev]; n[exIdx] = marcado; return n; })}
         quePararon={quePararon}
         marcarQueParo={(exIdx, motivo) => setQuePararon(prev => { const n = [...prev]; n[exIdx] = motivo; return n; })}
         preguntarQueParo={[true, true, false]}
