@@ -87,6 +87,8 @@ const EJERCICIOS: Exercise[] = [
   ej('sentadilla', 'Sentadilla', 'cuadriceps', ['gluteo']),
   ej('peso_muerto_rumano', 'Peso muerto rumano', 'isquios', ['gluteo', 'lumbares']),
   ej('plancha', 'Plancha', 'core'),
+  ej('remo_mancuerna', 'Remo con mancuerna', 'dorsal', ['biceps']),
+  ej('fondos', 'Fondos en paralelas', 'triceps', ['pecho']),
 ];
 
 // ── Mesociclos ──────────────────────────────────────────────────────────────
@@ -253,6 +255,15 @@ const LOGS: WorkoutLog[] = [
  *  el punto de partida tiene que decir que el tríceps se quejó con poco volumen. */
 const LOGS_PRIMER: WorkoutLog[] = LOGS.map(l => (l.mesocycleId !== 'meso_2' ? l : {
   ...l, entries: l.entries.map(e => (e.exerciseId === 'frances' ? { ...e, queParo: 'molestia', molestia: 4 } : e)),
+}));
+
+/** Con `?cambiados`: en el bloque en curso hizo remo con mancuerna en vez del
+ *  remo con barra pautado, y alguna vez fondos en vez del press francés. */
+const LOGS_CON_CAMBIOS: WorkoutLog[] = LOGS.map((l, i) => (l.mesocycleId !== 'meso_2' ? l : {
+  ...l, entries: l.entries.map(e => (
+    e.exerciseId === 'remo_barra' ? { ...e, exerciseId: 'remo_mancuerna', cambioDe: 'remo_barra' }
+    : e.exerciseId === 'frances' && i % 2 === 0 ? { ...e, exerciseId: 'fondos', cambioDe: 'frances' }
+    : e)),
 }));
 
 /**
@@ -649,7 +660,11 @@ export default function RevisionCoachDevHarness() {
   const mesoActual = useMemo(() => mesoActualDe(caso), [caso]);
   // En un primer bloque no hay bloque anterior.
   const bloques = useMemo(() => (caso === 'primer' ? [mesoActual] : [MESO_ANTERIOR, mesoActual]), [caso, mesoActual]);
-  const logs = caso === 'primer' ? LOGS_PRIMER : LOGS;
+  // `?cambiados=1`: el atleta cambió el remo con barra por el remo
+  // con mancuerna en las sesiones del bloque en curso (Revisión › «Ejercicios
+  // que ha cambiado»).
+  const conCambios = new URLSearchParams(window.location.search).has('cambiados');
+  const logs = conCambios ? LOGS_CON_CAMBIOS : caso === 'primer' ? LOGS_PRIMER : LOGS;
   const mesoDeLaPantalla: Mesocycle = renovar
     ? { ...mesoActual, startDate: haceDias(mesoActual.weeks * 7 - 4) }
     : mesoActual;

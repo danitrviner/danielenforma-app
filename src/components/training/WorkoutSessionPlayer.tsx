@@ -804,6 +804,9 @@ export default function WorkoutSessionPlayer({
         saltoKg: saltos.get(we.exerciseId),
         anteriores: anteriores.get(we.exerciseId),
         esNuevo: !isEditingCompleted && !yaHechos.has(we.exerciseId),
+        ...cambioDe(exIdx),
+        onCambiar: cambioDe(exIdx).variantes ? cb.onCambiar : undefined,
+        onDeshacerCambio: cambioDe(exIdx).cambiadoDe && onDeshacerCambio ? cb.onDeshacerCambio : undefined,
       };
     };
     return (

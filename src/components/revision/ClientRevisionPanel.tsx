@@ -32,6 +32,8 @@ import SelectorPeriodoRevision from './SelectorPeriodoRevision';
 import BloquePatrones from './BloquePatrones';
 import BloqueMejoresEjercicios from './BloqueMejoresEjercicios';
 import BloqueEstimuloSemanal from './BloqueEstimuloSemanal';
+import BloqueEjerciciosCambiados from './BloqueEjerciciosCambiados';
+import { cambiosHechos } from '../../utils/cambioDeEjercicio';
 import BloqueEjercicioSemana from './BloqueEjercicioSemana';
 import { semanaASemanaDelBloque } from '../../utils/semanaASemanaDelBloque';
 import { semanasDeLaRevision } from '../../utils/cdg/iemSemanal';
@@ -273,6 +275,8 @@ export default function ClientRevisionPanel({
   }, [periodo, mesocycles, workouts, logs, exercises, hoy]);
 
   const { ventana, informe } = revision;
+  // Variantes que eligió el atleta en la sesión, en el periodo que se revisa.
+  const ejerciciosCambiados = useMemo(() => cambiosHechos(logs, ventana.desde, ventana.hasta), [logs, ventana.desde, ventana.hasta]);
   // Semanas del bloque «Estímulo por semana»: las del bloque si se está mirando
   // un mesociclo; si no, las seis últimas.
   const semanasIem = useMemo(() => {
@@ -692,6 +696,12 @@ export default function ClientRevisionPanel({
         {ejercicioASemana && (
           <Seccion titulo="Cada ejercicio, semana a semana">
             <BloqueEjercicioSemana datos={ejercicioASemana} />
+          </Seccion>
+        )}
+
+        {ejerciciosCambiados.length > 0 && (
+          <Seccion titulo="Ejercicios que ha cambiado">
+            <BloqueEjerciciosCambiados cambios={ejerciciosCambiados} exercises={exercises} />
           </Seccion>
         )}
 

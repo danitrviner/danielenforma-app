@@ -109,7 +109,7 @@ export const TOOL_DEFINITIONS = [
   {
     name: 'get_training_history',
     description:
-      'Métricas de entrenamiento de un cliente calculadas por el motor determinista: sesiones, tonelaje vs ventana anterior, rendimiento por grupo muscular y por ejercicio (e1RM con la fórmula de CDG, PRs). Ventana en semanas terminando hoy.',
+      'Métricas de entrenamiento de un cliente calculadas por el motor determinista: sesiones, tonelaje vs ventana anterior, rendimiento por grupo muscular y por ejercicio (e1RM con la fórmula de CDG, PRs). Ventana en semanas terminando hoy. `ejerciciosCambiados` dice qué ejercicios pautados cambió el atleta por una variante en la sesión («solo hoy»), por cuál y qué días: los números ya cuentan el que hizo de verdad.',
     input_schema: {
       type: 'object',
       properties: {
@@ -122,7 +122,7 @@ export const TOOL_DEFINITIONS = [
   {
     name: 'get_revision_engine',
     description:
-      'La Revisión del atleta tal y como la ve Dani en su pantalla: patrones de movimiento, qué ejercicio sube y cuál baja, series por grupo contra lo programado, sueño/estrés/agujetas crónicas, lo que ha comido frente a su cupo y los TITULARES ya ordenados por lo que cambia una decisión. Es la PRIMERA llamada de la tarea "revision", después de get_client_brief. Usa esto en vez de get_training_history + get_checkins por separado: son los mismos datos pasados por el mismo motor que ve Dani, así que lo que le digas al cliente coincide con lo que él tiene delante en el vídeo.',
+      'La Revisión del atleta tal y como la ve Dani en su pantalla: patrones de movimiento, qué ejercicio sube y cuál baja, series por grupo contra lo programado, sueño/estrés/agujetas crónicas, lo que ha comido frente a su cupo y los TITULARES ya ordenados por lo que cambia una decisión. Es la PRIMERA llamada de la tarea "revision", después de get_client_brief. Usa esto en vez de get_training_history + get_checkins por separado: son los mismos datos pasados por el mismo motor que ve Dani, así que lo que le digas al cliente coincide con lo que él tiene delante en el vídeo. En `entreno.ejerciciosCambiados` van los ejercicios pautados que el atleta cambió por una variante en la sesión, por cuál y qué días; si uno se repite, pregúntale por qué (máquina ocupada, molestia) antes de proponer cambiarlo en el plan.',
     input_schema: {
       type: 'object',
       properties: {
