@@ -1182,6 +1182,23 @@ export const TOOL_DEFINITIONS = [
         },
         comidas: { type: 'array', items: { type: 'number' }, description: 'Solo recetas de Dani: 1 desayuno, 2 media mañana, 3 comida, 4 merienda, 5 cena' },
         pasos: { type: 'array', items: { type: 'string' }, description: 'Solo recetas de Dani: la elaboración, paso a paso' },
+        que_comprar: {
+          type: 'array',
+          description: 'Solo recetas de Dani: el apartado «Qué comprar», un elemento por producto del súper. Sustituye al que hubiera; vacío lo quita. NO va dentro de «pasos»',
+          items: {
+            type: 'object',
+            properties: {
+              producto: { type: 'string', description: 'Qué es, en corto («Pasta», «Tomate frito»)' },
+              marcas: {
+                type: 'array',
+                description: 'El nombre tal como viene en el envase, uno por supermercado',
+                items: { type: 'object', properties: { super: { type: 'string', description: '«Mercadona», «Lidl», «Carrefour»…' }, nombre: { type: 'string' } }, required: ['super', 'nombre'] },
+              },
+              mirar: { type: 'string', description: 'En qué fijarse en la etiqueta, en una frase' },
+            },
+            required: ['producto'],
+          },
+        },
         favorita: { type: 'boolean', description: 'true la marca como favorita de Dani; false la desmarca' },
         paquete: { type: 'string', description: 'Id o nombre de un paquete de recetas (get_paquetes): al aprobarla, la receta entra en él. Si no hay ninguno con ese nombre, se crea. No para platos de un atleta' },
         rationale: { type: 'string', description: 'Por qué, en una frase' },
