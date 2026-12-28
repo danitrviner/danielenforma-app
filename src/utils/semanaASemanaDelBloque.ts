@@ -30,6 +30,9 @@ import { nombresCortosDeSesiones } from './nombresMeso.js';
        regeneró el bloque a mitad), se busca la sesión que tiene ese ejercicio.
      · El ejercicio, por su id contra lo PAUTADO esa semana (un cambio de
        ejercicio programado a partir de la S4 se busca como el nuevo).
+     · Si ese día el atleta cambió el ejercicio por una variante (`cambioDe`,
+       utils/cambioDeEjercicio.ts), cuenta en la fila del PAUTADO, con el
+       nombre de lo que hizo: no es un ejercicio sin hacer ni uno fuera del plan.
      · Lo que no encaja con nada del plan no se pierde: va a «Fuera de la
        planificación».
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -63,6 +66,9 @@ export interface VezEntrenada {
   series: SerieHecha[];
   /** Sesión hecha fuera de su gimnasio: la fuerza no se compara. */
   fuera: boolean;
+  /** Ese día hizo otro ejercicio en lugar del pautado (una variante del coach,
+   *  «solo hoy»): su nombre. Cuenta como hecho, pero la fuerza no se compara. */
+  cambiadoPor?: string;
   nota?: string;
 }
 
@@ -220,15 +226,19 @@ export function semanaASemanaDelBloque(params: {
         fuera: !!log.fuera || sets.some(s => s.fuera),
         ...(entry.note ? { nota: entry.note } : {}),
       };
+      // Cambiado por una variante: se coloca como el pautado.
+      const cambiado = !!entry.cambioDe && entry.cambioDe !== entry.exerciseId;
+      const buscado = cambiado ? entry.cambioDe! : entry.exerciseId;
+      if (cambiado) vez.cambiadoPor = nombreDe.get(entry.exerciseId) ?? 'Otro ejercicio';
       // Sesión: la del workoutId; si no está (rutina regenerada), la que
       // tenga el ejercicio.
-      const candidatas = sesionDelLog >= 0 ? [sesionDelLog] : sesionesConEjercicio(entry.exerciseId);
+      const candidatas = sesionDelLog >= 0 ? [sesionDelLog] : sesionesConEjercicio(buscado);
       let colocada = false;
       for (const ses of candidatas) {
         // Lo pautado esa semana; si no, el ejercicio base (hecho antes o
         // después de un cambio de ejercicio programado).
-        const ei = pautado[ses].findIndex(sem => sem[si]?.exerciseId === entry.exerciseId);
-        const idx = ei >= 0 ? ei : sesiones[ses].ejercicios.findIndex(we => we.exerciseId === entry.exerciseId);
+        const ei = pautado[ses].findIndex(sem => sem[si]?.exerciseId === buscado);
+        const idx = ei >= 0 ? ei : sesiones[ses].ejercicios.findIndex(we => we.exerciseId === buscado);
         if (idx >= 0) {
           veces[ses][idx][si].push(vez);
           colocada = true;
@@ -236,6 +246,8 @@ export function semanaASemanaDelBloque(params: {
         }
       }
       if (!colocada) {
+        // Sin sitio en el plan: se cuenta lo que hizo de verdad.
+        delete vez.cambiadoPor;
         const filas = fuera.get(entry.exerciseId) ?? semanas.map(() => []);
         filas[si].push(vez);
         fuera.set(entry.exerciseId, filas);
@@ -259,10 +271,11 @@ export function semanaASemanaDelBloque(params: {
       // semana no suman: se mira la mejor de las dos).
       const seriesHechas = Math.max(0, ...lasVeces.map(v => seriesPrincipales(v.series).length));
 
-      // Mejor serie para la fuerza: sin segmentos ni sesiones de fuera.
+      // Mejor serie para la fuerza: sin segmentos, sesiones de fuera ni días
+      // en que hizo otro ejercicio.
       let mejor: CeldaEjercicioSemana['mejor'] = null;
       for (const v of lasVeces) {
-        if (v.fuera) continue;
+        if (v.fuera || v.cambiadoPor) continue;
         for (const s of v.series) {
           if (s.segmento || s.reps <= 0) continue;
           const e1rm = s.kg > 0 ? rmDeSerie({ weight: s.kg, repsDone: s.reps, rir: s.rir ?? undefined, alFallo: s.alFallo }) : 0;

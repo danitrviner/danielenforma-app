@@ -79,6 +79,18 @@ describe('cada ejercicio, semana a semana', () => {
     expect(r.registros).toBe(1);
   });
 
+  it('un ejercicio cambiado por una variante cuenta en la fila del pautado, sin comparar la fuerza', () => {
+    const cambiado = log('2026-09-14', 'w1', { curl: [[30, 10], [30, 10], [30, 9]] });
+    cambiado.entries[0].cambioDe = 'banca';
+    const r = calcular([log('2026-09-07', 'w1', { banca: [[80, 10], [80, 9], [80, 8]] }), cambiado]);
+    const banca = r.sesiones[0].filas[0];
+    expect(banca.semanas[1].estado).toBe('cumple');
+    expect(banca.semanas[1].veces[0].cambiadoPor).toBe('Curl');
+    expect(banca.semanas[1].mejor).toBeNull();
+    expect(banca.semanas[1].vsAnterior).toBeNull();
+    expect(r.fueraDelPlan).toEqual([]);
+  });
+
   it('la sesión de fuera se enseña pero no cuenta para la fuerza', () => {
     const r = calcular([log('2026-09-07', 'w1', { banca: [[60, 10]] }, { fuera: true })]);
     const celda = r.sesiones[0].filas[0].semanas[0];
