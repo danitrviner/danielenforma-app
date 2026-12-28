@@ -95,6 +95,11 @@ function SeriesDeLaVez({ vez, conFecha }: { key?: React.Key; vez: VezEntrenada; 
           {conFecha ? fechaCorta(vez.fecha) : ''}{vez.fuera ? `${conFecha ? ' · ' : ''}fuera` : ''}
         </p>
       )}
+      {vez.cambiadoPor && (
+        <p className="font-sans text-caption text-accent-ink leading-tight" title={`Ese día hizo ${vez.cambiadoPor} en su lugar`}>
+          ⇄ {vez.cambiadoPor}
+        </p>
+      )}
       {vez.series.map((s, i) => (
         <p key={i} className={`font-mono text-label tabular-nums whitespace-nowrap ${s.segmento ? 'text-ink-3' : 'text-ink'}`}>
           {s.segmento ? '↳ ' : ''}{textoSerieCorta(s)}
