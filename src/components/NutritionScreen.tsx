@@ -41,6 +41,7 @@ import { sePuedeEditar, ingredientesEditables, cambiosConGramos, gramosParaGuard
 import FotoDeReceta from './FotoDeReceta';
 import { Skeleton } from './ui';
 import { EmptyState, Sheet, Icon, Button, Dialog, ListRow, Input, SegmentedControl } from './ui';
+import QueComprar from './recetario/QueComprar';
 import MealItemSwipeRow from './nutrition/MealItemSwipeRow';
 import { SemanaDelDiario, TarjetaDelDia, EtiquetaMacro } from './nutrition/DiaDeNutricion';
 import MiSemana from './nutrition/MiSemana';
@@ -3147,6 +3148,12 @@ export default function NutritionScreen({ profile, pendingRecipe, onConsumedPend
                         </li>
                       ))}
                     </ol>
+                  </div>
+                ) : null}
+                {recetaEscalada.queComprar?.length ? (
+                  <div>
+                    <p className="font-mono text-caption text-ink-3 uppercase mb-2">Qué comprar</p>
+                    <QueComprar productos={recetaEscalada.queComprar} />
                   </div>
                 ) : null}
               </>

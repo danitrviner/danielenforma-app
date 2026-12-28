@@ -2257,6 +2257,17 @@ export interface IngredienteVinculado {
   porCien?: { kcal: number; p: number; hc: number; g: number };
 }
 
+/** Un producto de la compra de una receta: cómo se llama en cada súper y en
+ *  qué fijarse en la etiqueta. Lo pinta `recetario/QueComprar.tsx`. */
+export interface ProductoDeCompra {
+  /** Qué es, en corto: «Pasta», «Tomate frito». */
+  producto: string;
+  /** El nombre tal como viene en el envase, uno por supermercado. */
+  marcas: { super: string; nombre: string }[];
+  /** En qué fijarse en la etiqueta, por si no encuentra ese. */
+  mirar?: string;
+}
+
 export interface VinculoDeReceta {
   ingredientes: IngredienteVinculado[];
   calculadoEn: string;
@@ -2285,6 +2296,8 @@ export interface Recipe {
   image?: string;
   ingredientsText?: RecetaIngrediente[];
   stepsText?: RecetaPaso[];
+  /** Apartado «Qué comprar»: los productos del súper con los que se hace. */
+  queComprar?: ProductoDeCompra[];
   macros?: { carb: number; prot: number; fat: number };
   kcal?: number;
   weight?: number;
@@ -3579,7 +3592,7 @@ export interface RecetaProposalPayload {
    *  `recetario`: una de las importadas; la edición se superpone al índice. */
   origen: 'nueva' | 'coach' | 'recetario';
   recetaId?: string;
-  campos: Pick<Recipe, 'name'> & Partial<Pick<Recipe, 'vinculo' | 'ingredientsText' | 'macros' | 'kcal' | 'weight' | 'intakeTypes' | 'stepsText' | 'fuente' | 'puestaPorCoach'>>;
+  campos: Pick<Recipe, 'name'> & Partial<Pick<Recipe, 'vinculo' | 'ingredientsText' | 'macros' | 'kcal' | 'weight' | 'intakeTypes' | 'stepsText' | 'queComprar' | 'fuente' | 'puestaPorCoach'>>;
   /** Marcarla (o desmarcarla) como favorita del coach: el generador la adelanta. */
   favorita?: boolean;
   /** Plato privado: UID del atleta que será su dueño (sin él, la receta es del coach). */

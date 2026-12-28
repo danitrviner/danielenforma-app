@@ -66,6 +66,13 @@ const RECETAS: Recipe[] = [
 ];
 
 // Alternativas para «Intercambiar» la comida: una que encaja y dos que no.
+// «Qué comprar»: un producto con dos súper (en el tercero sale el aviso de
+// «no lo tenemos localizado») y otro solo con la pista de la etiqueta.
+RECETAS[2].queComprar = [
+  { producto: 'Yogur griego', marcas: [{ super: 'Mercadona', nombre: 'Yogur griego natural Hacendado' }, { super: 'Lidl', nombre: 'Yogur griego natural Milbona' }], mirar: 'Solo leche y fermentos: sin azúcar ni nata añadida.' },
+  { producto: 'Nueces', marcas: [{ super: 'Carrefour', nombre: 'Nueces peladas Carrefour' }], mirar: 'Crudas y peladas, sin sal ni aceite.' },
+];
+
 const ALTERNATIVAS: Recipe[] = [
   receta('r_alt1', 'Pasta con atún y tomate', 700, 50, 82, 18, 15, [['Pasta', 100], ['Atún al natural', 160], ['Tomate triturado', 150], ['Aceite de oliva', 10]], ['Cuece la pasta.', 'Mezcla con el atún y el tomate.']),
   receta('r_alt2', 'Hamburguesa completa con patatas', 980, 48, 95, 44, 20, [['Pan de hamburguesa', 90], ['Carne picada', 180], ['Queso', 30], ['Patata', 250], ['Aceite de oliva', 15]], ['Haz la hamburguesa a la plancha.', 'Hornea las patatas.']),

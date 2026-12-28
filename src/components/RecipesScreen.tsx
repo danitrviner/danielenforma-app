@@ -33,6 +33,7 @@ import FotoDeReceta from './FotoDeReceta';
 import { ingredientesEditables, macrosConGramos, cambiosConGramos, kcalDeIngrediente } from '../utils/editarRecetaPropia';
 import { Skeleton } from './ui';
 import { EmptyState, Badge, Chip, Button, ListRow } from './ui';
+import QueComprar from './recetario/QueComprar';
 import { pulsable } from '../utils/a11y';
 
 // ── Colores de macro ──────────────────────────────────────────────────────────
@@ -676,6 +677,16 @@ export function RecipeDetail({ recipe, isFav, isDisliked, isOwn, enabledModes, s
                 );
               })}
             </div>
+          </section>
+        )}
+
+        {(recipe.queComprar?.length ?? 0) > 0 && (
+          <section className="bg-raised border border-hairline rounded-surface p-5 space-y-4">
+            <h2 className="font-sans font-bold text-body-s text-ink uppercase tracking-wider flex items-center gap-2">
+              <span className="material-symbols-outlined text-accent-ink text-title-s">shopping_cart</span>
+              Qué comprar
+            </h2>
+            <QueComprar productos={recipe.queComprar} />
           </section>
         )}
       </div>
