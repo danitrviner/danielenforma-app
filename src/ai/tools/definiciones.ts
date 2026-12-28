@@ -174,7 +174,7 @@ export const TOOL_DEFINITIONS = [
   {
     name: 'get_checkins',
     description:
-      'Últimos check-ins de un cliente (id, peso, ánimo, adherencia autodeclarada, notas y si ya tienen feedback del coach) más sus respuestas recientes de cuestionarios. Usa el id devuelto aquí para draft_checkin_feedback.',
+      'Últimos check-ins de un cliente (id, peso, ánimo, adherencia autodeclarada, notas y si ya tienen feedback del coach) más sus respuestas recientes de cuestionarios, cada una con su response_id (el que pide propose_respuesta_revision) y si Dani ya la contestó. Usa el id del check-in devuelto aquí para draft_checkin_feedback.',
     input_schema: {
       type: 'object',
       properties: {
@@ -721,6 +721,7 @@ export const TOOL_DEFINITIONS = [
               },
               target_kcal: { type: 'number' },
               target_weight: { type: 'number', description: 'kg al final de la fase' },
+              target_rate_kg_week: { type: 'number', description: 'Ritmo objetivo en kg por semana, con signo (−0.5 = bajar medio kilo, 0.2 = subir). Es lo que dibuja la línea de ritmo de la gráfica de peso. Si va con target_weight, la duración de la fase se recalcula al aprobar desde el peso y el ritmo.' },
               diet_id: { type: 'string', description: 'Dieta existente del atleta' },
               diet: {
                 type: 'object',
@@ -1644,6 +1645,22 @@ export const TOOL_DEFINITIONS = [
     },
   },
   {
+    name: 'get_informe_historial',
+    description:
+      'El HISTORIAL del atleta reunido en una llamada, para traspasos e informes largos («pásame todo lo que ha hecho para su entrenador nuevo»): TODOS sus mesociclos con fechas, tipo de fase, estado y cuáles se solapan; series registradas por grupo muscular semana a semana; cómo ha ido cada ejercicio de la primera sesión a la última (mejor serie y % de cambio); las fases de nutrición con fechas y lo que ha comido de media cada mes. Solo lo registrado en la app. Para el peso mes a mes usa get_historial_peso; para un ejercicio serie a serie, get_historial_ejercicio.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        athlete_email: { type: 'string' },
+        semanas: { type: 'number', description: 'Cuántas semanas hacia atrás (por defecto 12, máximo 52)' },
+        desde: { type: 'string', description: 'YYYY-MM-DD: en vez de semanas, desde esa fecha' },
+        parte: { type: 'string', enum: ['resumen', 'series', 'ejercicios'], description: 'resumen (por defecto): mesociclos, nutrición, medias de series por grupo y los 10 ejercicios más hechos. series: series por grupo muscular semana a semana. ejercicios: todos los ejercicios, de la primera sesión a la última.' },
+        pagina: { type: 'number', description: 'Solo en parte «ejercicios», si hay más de una página' },
+      },
+      required: ['athlete_email'],
+    },
+  },
+  {
     name: 'get_batchcooking',
     description:
       'Quién usa el menú en formato BATCHCOOKING (cocinar la semana de una vez): si lo pidió en el alta y si su menú publicado y su borrador están generados en batch. Sin athlete_email: solo los clientes activos que lo tienen o lo pidieron.',
@@ -1667,6 +1684,7 @@ export function toolStatusLabel(name: string, input: Record<string, unknown>): s
     case 'get_onboarding': return `Leyendo el alta${who}…`;
     case 'get_training_history': return `Analizando entrenamientos${who}…`;
     case 'get_historial_ejercicio': return `Leyendo el historial del ejercicio${who}…`;
+    case 'get_informe_historial': return `Reuniendo el historial${who}…`;
     case 'get_diet': return `Consultando dietas${who}…`;
     case 'get_checkins': return `Consultando check-ins${who}…`;
     case 'get_questionnaire_trends': return `Consultando tendencias de cuestionarios${who}…`;

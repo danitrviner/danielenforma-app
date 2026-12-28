@@ -228,6 +228,14 @@ export async function proposeNutritionProgram(
       targetKcal: Number.isFinite(Number(f.target_kcal)) ? Number(f.target_kcal) : undefined,
       targetWeight: Number.isFinite(Number(f.target_weight)) ? Number(f.target_weight) : undefined,
     };
+    if (f.target_rate_kg_week !== undefined && f.target_rate_kg_week !== null) {
+      const ritmo = Number(f.target_rate_kg_week);
+      if (!Number.isFinite(ritmo) || Math.abs(ritmo) > 1.5) {
+        problemas.push(`Fase "${nombre}": target_rate_kg_week debe ser kg por semana con signo, entre −1,5 y 1,5`);
+        return;
+      }
+      fase.targetRateKgWeek = ritmo;
+    }
 
     if (typeof f.diet_id === 'string' && f.diet_id) {
       if (!dietasDelAtleta.some(d => d.id === f.diet_id)) {

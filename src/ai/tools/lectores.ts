@@ -501,6 +501,7 @@ export async function getDietInfo(email: string): Promise<string> {
       coachNote: d.coachNote ?? null,
       meals: d.meals.map(m => ({
         name: m.name,
+        ...(m.items.length > 0 ? { suma: (({ kcal, p, hc, g }) => ({ kcal: Math.round(kcal), proteina_g: Math.round(p), hidratos_g: Math.round(hc), grasa_g: Math.round(g) }))(macrosDeLineas(m.items)) } : {}),
         items: m.items.map(i => {
           const gramos = i.baseGrams ? Math.round(i.baseGrams * i.quantity) : null;
           return { food: i.foodLabel, ...(gramos ? { gramos } : { raciones: i.quantity }), kcal: Math.round(macrosDeLinea(i).kcal) };
@@ -542,6 +543,8 @@ export async function getCheckinsInfo(email: string, limitN: number): Promise<st
       pendingFeedback: !c.coachFeedback && !c.approved,
     })),
     questionnaireResponses: recentResponses.map(r => ({
+      response_id: r.id,
+      respondida: !!r.respuestaCoach,
       submittedAt: r.submittedAt.slice(0, 10),
       answers: r.answers.map(a => ({ question: labelOf.get(a.questionId) ?? a.questionId, value: a.value })),
     })),
@@ -624,7 +627,7 @@ export async function leerContextoDelPlan(email: string): Promise<string> {
 
   const nutricion = programa ? {
     empieza: programa.startDate,
-    fases: programa.phases.map(f => ({ nombre: f.name, semanas: f.weeks, tipo: f.phaseType, objetivo: f.objetivo, kcal: f.targetKcal, dietId: f.dietId })),
+    fases: programa.phases.map(f => ({ nombre: f.name, semanas: f.weeks, tipo: f.phaseType, objetivo: f.objetivo, kcal: f.targetKcal, pesoObjetivo: f.targetWeight ?? null, ritmoKgSemana: f.targetRateKgWeek ?? null, dietId: f.dietId })),
     recargas: (programa.refeedDays ?? []).map(r => ({ dia: r.date, nota: r.note })),
   } : null;
 
