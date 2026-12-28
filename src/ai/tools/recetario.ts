@@ -10,6 +10,7 @@
 // superpone (`utils/recetarioVigente.ts`); una del coach es un documento suyo.
 import { coachActual, createAiProposal, getAlimentosPersonales, getCatalogoAlimentos, getFavoritasDelCoach, getLimpiezaRecetario, getPaquetesDeRecetas, getRecetaPorId, getRecetario, getRecetasDeAtleta } from './datos.js';
 import { paqueteDestino } from '../../utils/paquetesDeRecetas.js';
+import { leerQueComprar, lineasDeCompra } from '../../utils/queComprar.js';
 import { findProfile, toResult } from './comunes.js';
 import { coincide, normalizar, paginar } from './comida.js';
 import { macrosDeReceta } from '../../utils/macrosDeReceta.js';
@@ -93,6 +94,7 @@ export async function getRecetarioInfo(f: FiltroDeRecetario): Promise<string> {
       receta: {
         ...fichaDeReceta(receta, favoritas, editadas),
         pasos: (receta.stepsText ?? []).map(p => p.description).concat(receta.stepsText?.length ? [] : receta.steps ?? []),
+        ...(receta.queComprar?.length ? { que_comprar: lineasDeCompra(receta.queComprar) } : {}),
       },
       note: 'kcal y gramos de proteína (p), hidratos (hc) y grasa (g) de UNA ración. Para cambiarla: propose_receta_update con este id.',
     });
@@ -134,6 +136,8 @@ export interface RecetaPropuesta {
   origen?: unknown;
   /** Id o nombre del paquete en el que entra al aprobarla (si no existe, se crea). */
   paquete?: unknown;
+  /** Apartado «Qué comprar»: [{ producto, marcas: [{ super, nombre }], mirar }]. Vacío lo quita. */
+  que_comprar?: unknown;
 }
 
 /** Valores por 100 g escritos a mano: los tres macros entre 0 y 100 y que no sumen más de 100. */
@@ -239,6 +243,11 @@ export async function proposeRecetaUpdate(input: RecetaPropuesta, rationale: str
   const comidas = Array.isArray(input.comidas) ? [...new Set(input.comidas.map(Number))].sort() : undefined;
   if (comidas && !comidas.every(n => Number.isInteger(n) && n >= 1 && n <= 5)) issues.push('«comidas» son números del 1 al 5 (1 desayuno, 2 media mañana, 3 comida, 4 merienda, 5 cena).');
   const pasos = Array.isArray(input.pasos) ? input.pasos.filter((x): x is string => typeof x === 'string' && !!x.trim()) : undefined;
+  let compra: ReturnType<typeof leerQueComprar> | null = null;
+  if (input.que_comprar !== undefined) {
+    compra = leerQueComprar(input.que_comprar);
+    if (compra.ok === false) issues.push(...compra.issues);
+  }
   const favorita = typeof input.favorita === 'boolean' ? input.favorita : undefined;
   const clavePaquete = typeof input.paquete === 'string' ? input.paquete.trim() : '';
   if (clavePaquete && atleta) issues.push('«paquete» es para tus recetas y las del recetario, no para el plato de un atleta.');
@@ -275,12 +284,16 @@ export async function proposeRecetaUpdate(input: RecetaPropuesta, rationale: str
     if (origen === 'recetario') avisos.push('Los pasos de una receta del recetario no se cambian desde aquí.');
     else campos.stepsText = pasos.map((description, i) => ({ position: i + 1, description }));
   }
+  if (compra?.ok) {
+    if (origen === 'recetario') avisos.push('«Qué comprar» no se cambia en una receta del recetario común.');
+    else if (JSON.stringify(compra.productos) !== JSON.stringify(previa?.queComprar ?? [])) campos.queComprar = compra.productos;
+  }
   if (fuente && fuente !== previa?.fuente) {
     if (origen === 'recetario') avisos.push('El origen no se cambia en una receta del recetario común.');
     else campos.fuente = fuente;
   }
   if (atleta && !previa) campos.puestaPorCoach = true;
-  const cambiaAlgo = hayIngredientes || !previa || nombre !== previa.name || campos.intakeTypes || campos.stepsText || campos.fuente;
+  const cambiaAlgo = hayIngredientes || !previa || nombre !== previa.name || campos.intakeTypes || campos.stepsText || campos.queComprar || campos.fuente;
   let destino = clavePaquete && !atleta ? paqueteDestino(await getPaquetesDeRecetas(), clavePaquete) : null;
   if (destino && !destino.nuevo && input.id && (await getPaquetesDeRecetas()).find(p => p.id === destino!.id)?.recipeIds.includes(input.id)) {
     avisos.push(`Ya estaba en el paquete «${destino.nombre}».`);
@@ -295,6 +308,7 @@ export async function proposeRecetaUpdate(input: RecetaPropuesta, rationale: str
     if (previa) cambios.push(`Antes: ${ingredientesDe(previa).join(', ') || 'sin cantidades'}`);
     cambios.push(`${previa ? 'Después' : 'Ingredientes'}: ${ingredientesNuevos.join(', ')}`);
   }
+  if (campos.queComprar) cambios.push(campos.queComprar.length ? `Qué comprar: ${campos.queComprar.map(p => p.producto).join(', ')}` : 'Se quita el apartado «Qué comprar»');
   if (destino) cambios.push(`Entra en el paquete «${destino.nombre}»${destino.nuevo ? ' (paquete nuevo)' : ''}`);
   if (favorita !== undefined) cambios.push(favorita ? 'Pasa a ser favorita tuya: el generador de menús la adelanta' : 'Deja de ser favorita tuya');
   if (atleta) {

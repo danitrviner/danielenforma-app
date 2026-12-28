@@ -4,6 +4,7 @@ import { Recipe, RecipeIngredient, MealItem, FoodCategory } from '../types';
 import LimpiarRecetario from './recetario/LimpiarRecetario';
 import { getRecipes, createRecipe, updateRecipe, deleteRecipe, getFoodItems, cargarIndiceRecetas, getRecipeById, cambiarComidasDeReceta, getAccesoGlobalARecetas, saveAccesoGlobalARecetas, getLimpiezaRecetario, guardarComidasPorTipo } from '../dbService';
 import TablaDeComidas from './recetario/TablaDeComidas';
+import QueComprar from './recetario/QueComprar';
 import { tablaVigente, tipoParaComidas, type TablaDeComidas as Tabla, type TipoParaComidas } from '../utils/comidasPorTipo';
 import { accesoGlobalKey } from '../hooks/useReglasDeReceta';
 import { idDePaquete, type PaqueteDeRecetas } from '../utils/seleccionDeRecetas';
@@ -849,6 +850,13 @@ export default function RecipeBuilderScreen({ coachId }: Props) {
               </div>
             ) : (
               <p className="font-mono text-caption text-ink-3">Cargando la preparación…</p>
+            )}
+
+            {(recetaAbierta.queComprar ?? []).length > 0 && (
+              <div>
+                <p className="font-sans text-caption text-ink-2 uppercase tracking-wider mb-2">Qué comprar</p>
+                <QueComprar productos={recetaAbierta.queComprar} />
+              </div>
             )}
           </div>
         </Dialog>

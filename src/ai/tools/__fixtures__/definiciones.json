@@ -2627,6 +2627,46 @@
      },
      "description": "Solo recetas de Dani: la elaboración, paso a paso"
     },
+    "que_comprar": {
+     "type": "array",
+     "description": "Solo recetas de Dani: el apartado «Qué comprar», un elemento por producto del súper. Sustituye al que hubiera; vacío lo quita. NO va dentro de «pasos»",
+     "items": {
+      "type": "object",
+      "properties": {
+       "producto": {
+        "type": "string",
+        "description": "Qué es, en corto («Pasta», «Tomate frito»)"
+       },
+       "marcas": {
+        "type": "array",
+        "description": "El nombre tal como viene en el envase, uno por supermercado",
+        "items": {
+         "type": "object",
+         "properties": {
+          "super": {
+           "type": "string",
+           "description": "«Mercadona», «Lidl», «Carrefour»…"
+          },
+          "nombre": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "super",
+          "nombre"
+         ]
+        }
+       },
+       "mirar": {
+        "type": "string",
+        "description": "En qué fijarse en la etiqueta, en una frase"
+       }
+      },
+      "required": [
+       "producto"
+      ]
+     }
+    },
     "favorita": {
      "type": "boolean",
      "description": "true la marca como favorita de Dani; false la desmarca"

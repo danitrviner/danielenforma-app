@@ -753,7 +753,7 @@ export async function aplicarPropuesta(
         } else {
           // Importada: el índice va dentro de la app, así que la edición se
           // superpone (y el documento se actualiza para quien abra su ficha).
-          const { intakeTypes: _c, stepsText: _s, ...deIndice } = campos;
+          const { intakeTypes: _c, stepsText: _s, queComprar: _q, ...deIndice } = campos;
           const limpieza = await lector.limpiezaRecetario();
           antes.push(foto('recipeAccess', 'limpieza', { ediciones: { ...(limpieza.ediciones ?? {}), [recetaId]: limpieza.ediciones?.[recetaId] ?? null } }, true));
           ops.push({ tipo: 'editarRecetario', id: recetaId, edicion: { ...deIndice, editadaEn: ahora } });

@@ -33,6 +33,7 @@ import { buildShoppingList, ShoppingListItem } from '../utils/menuShoppingList';
 import { DishType } from '../utils/dishTypes';
 import { substitutesFor } from '../utils/ingredientSubstitutions';
 import { Icon, EmptyState, ListRow, Badge, Sheet, Dialog, ScreenSkeleton, Button } from './ui';
+import QueComprar from './recetario/QueComprar';
 import { fotoDeReceta } from '../utils/fotoDeReceta';
 import { escalarRecetaEntera } from '../utils/escalarRecetaEntera';
 import { recetaAjustada } from '../utils/ajusteDeReceta';
@@ -1656,6 +1657,12 @@ export default function MyMenuScreen({ profile, onAddToPlan, guardarArranque, gu
                         </li>
                       ))}
                     </ol>
+                  </div>
+                ) : null}
+                {detailRecipe.queComprar?.length ? (
+                  <div>
+                    <p className="font-mono text-caption text-ink-3 uppercase mb-2">Qué comprar</p>
+                    <QueComprar productos={detailRecipe.queComprar} />
                   </div>
                 ) : null}
               </>

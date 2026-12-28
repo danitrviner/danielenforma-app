@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import type { DietItem, DietMode, Macros, Recipe } from '../../../types';
 import type { AlimentoCatalogo } from '../../../utils/catalogoAlimentos';
 import { Sheet, Icon, Button } from '../../ui';
+import QueComprar from '../../recetario/QueComprar';
 import { minutosDeReceta } from '../../../utils/tiempoDeReceta';
 import { macrosDeReceta } from '../../../utils/macrosDeReceta';
 import { macrosDeLineas } from '../../../utils/macrosLegado';
@@ -68,6 +69,7 @@ export default function FichaRecetaCalorias({
   /** Retoque de cada ingrediente sobre la ración elegida (1 = sin tocar). */
   const [ratios, setRatios] = useState<Record<number, number>>({});
   const [verPasos, setVerPasos] = useState(false);
+  const [verCompra, setVerCompra] = useState(false);
 
   const base = useMemo(() => (receta ? macrosDeReceta(receta) : null), [receta]);
 
@@ -279,6 +281,19 @@ export default function FichaRecetaCalorias({
             </div>
           )}
         </div>
+
+        {(receta.queComprar?.length ?? 0) > 0 && (
+          <div className="border-t border-hairline pt-4">
+            <button type="button" onClick={() => setVerCompra(v => !v)} aria-expanded={verCompra} className="flex w-full items-center justify-between">
+              <span className="font-sans text-body-s font-semibold text-ink">Qué comprar</span>
+              <span className="flex items-center gap-1 font-sans text-body-s text-accent-ink">
+                {verCompra ? 'Ocultar' : 'Ver'}
+                <Icon name="expand_more" size="s" className={`transition-transform duration-(--duration-base) ease-(--ease-brand) motion-reduce:transition-none ${verCompra ? 'rotate-180' : ''}`} />
+              </span>
+            </button>
+            {verCompra && <QueComprar productos={receta.queComprar} className="pt-3" />}
+          </div>
+        )}
       </div>
     </Sheet>
   );
