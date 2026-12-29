@@ -6,7 +6,7 @@ import {
 import type { UserProfile } from '../../types';
 import {
   getNutritionProgram, getDietsForAthlete, getDietCompletionLogsForAthlete, getStepsForAthlete,
-  getAthleteNutritionConfig, saveNutritionProgram,
+  getAthleteNutritionConfig, saveNutritionProgram, getOnboarding,
 } from '../../dbService';
 import { getDecisionesPlan, guardarDecisionPlan, type DecisionesPlan } from '../../db/decisionesPlan';
 import { useAthleteWeight } from '../../hooks/useAthleteWeight';
@@ -82,10 +82,13 @@ export default function SeguimientoPlanPanel({ athlete }: { athlete: UserProfile
   const { data: config = null } = useQuery({ queryKey: ['athleteNutritionConfig', email], queryFn: () => getAthleteNutritionConfig(email).catch(() => null) });
   const { data: decisiones = {} } = useQuery<DecisionesPlan>({ queryKey: ['decisionesPlan', email], queryFn: () => getDecisionesPlan(email).catch(() => ({})) });
   const { logs: pesos } = useAthleteWeight(email);
+  // Misma clave que ClientHub: ya está leído. Sin pesaje cerca del inicio, el plan sale del peso del alta.
+  const { data: alta = null } = useQuery({ queryKey: ['onboarding', email], queryFn: () => getOnboarding(email).catch(() => null) });
+  const pesoAlta = alta?.weightKg ?? (athlete.initialWeight || null);
 
   const semanas = useMemo(() => (program ? semanasDelPlan({
-    program, diets, pesos, registros, pasos, pasosBase: config?.stepGoal ?? DEFAULT_STEP_GOAL, hoy,
-  }) : []), [program, diets, pesos, registros, pasos, config?.stepGoal, hoy]);
+    program, diets, pesos, registros, pasos, pasosBase: config?.stepGoal ?? DEFAULT_STEP_GOAL, hoy, pesoAlta,
+  }) : []), [program, diets, pesos, registros, pasos, config?.stepGoal, hoy, pesoAlta]);
   // El gasto real de la app (4 semanas, días suficientes, aviso de infra-registro).
   const gasto = useMemo(() => calcularGastoReal({ pesos, registros, diets, hasta: hoy }), [pesos, registros, diets, hoy]);
   const ev = useMemo(() => (program ? evaluarPlan(program, semanas, gasto) : null), [program, semanas, gasto]);

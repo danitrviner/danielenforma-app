@@ -163,7 +163,7 @@ export default function AthleteRoadmapScreen({ profile }: Props) {
     if (loading) return null;
     const coachDiets = diets.filter(d => !d.selfManaged);
     const semanas = nutritionProgram
-      ? semanasDelPlan({ program: nutritionProgram, diets: coachDiets, pesos: bodyweightLogs, registros: dietCompletionLogs, pasos: stepLogs, pasosBase: stepGoal, hoy })
+      ? semanasDelPlan({ program: nutritionProgram, diets: coachDiets, pesos: bodyweightLogs, registros: dietCompletionLogs, pasos: stepLogs, pasosBase: stepGoal, hoy, pesoAlta: onboarding?.weightKg ?? (profile.initialWeight || null) })
       : [];
     const gasto = calcularGastoReal({ pesos: bodyweightLogs, registros: dietCompletionLogs, diets: coachDiets, hasta: hoy });
     const evaluacion = nutritionProgram ? evaluarPlan(nutritionProgram, semanas, gasto) : null;
@@ -178,7 +178,7 @@ export default function AthleteRoadmapScreen({ profile }: Props) {
       // Para la barra del objetivo del bloque: de qué grupo es cada ejercicio y el nivel del atleta.
       exercises, nivel: onboarding?.experienceLevel,
     });
-  }, [loading, nutritionProgram, diets, bodyweightLogs, dietCompletionLogs, stepLogs, stepGoal, hoy, mesocycles, assignments, workoutLogs, respuestas, exercises, profile.planPublishedAt, onboarding?.experienceLevel]);
+  }, [loading, nutritionProgram, diets, bodyweightLogs, dietCompletionLogs, stepLogs, stepGoal, hoy, mesocycles, assignments, workoutLogs, respuestas, exercises, profile.planPublishedAt, profile.initialWeight, onboarding?.experienceLevel, onboarding?.weightKg]);
 
   // Retos conseguidos: los logros que no salen del plan.
   const logrosExtra: HitoAutomatico[] = useMemo(() =>

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { BodyweightLog, NutritionProgram } from '../../../types';
 import { getWeekStart, addDays } from '../../../utils/trainingWeek';
 import { tendenciaDePeso } from '../../../utils/tendenciaPeso';
+import { trazadoDelPlan } from '../../../utils/seguimientoPlan';
 import { Icon } from '../../ui';
 
 const W = 360, H = 108, PAD = 12;
@@ -54,19 +55,9 @@ export default function PanelPeso({ bodyweightLogs, initialWeight, nutritionProg
 
   // Serie proyectada por la periodización de nutrición: peso inicial + una
   // meta por fase que la declare. Es la misma que pintaba el timeline.
-  const proyectado: { date: string; weight: number; esHito: boolean }[] = [];
-  if (nutritionProgram) {
-    const inicial = sortedLogs.length > 0 ? sortedLogs[0].weight : initialWeight;
-    if (inicial !== undefined) {
-      proyectado.push({ date: nutritionProgram.startDate, weight: inicial, esHito: false });
-      let cursor = nutritionProgram.startDate;
-      for (const fase of nutritionProgram.phases) {
-        const fin = addDays(cursor, fase.weeks * 7);
-        if (fase.targetWeight !== undefined) proyectado.push({ date: fin, weight: fase.targetWeight, esHito: true });
-        cursor = fin;
-      }
-    }
-  }
+  // Sale del peso con el que empezó cada fase (no del primer pesaje de su
+  // vida) y llega a su meta; sin meta puesta, sigue el ritmo del objetivo.
+  const proyectado = nutritionProgram ? trazadoDelPlan(nutritionProgram, sortedLogs, initialWeight) : [];
 
   /** Peso que el plan predice para una fecha, interpolando entre metas. */
   function pesoPlanEn(fecha: string): number | null {

@@ -80,7 +80,7 @@ export default function HojaDePeriodizacion({ athleteEmail, athleteName, diets, 
   const proteinaMin = form?.proteinaMinGKg ?? PROTEINA_MIN_G_KG;
 
   const cadena = useMemo(() => form && pesoInicio != null ? encadenarFases(pesoInicio, form.phases) : [], [form, pesoInicio]);
-  const semanas = useMemo(() => form && form.phases.length ? semanasDelPlan({ program: form, diets, pesos, registros: [], pasos: [], pasosBase: stepGoal, hoy }) : [], [form, diets, pesos, stepGoal, hoy]);
+  const semanas = useMemo(() => form && form.phases.length ? semanasDelPlan({ program: form, diets, pesos, registros: [], pasos: [], pasosBase: stepGoal, hoy, pesoAlta: onboarding?.weightKg }) : [], [form, diets, pesos, stepGoal, hoy, onboarding?.weightKg]);
   const filas = useMemo(() => form ? filasSemanaASemana(form, diets, stepGoal) : [], [form, diets, stepGoal]);
   const totalSem = form?.phases.reduce((n, f) => n + f.weeks, 0) ?? 0;
   const pesoFinal = cadena.at(-1)?.pesoFinal ?? null;
