@@ -48,9 +48,9 @@ describe('semanaDeRevisiones', () => {
     expect(dias[0].filas.map(f => f.atleta.email)).toEqual(['lun3@x', 'lun1@x', 'lun4@x', 'lun2@x']);
   });
 
-  it('cuenta todas las propuestas pendientes del cliente', () => {
+  it('cuenta los cambios pendientes del cliente, sin el borrador de la respuesta', () => {
     const fila = dias[0].filas.find(f => f.atleta.email === 'lun1@x')!;
-    expect(fila.propuestas).toBe(2);
+    expect(fila.propuestas).toBe(1);
     expect(fila.principal?.id).toBe('r1');
   });
 

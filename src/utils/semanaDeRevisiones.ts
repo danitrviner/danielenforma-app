@@ -23,7 +23,8 @@ export interface FilaSemana extends FilaCola {
   /** La respuesta que se contesta (ver `principalDe`), o null si no ha enviado. */
   principal: QuestionnaireResponse | null;
   estado: EstadoRespuesta;
-  /** Propuestas pendientes de este cliente, el borrador incluido. */
+  /** Cambios pendientes de este cliente. El borrador de la respuesta no
+   *  cuenta: ya lo dice el estado, y la ficha tampoco lo cuenta. */
   propuestas: number;
 }
 
@@ -90,7 +91,9 @@ export function semanaDeRevisiones(e: {
       : conBorrador.size > 0 ? 'borrador'
       : 'por_contestar';
     const dia = normalizarDiaRevision(fila.atleta.diaRevision);
-    porDia.set(dia, [...(porDia.get(dia) ?? []), { ...fila, respuestas, principal, estado, propuestas: suyas.length }]);
+    const cambios = suyas.filter(p =>
+      !(p.kind === 'respuestaRevision' && (p.payload as RespuestaRevisionProposalPayload).responseId === principal?.id));
+    porDia.set(dia, [...(porDia.get(dia) ?? []), { ...fila, respuestas, principal, estado, propuestas: cambios.length }]);
   }
 
   // Lunes primero (1…6, 0), y el día de hoy por delante de todos.
