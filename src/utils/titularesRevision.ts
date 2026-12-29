@@ -101,7 +101,12 @@ export function construirTitulares(params: {
   }
 
   // ── Lo que sube y lo que baja ────────────────────────────────────────────
-  const mejor = suben[0];
+  // Un «4» donde iba «40» (29-12-2026): el porcentaje de ese ejercicio no es
+  // de fiar, así que ni se da como alarma ni se felicita por él. Se cuenta
+  // aparte, más abajo, como lo que es.
+  const errores = revision.erroresDeApunte ?? [];
+  const conError = new Set(errores.map(e => e.exerciseId));
+  const mejor = suben.find(e => !conError.has(e.exerciseId));
   if (mejor && mejor.deltaOrmPct != null && mejor.deltaOrmPct > 0) {
     t.push({
       id: 'sube', tono: 'bien',
@@ -109,7 +114,7 @@ export function construirTitulares(params: {
       paraCliente: `Donde más has subido es en ${mejor.name.toLowerCase()}.`,
     });
   }
-  const peor = bajan[0];
+  const peor = bajan.find(e => !conError.has(e.exerciseId));
   const cambioDelPeor = peor ? revision.cambiosDeTarea?.[peor.exerciseId] : undefined;
   // «Va a menos» solo si la bajada supera el ruido de medida (17-11-2026): un
   // −2 % en siete días es una repetición menos un día, no un bajón que contar.
@@ -129,7 +134,7 @@ export function construirTitulares(params: {
   }
 
   // ── Récords ──────────────────────────────────────────────────────────────
-  const records = informe.perExercise.filter(e => e.isPR).length;
+  const records = informe.perExercise.filter(e => e.isPR && !conError.has(e.exerciseId)).length;
   if (records > 0) {
     t.push({
       id: 'records', tono: 'bien',
@@ -145,6 +150,18 @@ export function construirTitulares(params: {
   const nombreDe = (id: string) => informe.perExercise.find(e => e.exerciseId === id)?.name ?? 'Un ejercicio';
   const MAXIMO_POR_TIPO = 2;
   const QUE_PARA = { agarre: 'el agarre', aire: 'el aire', ardor: 'el ardor', tecnica: 'la técnica', molestia: 'una molestia' } as const;
+
+  // Solo del coach: al atleta se le pide que lo corrija, no se le cuenta como dato.
+  for (const e of errores.slice(0, MAXIMO_POR_TIPO)) {
+    const perf = informe.perExercise.find(x => x.exerciseId === e.exerciseId);
+    const delta = perf?.deltaOrmPct != null && superaElRuido(perf.deltaOrmPct)
+      ? ` Su ${perf.deltaOrmPct > 0 ? '+' : ''}${num(perf.deltaOrmPct)} % ${informe.comparisonLabel} no cuenta hasta corregirlo.`
+      : '';
+    t.push({
+      id: `error_apunte_${e.exerciseId}_${e.fecha}`, tono: 'neutro',
+      texto: `${nombreDe(e.exerciseId)}: el ${fechaCorta(e.fecha)} apuntó ${num(e.peso)} kg donde suele mover ${num(e.habitual)} kg${e.series > 1 ? ` (${e.series} series)` : ''}. Parece un error al apuntar.${delta}`,
+    });
+  }
 
   for (const d of (revision.descansos ?? []).filter(x => x.tipo === 'corto').slice(0, MAXIMO_POR_TIPO)) {
     const real = d.descansoRealSeg != null ? ` Está descansando unos ${d.descansoRealSeg} s.` : '';

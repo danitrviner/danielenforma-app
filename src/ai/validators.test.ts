@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { validateMesocyclePayload, validateNutritionPhases, validateDietPayload, leerDietaPropuesta, revisarObjetivoNutricional, avisosDeMesociclo, SEMANAS_POR_DEFECTO, type MesocycleProposalPayload } from './validators';
+import { validateMesocyclePayload, validateNutritionPhases, validateDietPayload, leerDietaPropuesta, revisarObjetivoNutricional, revisarCambioDeCalorias, avisosDeMesociclo, SEMANAS_POR_DEFECTO, type MesocycleProposalPayload } from './validators';
 import { macrosDesdeGramos } from '../utils/macros';
 import { SYSTEM_FOODS } from '../nutricion_seed_en_forma';
 import { SERIES_POR_DIA_TOPE, suggestVolume } from '../utils/volumeSuggestion';
@@ -341,5 +341,59 @@ describe('avisosDeMesociclo — lo que Dani corregía siempre', () => {
     const avisos = avisosDeMesociclo({ ...base, groups: todos as MesocycleProposalPayload['groups'] });
     expect(avisos).toHaveLength(1);
     expect(avisos[0]).toMatch(/glúteo, gemelo y core/);
+  });
+});
+
+describe('revisarCambioDeCalorias — la regla de Dani para tocar kcal', () => {
+  const bien = { avgPct: 85, daysWithBudget: 12, windowDays: 14 };
+  const campos = (r: ReturnType<typeof revisarCambioDeCalorias>) => r.issues.map(i => i.message);
+
+  it('un paso de 50 o de 100 con buena adherencia pasa', () => {
+    expect(revisarCambioDeCalorias({ kcalAntes: 2200, kcalDespues: 2100, adherencia: bien })).toEqual({ cambia: true, issues: [], avisos: [] });
+    // El objetivo va en gramos: −48 es un paso de 50.
+    expect(revisarCambioDeCalorias({ kcalAntes: 2200, kcalDespues: 2152, adherencia: bien }).issues).toEqual([]);
+  });
+
+  it('por debajo de la holgura no es un cambio de calorías: la regla no opina', () => {
+    expect(revisarCambioDeCalorias({ kcalAntes: 2200, kcalDespues: 2209, adherencia: { avgPct: 10, daysWithBudget: 2, windowDays: 14 } }))
+      .toEqual({ cambia: false, issues: [], avisos: [] });
+  });
+
+  it('con menos del 70 % de adherencia no se tocan', () => {
+    const r = revisarCambioDeCalorias({ kcalAntes: 2200, kcalDespues: 2100, adherencia: { avgPct: 62, daysWithBudget: 11, windowDays: 14 } });
+    expect(campos(r).length).toBe(1);
+    expect(campos(r)[0]).toContain('62 %');
+    expect(campos(r)[0]).toContain('70 %');
+  });
+
+  it('sin ningún día registrado no se tocan, salvo que acabe de empezar (entonces avisa)', () => {
+    const vacio = { avgPct: 0, daysWithBudget: 0, windowDays: 14 };
+    expect(revisarCambioDeCalorias({ kcalAntes: 2200, kcalDespues: 2100, adherencia: vacio }).issues.length).toBe(1);
+    const nuevo = revisarCambioDeCalorias({ kcalAntes: 2200, kcalDespues: 2100, adherencia: vacio, recienLlegado: true });
+    expect(nuevo.issues).toEqual([]);
+    expect(nuevo.avisos.length).toBe(1);
+  });
+
+  it('una adherencia buena de pocos días pasa, con aviso', () => {
+    const r = revisarCambioDeCalorias({ kcalAntes: 2200, kcalDespues: 2100, adherencia: { avgPct: 95, daysWithBudget: 4, windowDays: 14 } });
+    expect(r.issues).toEqual([]);
+    expect(r.avisos[0]).toContain('4 de 14');
+  });
+
+  it('nunca más de 400 de golpe', () => {
+    expect(campos(revisarCambioDeCalorias({ kcalAntes: 2600, kcalDespues: 2100, adherencia: bien }))[0]).toContain('nunca más de 400');
+    expect(revisarCambioDeCalorias({ kcalAntes: 2500, kcalDespues: 2100, adherencia: bien }).issues).toEqual([]);
+  });
+
+  it('en pasos de 50: 75 no vale, y dice entre qué dos elegir', () => {
+    const r = campos(revisarCambioDeCalorias({ kcalAntes: 2200, kcalDespues: 2275, adherencia: bien }));
+    expect(r.length).toBe(1);
+    expect(r[0]).toContain('de 50 o de 100');
+    expect(campos(revisarCambioDeCalorias({ kcalAntes: 2200, kcalDespues: 2225, adherencia: bien }))[0]).toContain('Que sea de 50.');
+  });
+
+  it('si no se ha podido leer la adherencia, el paso y el tope se comprueban igual', () => {
+    expect(revisarCambioDeCalorias({ kcalAntes: 2200, kcalDespues: 2100, adherencia: null }).issues).toEqual([]);
+    expect(revisarCambioDeCalorias({ kcalAntes: 2200, kcalDespues: 1700, adherencia: null }).issues.length).toBe(1);
   });
 });

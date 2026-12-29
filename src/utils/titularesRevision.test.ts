@@ -96,6 +96,39 @@ describe('construirTitulares', () => {
     expect(ids(cambiada)).not.toContain('baja_no_comparable');
   });
 
+  it('una caída por un error al apuntar no es alarma: se cuenta como lo que es, solo al coach', () => {
+    const curl = { exerciseId: 'curl', name: 'Curl femoral', deltaOrmPct: -14, isPR: false };
+    const r = construirTitulares({
+      revision: revision({
+        bajan: [curl],
+        informe: { sessions: 4, comparisonLabel: 'vs la semana anterior', perExercise: [curl] },
+        erroresDeApunte: [{ exerciseId: 'curl', fecha: '2026-12-23', peso: 4, habitual: 40, sentido: 'de_menos', series: 1 }],
+      }),
+    });
+    expect(ids(r)).not.toContain('baja');
+    const t = r.titulares.find(x => x.id === 'error_apunte_curl_2026-12-23')!;
+    expect(t.tono).toBe('neutro');
+    expect(t.paraCliente).toBeUndefined();
+    expect(t.texto).toContain('apuntó 4 kg donde suele mover 40 kg');
+    expect(t.texto).toContain('-14 %');
+    expect(r.resumenParaCliente).not.toContain('Curl');
+  });
+
+  it('un cero de más no se felicita ni cuenta como récord; se da el siguiente que sube de verdad', () => {
+    const banca = { exerciseId: 'banca', name: 'Press banca', deltaOrmPct: 900, isPR: true };
+    const remo = { exerciseId: 'remo', name: 'Remo', deltaOrmPct: 5, isPR: false };
+    const r = construirTitulares({
+      revision: revision({
+        suben: [banca, remo],
+        informe: { sessions: 4, comparisonLabel: 'vs la semana anterior', perExercise: [banca, remo] },
+        erroresDeApunte: [{ exerciseId: 'banca', fecha: '2026-12-23', peso: 800, habitual: 80, sentido: 'de_mas', series: 3 }],
+      }),
+    });
+    expect(ids(r)).not.toContain('records');
+    expect(r.titulares.find(x => x.id === 'sube')?.texto).toContain('Remo');
+    expect(r.titulares.find(x => x.id.startsWith('error_apunte_'))?.texto).toContain('(3 series)');
+  });
+
   it('solo avisa de los huecos de comida si son mayoría de la ventana', () => {
     const comida = (sinRegistrar: number, registrados: number): ComidaDeLaSemana => ({
       dias: [],
