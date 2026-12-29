@@ -170,6 +170,13 @@ export interface UserProfile {
   direccion?: string;
   telefono?: { prefijo: string; numero: string }; // prefijo con '+' («+34»)
   estadoCrm?: EstadoCrm;                          // ausente ⇒ se trata como 'activo'
+  /** Alta (29-12-2026): nombre, apellidos y mote por separado. `displayName`
+   *  sigue siendo «Nombre Apellidos» (listas, CRM); para dirigirse a la persona
+   *  se usa `nombreDeTrato` (utils/nombreDeTrato.ts), que prefiere el mote.
+   *  Ausentes en los perfiles anteriores. Datos suyos: no están bloqueados. */
+  nombrePila?: string;
+  apellidos?: string;
+  apodo?: string;
 
   /** Día de la semana en que el coach revisa a este atleta (0=dom…6=sáb).
    *  Ausente = lunes (1), la regla de siempre: la revisión se le abre el

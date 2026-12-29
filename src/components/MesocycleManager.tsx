@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { nombreDeTrato } from '../utils/nombreDeTrato';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   MuscleGroup, MuscleGroupConfig, Mesocycle, Workout,
@@ -4148,7 +4149,7 @@ export default function MesocycleManager({
                   ejerciciosDeZona={ejerciciosDeZona}
                   minutosDeSesion={athleteOnboarding?.sessionMaxMinutes}
                   nivel={athleteLevel}
-                  nombreAtleta={(selectedAthlete?.displayName ?? athleteName)?.split(' ')[0]}
+                  nombreAtleta={nombreDeTrato(selectedAthlete) || athleteName?.split(' ')[0]}
                   onCambiar={actualizarMeso}
                 />
               )}

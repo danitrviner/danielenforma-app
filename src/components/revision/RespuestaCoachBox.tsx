@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { nombreDeTrato } from '../../utils/nombreDeTrato';
 import { useQuery } from '@tanstack/react-query';
 import type { BloquesRespuesta, Questionnaire, QuestionnaireResponse, RespuestaCoachRevision, UserProfile } from '../../types';
 import {
@@ -145,7 +146,7 @@ export default function RespuestaCoachBox({ respuesta, questionnaire, athlete, o
   };
 
   const copiar = async () => {
-    const nombre = (athlete.displayName || '').split(' ')[0];
+    const nombre = nombreDeTrato(athlete);
     const paraWhatsApp = `${nombre ? `${nombre}, ` : ''}he visto tu revisión.\n\n${texto}`;
     try {
       await navigator.clipboard.writeText(paraWhatsApp);

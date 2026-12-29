@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { nombreDeTrato } from '../../utils/nombreDeTrato';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { EstadoProblema, MensajeCoach, TipoMensajeCoach, UserProfile } from '../../types';
 import { getMensajesDeAtleta, crearMensajeCoach, firmarMensajeCoach, cambiarEstadoProblema, descartarMensajeCoach, borrarMensajeCoach, actualizarMensajeCoach } from '../../db/mensajesCoach';
@@ -37,7 +38,7 @@ export interface CierrePorFirmar { id: string; texto: string; fecha: string; mes
 
 export default function MensajesCoachPanel({ athlete, cierre = null }: { athlete: UserProfile; cierre?: CierrePorFirmar | null }) {
   const email = athlete.email;
-  const nombre = (athlete.displayName || email).split(' ')[0];
+  const nombre = nombreDeTrato(athlete) || email;
   const hoy = hoyIsoLocal();
   const { showToast } = useToast();
   const queryClient = useQueryClient();

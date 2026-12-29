@@ -227,6 +227,10 @@ const HipotesisBloqueHarness = import.meta.env.DEV
 const NutricionHarness = import.meta.env.DEV
   ? pantallaDiferida('NutricionDevHarness', () => import('./components/NutricionDevHarness'))
   : null;
+// El asistente de alta de verdad con un perfil de mentira (ruta /dev/alta).
+const AltaHarness = import.meta.env.DEV
+  ? pantallaDiferida('AltaDevHarness', () => import('./components/AltaDevHarness'))
+  : null;
 // Maquetas del repaso de recetas dentro del alta (ruta /dev/repaso-alta).
 const RepasoAltaHarness = import.meta.env.DEV
   ? pantallaDiferida('RepasoAltaDevHarness', () => import('./components/RepasoAltaDevHarness'))
@@ -1088,6 +1092,13 @@ function AppContent() {
       </Suspense>
     );
   }
+  if (AltaHarness && location.pathname === '/dev/alta') {
+    return (
+      <Suspense fallback={null}>
+        <AltaHarness />
+      </Suspense>
+    );
+  }
   if (RepasoAltaHarness && location.pathname === '/dev/repaso-alta') {
     return (
       <Suspense fallback={<div className="min-h-screen bg-bg" />}>
@@ -1350,7 +1361,7 @@ function AppContent() {
           <AthleteOnboardingWizard
             profile={profile}
             onComplete={() => setOnboardingGate('done')}
-            onNombre={displayName => setProfile(p => (p ? { ...p, displayName } : p))}
+            onNombre={datos => setProfile(p => (p ? { ...p, ...datos } : p))}
           />
         </Suspense>
       );

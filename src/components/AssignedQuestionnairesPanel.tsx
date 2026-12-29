@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { nombreDeTrato } from '../utils/nombreDeTrato';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   UserProfile, Questionnaire, QuestionnaireAssignment, QuestionnairePack,
@@ -97,7 +98,7 @@ export default function AssignedQuestionnairesPanel({
   };
   /** «hoy», «mañana» o «el jue, 26 nov». */
   const elDia = (iso: string) => (/^(hoy|mañana)$/.test(corta(iso)) ? corta(iso) : `el ${corta(iso)}`);
-  const nombreAtleta = athlete.displayName?.split(' ')[0] || 'el atleta';
+  const nombreAtleta = nombreDeTrato(athlete) || 'el atleta';
   const [fechaEditando, setFechaEditando] = useState<{ id: string; ocurrencia: string; valor: string } | null>(null);
   const [guardandoExcepcion, setGuardandoExcepcion] = useState<string | null>(null);
 
@@ -530,7 +531,7 @@ export default function AssignedQuestionnairesPanel({
       <Card
         title="Cuestionarios asignados"
         subtitle={activas.length > 0
-          ? `${activas.length} activo${activas.length === 1 ? '' : 's'} · esto es lo que ${athlete.displayName?.split(' ')[0] || 'el atleta'} ve en su app`
+          ? `${activas.length} activo${activas.length === 1 ? '' : 's'} · esto es lo que ${nombreDeTrato(athlete) || 'el atleta'} ve en su app`
           : undefined}
         action={
           <Button size="s" variant="primary" icon="add" onClick={abrirSheetAsignar}>
