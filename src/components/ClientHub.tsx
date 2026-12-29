@@ -62,6 +62,7 @@ const ClientRevisionPanel = pantallaDiferida('ClientRevisionPanel', () => import
 import PendingTray from './PendingTray';
 import ClientAlertsBar from './ClientAlertsBar';
 import { Avatar, Badge, Tabs, Skeleton, Sheet, SearchField, ListRow, Icon, SegmentedControl } from './ui';
+import FaseDelCliente from './FaseDelCliente';
 import { coincideBusqueda } from '../utils/busqueda';
 import { DEFAULT_KCAL_PER_STEP } from '../utils/nutritionConstants';
 
@@ -848,6 +849,7 @@ export default function ClientHub({
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="font-display font-black uppercase text-ink text-title-l leading-tight tracking-tight" style={{ viewTransitionName: nombreDeTransicion('atleta', athlete.userId) }}>{athlete.displayName}</h1>
               {planBadge}
+              <FaseDelCliente athleteEmail={athlete.email} logs={athleteLogs} />
             </div>
             <p className="font-mono text-caption text-ink-2">
               {athlete.email}
