@@ -82,7 +82,7 @@ describe('lo que hay que contestar hoy', () => {
     const huerfano = r.find(s => s.categoria === 'revision');
     expect(huerfano).toBeTruthy();
     expect(huerfano!.texto).toContain('no está en tu lista');
-    expect(huerfano!.destino).toBe('/reviews');
+    expect(huerfano!.destino).toBe('/reviews/bandeja');
   });
 
   it('pero no el de alguien archivado en el CRM', () => {

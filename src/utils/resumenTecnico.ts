@@ -74,6 +74,11 @@ export function urlDelTramo(clip: TramoDeClip, base: string = CLIPS_URL_POR_DEFE
   return `${base.replace(/\/+$/, '')}/embed/${clip.videoId}?t=${clip.start}&end=${clip.end}`;
 }
 
+/** El vídeo entero, desde el principio («Tu último vídeo», en Revisiones). */
+export function urlDelClip(videoId: string, base: string = CLIPS_URL_POR_DEFECTO): string | null {
+  return ES_ID_DE_VIDEO.test(videoId) ? `${base.replace(/\/+$/, '')}/embed/${videoId}` : null;
+}
+
 const minuto = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 /** «48 s», «1 min», «1 min 20 s». */

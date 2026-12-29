@@ -10,7 +10,6 @@ import { mensajeDeErrorFirestore } from '../utils/erroresFirestore';
 import { atletasActivos } from '../utils/atletas';
 import { Avatar, Badge, PageHeader, Button, Dialog, Icon } from './ui';
 import { pulsable } from '../utils/a11y';
-import ColaDelDia from './revision/ColaDelDia';
 
 interface ReviewsScreenProps {
   checkins: WeightCheckIn[];
@@ -221,7 +220,8 @@ export default function ReviewsScreen({ checkins, onRefreshCheckIns, coachId }: 
   return (
     <div className="pantalla space-y-6">
       <PageHeader
-        title="Revisiones"
+        title="Respuestas sueltas"
+        onBack={() => navigate('/reviews')}
         subtitle={`Check-ins pendientes de revisar y respuestas de cuestionarios de los últimos ${DIAS_DE_BANDEJA} días, más antiguo primero. Las más antiguas están en la ficha de cada cliente.`}
         action={
           <div className="flex items-center gap-3">
@@ -239,8 +239,6 @@ export default function ReviewsScreen({ checkins, onRefreshCheckIns, coachId }: 
           </div>
         }
       />
-
-      <ColaDelDia atletas={athletes} responses={allResponses} questionnaires={questionnaires} onAbrir={goToAthleteProfile} />
 
       {successMsg && (
         <div className="bg-accent/15 border border-accent/30 text-ink p-4 rounded-surface text-body-s flex items-center gap-2">

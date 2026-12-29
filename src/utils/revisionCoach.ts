@@ -33,6 +33,10 @@ import { domsCronicoDeGrupo, domsCronicoGlobal, esDomsCronico } from './domsCron
 import { DataPoint } from './seriesCorrelation.js';
 import { pesoRepresentativo } from './verificacionObjetivo.js';
 import { RUIDO_RM_PCT } from './ruidoDeMedida.js';
+import { erroresDeApunte, ejerciciosConErrorDeApunte, type ErrorDeApunte } from './erroresDeApunte.js';
+
+/** Hasta cuánto antes de la ventana se buscan errores de apunte: lo que dura un bloque. */
+const DIAS_ATRAS_ERRORES_DE_APUNTE = 42;
 
 // ═══════════════════════════════════════════════════════════════════════════
 // REVISIÓN DEL COACH — el motor de la pantalla que Dani graba en vídeo para
@@ -291,6 +295,14 @@ export interface RevisionDelAtleta {
    *    serie al máximo. `null` si nunca se ha comprobado.
    */
   cambiosDeTarea: Record<string, CambioEnLaVentana>;
+  /**
+   * Series con un cero de más o de menos en el peso (29-12-2026), en la
+   * ventana o en las seis semanas de antes (con lo que se compara). El
+   * porcentaje de esos ejercicios no es de fiar: no cuentan como caída y los
+   * titulares no los dan ni como alarma ni como récord. Opcional: los bancos
+   * de pruebas montan revisiones a mano.
+   */
+  erroresDeApunte?: ErrorDeApunte[];
   estancados: Estancamiento[];
   calibracion: CalibracionDelAtleta | null;
   /**
@@ -545,9 +557,15 @@ export function buildRevisionCoach(params: RevisionParams): RevisionDelAtleta {
   const cambiosDeTarea = cambiosEnLaVentana(logsHastaLaVentana, idsDeLaVentana, ventana.desde, ventana.hasta);
   // Cae lo que baja más que el ruido de medida (`CAIDA_PCT` = `RUIDO_RM_PCT`)
   // siendo la misma tarea, o lo que lleva sesiones seguidas empezando peor.
+  // Un «4» donde iba «40»: lo que baje (o suba) por eso no es del atleta.
+  const erroresApunte = erroresDeApunte(logsHastaLaVentana, {
+    desde: addDays(ventana.desde, -Math.max(DIAS_ATRAS_ERRORES_DE_APUNTE, Math.round(ventana.semanas * 7))),
+    hasta: ventana.hasta, ejercicios: idsDeLaVentana,
+  });
+  const conErrorDeApunte = ejerciciosConErrorDeApunte(erroresApunte);
   const caen = [...new Set([
     ...informe.perExercise
-      .filter(e => e.deltaOrmPct != null && e.deltaOrmPct <= -CAIDA_PCT && !cambiosDeTarea[e.exerciseId])
+      .filter(e => e.deltaOrmPct != null && e.deltaOrmPct <= -CAIDA_PCT && !cambiosDeTarea[e.exerciseId] && !conErrorDeApunte.has(e.exerciseId))
       .map(e => e.exerciseId),
     ...diasMalos.map(d => d.exerciseId),
   ])];
@@ -593,6 +611,7 @@ export function buildRevisionCoach(params: RevisionParams): RevisionDelAtleta {
     limitantes,
     diasMalos,
     cambiosDeTarea,
+    ...(erroresApunte.length > 0 ? { erroresDeApunte: erroresApunte } : {}),
     caida,
     descarga,
     efectivas: seriesEfectivas(logsVentana),

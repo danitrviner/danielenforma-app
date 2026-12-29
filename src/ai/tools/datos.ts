@@ -50,6 +50,8 @@ export interface FuenteDeDatos {
   getExerciseNotesForAthlete: typeof DB.getExerciseNotesForAthlete;
   createNotaRevision: typeof DB.createNotaRevision;
   updateNotaRevision: typeof DB.updateNotaRevision;
+  getPreparacionRevision: typeof DB.getPreparacionRevision;
+  savePreparacionRevision: typeof DB.savePreparacionRevision;
   getDietCompletionLogsForAthlete: typeof DB.getDietCompletionLogsForAthlete;
   getDietsForAthlete: typeof DB.getDietsForAthlete;
   getDossier: typeof Dossier.getDossier;
@@ -137,6 +139,8 @@ export const getExerciseNotesForAthlete: FuenteDeDatos['getExerciseNotesForAthle
 export const getNotasRevision: FuenteDeDatos['getNotasRevision'] = (...a) => (datos().getNotasRevision as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['getNotasRevision']>;
 export const createNotaRevision: FuenteDeDatos['createNotaRevision'] = (...a) => (datos().createNotaRevision as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['createNotaRevision']>;
 export const updateNotaRevision: FuenteDeDatos['updateNotaRevision'] = (...a) => (datos().updateNotaRevision as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['updateNotaRevision']>;
+export const savePreparacionRevision: FuenteDeDatos['savePreparacionRevision'] = (...a) => (datos().savePreparacionRevision as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['savePreparacionRevision']>;
+export const getPreparacionRevision: FuenteDeDatos['getPreparacionRevision'] = (...a) => (datos().getPreparacionRevision as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['getPreparacionRevision']>;
 export const getCoachClientTasks: FuenteDeDatos['getCoachClientTasks'] = (...a) => (datos().getCoachClientTasks as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['getCoachClientTasks']>;
 export const getDietCompletionLogsForAthlete: FuenteDeDatos['getDietCompletionLogsForAthlete'] = (...a) => (datos().getDietCompletionLogsForAthlete as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['getDietCompletionLogsForAthlete']>;
 export const getDietsForAthlete: FuenteDeDatos['getDietsForAthlete'] = (...a) => (datos().getDietsForAthlete as (...x: unknown[]) => unknown)(...a) as ReturnType<FuenteDeDatos['getDietsForAthlete']>;

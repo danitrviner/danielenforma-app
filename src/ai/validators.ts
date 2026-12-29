@@ -13,6 +13,7 @@ import { parseBaseGrams } from '../utils/conversionNutricional.js';
 import { macrosDesdeGramos, redondearMacros } from '../utils/macros.js';
 import { macrosDeLineas, objetivoDeDieta } from '../utils/macrosLegado.js';
 import { SERIES_POR_DIA_TOPE } from '../utils/volumeSuggestion.js';
+import { CAMBIO_KCAL } from '../utils/reglaDeKcal.js';
 
 export interface ValidationIssue { field: string; message: string }
 
@@ -722,4 +723,56 @@ export function revisarObjetivoNutricional(
     avisos.push(`${objetivo.kcal} kcal: por debajo de ${KCAL_SUELO_AVISO} nadie baja por un ajuste; solo con un motivo clínico o un atleta muy pequeño.`);
   }
   return { issues, avisos };
+}
+
+/* ── Tocar las calorías de una dieta que ya lleva (29-12-2026) ────────────────
+   La regla de Dani para un ajuste, que hasta ahora solo estaba escrita en el
+   protocolo de quien prepara la revisión: las kcal se tocan solo si en las
+   dos últimas semanas ha cumplido al menos el 70 % (cambiar un plan que no se
+   sigue es no cambiar nada), en pasos de 50 y nunca más de 400 de golpe.
+
+   Las cifras viven en `utils/reglaDeKcal.ts` (también las lee la pantalla). */
+export { CAMBIO_KCAL };
+
+/** Lo que da `computeAdherenceRate` con una ventana de 14 días. */
+export interface AdherenciaDeDosSemanas { avgPct: number; daysWithBudget: number; windowDays: number }
+
+export function revisarCambioDeCalorias(o: {
+  kcalAntes: number; kcalDespues: number;
+  /** `null` = no se ha podido leer: esa parte no se comprueba. */
+  adherencia: AdherenciaDeDosSemanas | null;
+  /** Lleva menos de dos semanas de plan: no hay dos semanas que medir. */
+  recienLlegado?: boolean;
+}): { cambia: boolean; issues: ValidationIssue[]; avisos: string[] } {
+  const issues: ValidationIssue[] = [];
+  const avisos: string[] = [];
+  const delta = Math.round(o.kcalDespues - o.kcalAntes);
+  const tamano = Math.abs(delta);
+  if (tamano <= CAMBIO_KCAL.holgura) return { cambia: false, issues, avisos };
+  const cambio = `${Math.round(o.kcalAntes)} → ${Math.round(o.kcalDespues)} kcal (${delta > 0 ? '+' : '−'}${tamano})`;
+
+  const a = o.adherencia;
+  if (a) {
+    if (a.daysWithBudget === 0) {
+      const texto = `No ha registrado ningún día con objetivo en las dos últimas semanas: no hay adherencia que medir.`;
+      if (o.recienLlegado) avisos.push(`${texto} Lleva menos de dos semanas de plan; el cambio (${cambio}) se propone igual, dilo en el porqué.`);
+      else issues.push({ field: 'objetivo', message: `${texto} Sin eso las kcal no se tocan (${cambio}): cambiar un plan que no se sigue es no cambiar nada. Pregúntale qué pasa con el registro, o deja la decisión a Dani con add_coach_task.` });
+    } else if (a.avgPct < CAMBIO_KCAL.adherenciaMinPct) {
+      issues.push({ field: 'objetivo', message: `Adherencia de las dos últimas semanas: ${a.avgPct} % (${a.daysWithBudget} de ${a.windowDays} días registrados). Por debajo del ${CAMBIO_KCAL.adherenciaMinPct} % las kcal no se tocan (${cambio}): cambiar un plan que no se sigue es no cambiar nada.` });
+    } else if (a.daysWithBudget < CAMBIO_KCAL.diasParaFiarse) {
+      avisos.push(`La adherencia del ${a.avgPct} % sale de solo ${a.daysWithBudget} de ${a.windowDays} días registrados: dilo en el porqué.`);
+    }
+  }
+
+  if (tamano > CAMBIO_KCAL.maximo + CAMBIO_KCAL.holgura) {
+    issues.push({ field: 'objetivo', message: `Cambio de ${tamano} kcal de golpe (${cambio}): nunca más de ${CAMBIO_KCAL.maximo}. Haz el primer paso ahora y deja el resto para la siguiente revisión.` });
+  }
+  const pasos = Math.round(tamano / CAMBIO_KCAL.paso);
+  const desvio = Math.abs(tamano - pasos * CAMBIO_KCAL.paso);
+  if (pasos === 0 || desvio > CAMBIO_KCAL.holgura) {
+    const abajo = Math.floor(tamano / CAMBIO_KCAL.paso) * CAMBIO_KCAL.paso;
+    const arriba = abajo + CAMBIO_KCAL.paso;
+    issues.push({ field: 'objetivo', message: `Cambio de ${tamano} kcal (${cambio}): las kcal van en pasos de ${CAMBIO_KCAL.paso}. Que sea de ${abajo > 0 ? `${abajo} o de ${arriba}` : arriba}.` });
+  }
+  return { cambia: true, issues, avisos };
 }

@@ -15,7 +15,7 @@
 import type {
   AiProposal, AthleteDietConfig, AthleteDossier, AthleteNutritionConfig, BodyMeasurement, BodyweightLog,
   CardioAssignment, CardioSession, CoachClientTask, CoachReport, Diet, DietCompletionLog, DossierFact, Exercise, ExercisePersonalNote,
-  KnowledgeNote, MealItem, Mesocycle, NotaRevision, NutritionProgram, OnboardingData, OnboardingTemplate, PhotoAssignment,
+  KnowledgeNote, MealItem, Mesocycle, NotaRevision, NutritionProgram, PreparacionRevision, OnboardingData, OnboardingTemplate, PhotoAssignment,
   PoliticaPropuesta, ProgressPhoto, Questionnaire, Recipe, QuestionnaireAssignment, QuestionnaireResponse, Roadmap, StepLog,
   TaskItem, UserProfile, WeeklyChallenge, WeightCheckIn, Workout, WorkoutAssignment, WorkoutLog, AutorPropuesta, WeeklyMenu,
 } from '../../src/types.js';
@@ -272,6 +272,15 @@ export function fuenteAdmin(db: Firestore, coachUid: string): FuenteDeDatos {
       return { id: ref.id, ...data };
     },
     updateNotaRevision: async (id, cambios) => { await col('notasRevision').doc(id).update(sinIndefinidos(cambios)); },
+    getPreparacionRevision: async id => {
+      const d = await uno('preparacionesRevision', id);
+      return d.exists ? ({ ...(d.data() as object), id: d.id } as PreparacionRevision) : null;
+    },
+    savePreparacionRevision: async prep => {
+      const { id, ...datos } = prep;
+      await col('preparacionesRevision').doc(id).set(sinIndefinidos(datos));
+      return prep;
+    },
 
     // ── Ficha viva, propuestas, reportes, conocimiento ───────────────────────
     getDossier: async email => {

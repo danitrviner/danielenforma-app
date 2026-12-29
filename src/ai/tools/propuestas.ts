@@ -2,7 +2,7 @@
 // aprueba, salvo las que dejan hechos en la ficha viva (log_dossier_fact),
 // notas para Dani (add_coach_task) y el borrador de reporte. Nada de esto
 // llega al atleta sin aprobación.
-import { appendDossierFacts, coachActual, createAiProposal, updateAiProposal, getAiProposalsForAthlete, createCoachClientTask, getAthleteNutritionConfig, getBodyweightForAthlete, getCoachClientTasks, getDietCompletionLogsForAthlete, getDietsForAthlete, getExercises, getMesocycles, getNutritionProgram, getQuestionnairesByCoach, getResponsesForAthlete, getRoadmap, getWeeklyChallenge, getWeeklyChallengesForAthlete, getWorkoutAssignments, getWorkoutLogs, getWorkouts, saveCoachReport } from './datos.js';
+import { appendDossierFacts, getAthleteDietConfig, coachActual, createAiProposal, updateAiProposal, getAiProposalsForAthlete, createCoachClientTask, getAthleteNutritionConfig, getBodyweightForAthlete, getCoachClientTasks, getDietCompletionLogsForAthlete, getDietsForAthlete, getExercises, getMesocycles, getNutritionProgram, getQuestionnairesByCoach, getResponsesForAthlete, getRoadmap, getWeeklyChallenge, getWeeklyChallengesForAthlete, getWorkoutAssignments, getWorkoutLogs, getWorkouts, saveCoachReport } from './datos.js';
 import { sesionesDeMesociclo, fechasDelMesociclo, cicloDiasDeMeso, asignacionesQueFaltan } from '../../utils/asignacionMesociclo.js';
 import { vueltasDelCiclo, mesocycleWeekNumber } from '../../utils/progression.js';
 import { repartoDesdeAsistente, sesionesDelReparto } from '../repartoAsistente.js';
@@ -24,7 +24,9 @@ import { objetivoDeDieta, objetivoYCupo } from '../../utils/macrosLegado.js';
 import { ajusteEnGramos } from '../../utils/semanasNutricion.js';
 import { GRAMS_PER_EXCHANGE } from '../../utils/nutritionConstants.js';
 import { addDays, hoyIsoLocal } from '../../utils/trainingWeek.js';
-import { leerDietaPropuesta, DietUpdatePayload, validateMesocyclePayload, avisosDeMesociclo, revisarObjetivoNutricional, MesocycleProposalPayload, validateNutritionPhases, validateWorkoutDays, claveDeEjercicio, WorkoutDayInput, WorkoutExerciseInput, validateLevelLadder, LadderLevelInput, LadderCriterionInput } from '../validators.js';
+import { computeAdherenceRate, DEFAULT_THRESHOLDS } from '../../utils/nutritionAnalysis.js';
+import { dietaDeReferencia } from '../../utils/objetivoDelDia.js';
+import { leerDietaPropuesta, DietUpdatePayload, validateMesocyclePayload, avisosDeMesociclo, revisarObjetivoNutricional, revisarCambioDeCalorias, CAMBIO_KCAL, MesocycleProposalPayload, validateNutritionPhases, validateWorkoutDays, claveDeEjercicio, WorkoutDayInput, WorkoutExerciseInput, validateLevelLadder, LadderLevelInput, LadderCriterionInput } from '../validators.js';
 import { Diet, Macros, Mesocycle, MuscleGroup, MuscleGroupConfig, MUSCLE_LABELS, PeriodizationBlockPayload, ProposalExpediente, DossierFact, DossierPatch } from '../../types.js';
 import { cambiosDeMesociclo, cambiosDeDieta, cambiosDePeriodizacion } from '../cambiosPropuesta.js';
 import { alimentosDelBancoDelCoach, contextoNutricional, extrasDeDieta, findProfile, textoDeObjetivo, toResult } from './comunes.js';
@@ -659,6 +661,46 @@ function dietaDePropuesta(
   };
 }
 
+/** Días de plan por debajo de los cuales no hay «dos últimas semanas» que medir. */
+const DIAS_DE_PLAN_PARA_MEDIR = 14;
+
+/**
+ * Las kcal propuestas frente a las de la dieta que lleva: la que se ajusta o,
+ * si la propuesta es una dieta nueva, la que rige hoy. Si algo de esto no se
+ * puede leer, esa parte no se comprueba: mejor una propuesta sin esa
+ * comprobación que una tool que falla por una lectura.
+ */
+async function revisarKcalContraLaQueLleva(
+  athleteEmail: string, kcal: number, base: Diet | undefined, dietasLeidas: Diet[] | null,
+): Promise<ReturnType<typeof revisarCambioDeCalorias>> {
+  const nada = { cambia: false, issues: [], avisos: [] };
+  try {
+    const hoy = hoyIsoLocal();
+    const dietas = dietasLeidas ?? await getDietsForAthlete(athleteEmail);
+    const referencia = base ?? dietaDeReferencia(
+      dietas,
+      await getAthleteDietConfig(athleteEmail).catch(() => null),
+      await getNutritionProgram(athleteEmail).catch(() => null),
+      hoy,
+    );
+    const antes = referencia ? Math.round(objetivoDeDieta(referencia).kcal) : 0;
+    if (!referencia || antes <= 0 || Math.abs(kcal - antes) <= CAMBIO_KCAL.holgura) return nada;
+
+    const [adherencia, perfil] = await Promise.all([
+      getDietCompletionLogsForAthlete(athleteEmail, addDays(hoy, -13))
+        .then(logs => computeAdherenceRate(logs, dietas, { ...DEFAULT_THRESHOLDS, windowDays: 14 }))
+        .catch(() => null),
+      findProfile(athleteEmail).catch(() => null),
+    ]);
+    const inicio = (perfil?.planStartDate || perfil?.createdAt || '').slice(0, 10);
+    const recienLlegado = !!inicio && inicio > addDays(hoy, -DIAS_DE_PLAN_PARA_MEDIR);
+    return revisarCambioDeCalorias({ kcalAntes: antes, kcalDespues: kcal, adherencia, recienLlegado });
+  } catch (err) {
+    console.warn('revisarKcalContraLaQueLleva: no se ha podido comparar con la dieta que lleva', err);
+    return nada;
+  }
+}
+
 export async function proposeDietUpdate(
   athleteEmail: string,
   baseDietId: string | undefined,
@@ -685,13 +727,23 @@ export async function proposeDietUpdate(
 
   let baseSummary = '';
   let base: Diet | undefined;
+  const dietas = baseDietId ? await getDietsForAthlete(athleteEmail) : null;
   if (baseDietId) {
-    base = (await getDietsForAthlete(athleteEmail)).find(d => d.id === baseDietId);
+    base = dietas?.find(d => d.id === baseDietId);
     if (base) {
       const prevKcal = Math.round(objetivoDeDieta(base).kcal);
       baseSummary = ` (ajuste de "${base.name}": ${prevKcal} → ${kcal} kcal)`;
     }
   }
+  // La regla de Dani para tocar kcal (29-12-2026): 70 % de adherencia en dos
+  // semanas, pasos de 50, nunca más de 400. Sobre la dieta que se ajusta
+  // RECHAZA; en una dieta nueva (otra fase, otro mes) se compara con la que
+  // lleva hoy y solo AVISA, porque un cambio de fase no es un ajuste.
+  const cambioKcal = await revisarKcalContraLaQueLleva(athleteEmail, kcal, base, dietas);
+  if (base && cambioKcal.issues.length > 0) {
+    return toResult({ valid: false, issues: cambioKcal.issues, note: 'Las kcal de un ajuste siguen la regla de Dani. Corrige el objetivo (o no toques las kcal) y vuelve a llamar a propose_diet_update.' });
+  }
+  const avisosDeKcal = base ? cambioKcal.avisos : [...cambioKcal.issues.map(i => i.message), ...cambioKcal.avisos];
   const dietPayload = dietaDePropuesta(athleteEmail, name, leida.objetivo, leida.meals);
   // Un ajuste del objetivo sobre una dieta que ya tiene comidas colocadas las
   // conserva: la propuesta solo trae comidas si el asistente las ha escrito.
@@ -719,7 +771,7 @@ export async function proposeDietUpdate(
     kcal,
     // Lo que suman las comidas con los macros REALES de lo colocado (etiquetas y recetas).
     ...(leida.puesto ? { comidasSuman: leida.puesto, objetivo: leida.objetivo } : {}),
-    ...(revision.avisos.length || leida.avisos.length ? { avisos: [...revision.avisos, ...leida.avisos] } : {}),
+    ...(revision.avisos.length || leida.avisos.length || avisosDeKcal.length ? { avisos: [...revision.avisos, ...leida.avisos, ...avisosDeKcal] } : {}),
     note: 'Propuesta creada. Dani la revisa y aprueba desde el panel del asistente antes de que el atleta la vea.',
   });
 }

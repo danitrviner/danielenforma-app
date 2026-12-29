@@ -262,7 +262,7 @@
  },
  {
   "name": "propose_diet_update",
-  "description": "Crea una PROPUESTA de dieta (nueva o ajuste de una existente) con su objetivo del día en gramos de proteína, hidratos y grasa. En las comidas caben alimentos del banco (foodLabel), alimentos propios del atleta (alimento_propio_id, de get_alimentos_atleta), recetas suyas o del recetario (receta_id) y productos sueltos con sus valores por 100 g (producto, p. ej. de una etiqueta o una captura); la respuesta dice cuánto suman las comidas con sus macros reales frente al objetivo. Se valida automáticamente (gramos, kcal, alimentos reconocidos, comidas vs objetivo); si hay errores los recibes de vuelta para corregir antes de reintentar. NUNCA se guarda como dieta real: Dani la aprueba o rechaza desde el panel.",
+  "description": "Crea una PROPUESTA de dieta (nueva o ajuste de una existente) con su objetivo del día en gramos de proteína, hidratos y grasa. En las comidas caben alimentos del banco (foodLabel), alimentos propios del atleta (alimento_propio_id, de get_alimentos_atleta), recetas suyas o del recetario (receta_id) y productos sueltos con sus valores por 100 g (producto, p. ej. de una etiqueta o una captura); la respuesta dice cuánto suman las comidas con sus macros reales frente al objetivo. Se valida automáticamente (gramos, kcal, alimentos reconocidos, comidas vs objetivo); si hay errores los recibes de vuelta para corregir antes de reintentar. Si AJUSTAS las kcal de una dieta que ya lleva (base_diet_id), se aplica la regla de Dani y lo que no la cumple se rechaza: solo con adherencia de las dos últimas semanas de al menos el 70 %, en pasos de 50 y nunca más de 400 de golpe. NUNCA se guarda como dieta real: Dani la aprueba o rechaza desde el panel.",
   "input_schema": {
    "type": "object",
    "properties": {
@@ -3061,6 +3061,177 @@
    "required": [
     "athlete_email",
     "nota_id"
+   ]
+  }
+ },
+ {
+  "name": "get_preparacion_revision",
+  "description": "La PREPARACIÓN guardada de la revisión de un atleta en el ciclo que se revisa ahora (y la del ciclo anterior): veredicto, lo que pide, lo que no cuadra, lo que solo decide Dani, el resumen de WhatsApp y el último clip. Es lo que Dani ve en Revisiones junto a los números. Llámala antes de guardar, para no repetir ni pisar lo que ya hay.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "athlete_email": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "athlete_email"
+   ]
+  }
+ },
+ {
+  "name": "guardar_preparacion_revision",
+  "description": "Guarda la PREPARACIÓN de la revisión de un atleta para que Dani la tenga en Revisiones. No pide aprobación porque el atleta no la ve nunca: es criterio de coach. Manda SOLO las secciones que traes; las demás se conservan (una lista vacía sí borra esa sección). «veredicto»: tres frases como mucho, con los números del motor (get_revision_engine), no unos tuyos. «lo_que_pide»: lo que el atleta pide, con sus palabras. «no_cuadra»: lo que dice frente a lo que hay en la app, solo si cambia algo. «solo_tu»: lo clínico, el dinero y las renovaciones; se LISTAN, no se propone nada sobre ellos. «whatsapp»: SOLO lo operativo del chat (lo que cuenta que cambia una decisión, a qué se comprometió, cuántos vídeos y audios hay sin ver); nunca quién es, su vida personal ni nada delicado: eso se queda en la ficha de la bóveda. «clip»: el último vídeo de Dani, en tres líneas; la transcripción no se copia. No inventes: lo que no sepas no se manda.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "athlete_email": {
+     "type": "string"
+    },
+    "ciclo": {
+     "type": "string",
+     "description": "Opcional, YYYY-MM-DD. Por defecto el ciclo que se revisa ahora; solo vale ese o el anterior"
+    },
+    "veredicto": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Hasta 3 frases de 280 caracteres"
+    },
+    "lo_que_pide": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Hasta 4 frases de 200 caracteres"
+    },
+    "no_cuadra": {
+     "type": "array",
+     "description": "Hasta 5",
+     "items": {
+      "type": "object",
+      "properties": {
+       "dice": {
+        "type": "string",
+        "description": "Lo que dice él (o lo que dijo Dani): «Dice 4 entrenos»"
+       },
+       "hay": {
+        "type": "string",
+        "description": "Lo que hay en la app: «la app tiene 3»"
+       },
+       "nota": {
+        "type": "string",
+        "description": "Opcional: el detalle que ayuda a decidir"
+       }
+      },
+      "required": [
+       "dice",
+       "hay"
+      ]
+     }
+    },
+    "solo_tu": {
+     "type": "array",
+     "description": "Hasta 6",
+     "items": {
+      "type": "object",
+      "properties": {
+       "tipo": {
+        "type": "string",
+        "enum": [
+         "clinico",
+         "dinero",
+         "renovacion",
+         "otro"
+        ]
+       },
+       "titulo": {
+        "type": "string"
+       },
+       "detalle": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "tipo",
+       "titulo"
+      ]
+     }
+    },
+    "whatsapp": {
+     "type": "object",
+     "properties": {
+      "fecha": {
+       "type": "string",
+       "description": "YYYY-MM-DD: el día en que se leyó el chat. Por defecto hoy"
+      },
+      "cuenta": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "Hasta 5 líneas de 200 caracteres"
+      },
+      "compromisos": {
+       "type": "array",
+       "description": "Hasta 5: a qué se comprometió y cómo va",
+       "items": {
+        "type": "object",
+        "properties": {
+         "texto": {
+          "type": "string"
+         },
+         "estado": {
+          "type": "string",
+          "description": "Opcional: «sin llegar», «lleva 1 de 3»"
+         }
+        },
+        "required": [
+         "texto"
+        ]
+       }
+      },
+      "videos_sin_ver": {
+       "type": "number",
+       "description": "Si no se sabe, NO se manda: sin dato no es cero"
+      },
+      "audios_sin_oir": {
+       "type": "number",
+       "description": "Igual. Los audios no se reproducen para contarlos: escucharlos los marca como oídos"
+      }
+     }
+    },
+    "clip": {
+     "type": "object",
+     "properties": {
+      "video_id": {
+       "type": "string"
+      },
+      "fecha": {
+       "type": "string",
+       "description": "YYYY-MM-DD del vídeo"
+      },
+      "duracion_seg": {
+       "type": "number"
+      },
+      "le_dijiste": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "De 1 a 3 líneas de 200 caracteres"
+      }
+     },
+     "required": [
+      "video_id",
+      "fecha",
+      "le_dijiste"
+     ]
+    }
+   },
+   "required": [
+    "athlete_email"
    ]
   }
  },

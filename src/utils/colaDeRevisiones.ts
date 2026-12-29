@@ -67,6 +67,14 @@ export function sinResponderDosCiclos(rs: Pick<Resp, 'submittedAt'>[], cicloHoy:
   return anteriores.every(c => !rs.some(r => { const d = r.submittedAt.slice(0, 10); return d >= c && d < addDays(c, 7); }));
 }
 
+/** El ciclo que se revisa hoy: si hoy ya pasó la apertura, es este; si no
+ *  (revisar un jueves la revisión que se abrió el domingo…), el anterior. Es
+ *  la fecha con la que se guarda y se busca la preparación de la revisión. */
+export function cicloQueSeRevisa(hoy: string, diaRevision?: number | null): string {
+  const ciclo = aperturaDelCiclo(hoy, diaRevision);
+  return ciclo > hoy ? addDays(ciclo, -7) : ciclo;
+}
+
 export function colaDeRevisiones(e: {
   hoy: string;
   atletas: UserProfile[];
@@ -86,10 +94,7 @@ export function colaDeRevisiones(e: {
     .filter(a => !e.soloHoy || normalizarDiaRevision(a.diaRevision) === diaHoy)
     .filter(a => !enPausa(aperturaDelCiclo(e.hoy, a.diaRevision), a.pausaRevisiones))
     .map(atleta => {
-      const ciclo = aperturaDelCiclo(e.hoy, atleta.diaRevision);
-      // El ciclo que se revisa hoy: si hoy ya pasó la apertura, es este; si no
-      // (revisar un jueves la revisión que se abrió el domingo…), el anterior.
-      const delCiclo = ciclo > e.hoy ? addDays(ciclo, -7) : ciclo;
+      const delCiclo = cicloQueSeRevisa(e.hoy, atleta.diaRevision);
       const rs = porAtleta.get(atleta.email.toLowerCase()) ?? [];
       const enCiclo = rs.filter(r => r.submittedAt.slice(0, 10) >= delCiclo);
       const avisos = avisosDeRespuestas(enCiclo, señalDe);
