@@ -1,4 +1,5 @@
 import React from 'react';
+import { nombreDeTrato } from '../../utils/nombreDeTrato';
 import { AiProposal, UserProfile } from '../../types';
 import { autorDelPaso, textoDeAutor } from '../../autopiloto/lineaDeTiempo';
 import { PasoConEstado } from '../../utils/implantacion';
@@ -61,7 +62,7 @@ export default function DetallePaso({
   const autor = estado === 'done' ? autorDelPaso(items, propuestas) : null;
 
   const pedirAlAsistente = () => {
-    const nombre = athlete.displayName?.trim().split(/\s+/)[0] || 'el atleta';
+    const nombre = nombreDeTrato(athlete) || 'el atleta';
     const detail: OpenAiPanelDetail = {
       prompt:
         `TAREA: solo este paso del plan de ${nombre} (${athlete.email}).\n\n`

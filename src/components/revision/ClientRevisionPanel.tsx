@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { nombreDeTrato } from '../../utils/nombreDeTrato';
 import { useQuery } from '@tanstack/react-query';
 import {
   UserProfile, WorkoutLog, Exercise, Mesocycle, ProgressPhoto, BodyweightLog,
@@ -599,7 +600,7 @@ export default function ClientRevisionPanel({
             hayBloque={!!mesoHoy}
             onAbrirSeguimiento={() => onGoToTab('entrenamientos')}
           />
-          <NotasDeRevision email={athlete.email} nombre={(athlete.displayName || '').split(' ')[0] || 'tu atleta'} />
+          <NotasDeRevision email={athlete.email} nombre={nombreDeTrato(athlete) || 'tu atleta'} />
           <MensajesCoachPanel athlete={athlete} cierre={cierrePorFirmar} />
           <RevisionCabecera
             athlete={athlete}

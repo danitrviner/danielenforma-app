@@ -1,4 +1,5 @@
 import { useCuentaAlMontar } from '../hooks/useCuentaAlMontar';
+import { nombreDeTrato } from '../utils/nombreDeTrato';
 import React, { useMemo, useState } from 'react';
 import { usaCiclado, entrenosDeLaSemana } from '../utils/semanasNutricion';
 import { useQuery } from '@tanstack/react-query';
@@ -319,7 +320,7 @@ export default function HomeScreen({ profile, checkins, onNavigate, onProfileCha
       />
 
       <PageHeader
-        title={`Hola, ${profile.displayName?.split(' ')[0] || 'de nuevo'}`}
+        title={`Hola, ${nombreDeTrato(profile) || 'de nuevo'}`}
         subtitle={DIA_SEMANA[new Date().getDay()]}
         actionInline
         action={profile.currentStreak > 0 ? (

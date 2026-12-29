@@ -19,6 +19,8 @@ import RepasoDelAlta, { claveDelRepasoDelAlta } from './nutrition/repaso/RepasoD
 import { borrarBorradorDelRepaso } from './nutrition/repaso/RepasoDeRecetas';
 import { cuentaDeVotos, type ResultadoDelRepaso } from '../utils/repasoDeRecetas';
 import { resumenDeRecomendaciones } from '../utils/recomendacionesDeDani';
+import { PREFIJOS_FRECUENTES } from '../features/crm/lib/identidad';
+import { soloCifras, telefonoValido } from '../utils/nombreDeTrato';
 
 // Primera experiencia del atleta: wizard a pantalla completa, paso a paso, que
 // bloquea la app hasta completarse (gating en App.tsx). Recoge lo esencial del
@@ -28,8 +30,9 @@ import { resumenDeRecomendaciones } from '../utils/recomendacionesDeDani';
 interface Props {
   profile: UserProfile;
   onComplete: () => void;
-  /** El nombre que elige en el primer paso, para que la app lo use ya. */
-  onNombre?: (nombre: string) => void;
+  /** Lo que cuenta en el primer paso (nombre, apellidos, mote, teléfono), para
+   *  que la app lo use ya. */
+  onNombre?: (datos: Partial<UserProfile>) => void;
 }
 
 /** El nombre de una cuenta nueva sale del correo («danielbriz8»): no es un
@@ -229,6 +232,10 @@ const inputCls = 'w-full bg-surface border border-hairline focus:border-accent/6
 interface BorradorCampos {
   step: number;
   nombre?: string;
+  apellidos?: string;
+  apodo?: string;
+  telPrefijo?: string;
+  telNumero?: string;
   sex: 'male' | 'female' | '';
   birthDate: string;
   weightKg: string;
@@ -303,10 +310,36 @@ export default function AthleteOnboardingWizard({ profile, onComplete, onNombre 
   // borrar lo que el atleta hubiera empezado a escribir mientras tanto.
   const [borrador] = useState(() => cargarBorradorAlta<BorradorCampos>(profile.email));
 
-  const [step, setStep] = useState(borrador?.step ?? 0);
   /* Lo primero del alta (Dani, 28-10-2026): cómo quiere que le llamen. Sin
-     esto la app le saludaba con el principio de su correo. */
-  const [nombre, setNombre] = useState(() => borrador?.nombre ?? (nombrePorDefecto(profile) ? '' : profile.displayName));
+     esto la app le saludaba con el principio de su correo.
+     29-12-2026: nombre y apellidos por separado, mote (opcional) y teléfono.
+     Un nombre que ya venga entero («Daniel Briz», puesto por el coach o por un
+     borrador de antes) se parte por la primera palabra. */
+  const [inicial] = useState(() => {
+    const entero = (borrador?.nombre ?? (nombrePorDefecto(profile) ? '' : profile.displayName)).trim();
+    const partir = borrador?.apellidos === undefined && !profile.nombrePila;
+    const [primera, ...resto] = entero.split(/\s+/);
+    return {
+      nombre: borrador?.apellidos !== undefined ? (borrador.nombre ?? '') : (profile.nombrePila ?? (partir ? primera : entero)),
+      apellidos: borrador?.apellidos ?? profile.apellidos ?? (partir ? resto.join(' ') : ''),
+      apodo: borrador?.apodo ?? profile.apodo ?? '',
+      telPrefijo: borrador?.telPrefijo ?? profile.telefono?.prefijo ?? '+34',
+      telNumero: borrador?.telNumero ?? profile.telefono?.numero ?? '',
+    };
+  });
+  const [nombre, setNombre] = useState(inicial.nombre);
+  const [apellidos, setApellidos] = useState(inicial.apellidos);
+  const [apodo, setApodo] = useState(inicial.apodo);
+  const [telPrefijo, setTelPrefijo] = useState(inicial.telPrefijo);
+  const [telNumero, setTelNumero] = useState(inicial.telNumero);
+  /* Quien dejó el alta a medias antes de este cambio no ha dado apellidos ni
+     teléfono: vuelve al primer paso a darlos y, al pulsar «Continuar», sigue
+     donde estaba. */
+  const [reanudarEn] = useState(() => {
+    const s = borrador?.step ?? 0;
+    return s > 0 && (inicial.apellidos.trim().length < 2 || !telefonoValido(inicial.telNumero)) ? s : null;
+  });
+  const [step, setStep] = useState(reanudarEn != null ? 0 : (borrador?.step ?? 0));
 
   /* 14-bis. Preferencias de alimentos: el atleta marcaba solo «Carnes» y se
      iba, porque dentro de un grupo la única salida visible era el «Siguiente»
@@ -428,7 +461,8 @@ export default function AthleteOnboardingWizard({ profile, onComplete, onNombre 
   useEffect(() => {
     if (saving || enviado) return;
     guardarBorradorAlta<BorradorCampos>(profile.email, {
-      step, nombre, sex, birthDate, weightKg, heightCm, occupation, referralSource,
+      step: reanudarEn != null && step === 0 ? reanudarEn : step,
+      nombre, apellidos, apodo, telPrefijo, telNumero, sex, birthDate, weightKg, heightCm, occupation, referralSource,
       goalFreeText, goalTimelineMotivation, coachExpectations,
       experienceLevel, equipment, injuries, noInjuries,
       hadPastInjuries, pastInjuriesDetail, takesMedication, medicationDetail,
@@ -446,7 +480,7 @@ export default function AthleteOnboardingWizard({ profile, onComplete, onNombre 
       vegTypes, sinVerduras,
       activityLevel,
     });
-  }, [saving, enviado, profile.email, step, nombre, sex, birthDate, weightKg, heightCm, occupation, referralSource,
+  }, [saving, enviado, profile.email, step, reanudarEn, nombre, apellidos, apodo, telPrefijo, telNumero, sex, birthDate, weightKg, heightCm, occupation, referralSource,
       goalFreeText, goalTimelineMotivation, coachExpectations, experienceLevel, equipment, injuries, noInjuries,
       hadPastInjuries, pastInjuriesDetail, takesMedication, medicationDetail, recentSurgery, recentSurgeryDetail,
       dietType, mealCount, menuVariety, batchCookingPreferred, allergies, healthConditions,
@@ -461,21 +495,30 @@ export default function AthleteOnboardingWizard({ profile, onComplete, onNombre 
       neckCm, waistCm, hipCm, sinCinta,
       vegTypes, sinVerduras, activityLevel]);
 
-  const firstName = (nombre.trim() || 'atleta').split(' ')[0];
+  const limpio = (v: string) => v.trim().replace(/\s+/g, ' ');
+  const firstName = limpio(apodo) || limpio(nombre) || 'atleta';
 
+  const reanudado = useRef(false);
   /** «Empezar»: el nombre se guarda ya, no al final de los veinte pasos —
    *  si deja el alta a medias, la app ya le llama por su nombre. */
   const empezar = async () => {
-    const elegido = nombre.trim().replace(/\s+/g, ' ');
-    if (elegido && elegido !== profile.displayName) {
-      try {
-        await updateUserProfile(profile.userId, { displayName: elegido });
-        onNombre?.(elegido);
-      } catch (err) {
-        console.warn('No se pudo guardar el nombre:', err);
-      }
+    const datos: Partial<UserProfile> = {
+      displayName: `${limpio(nombre)} ${limpio(apellidos)}`.trim(),
+      nombrePila: limpio(nombre),
+      apellidos: limpio(apellidos),
+      // Cadena vacía y no `undefined`: quien borra su mote lo quita de verdad.
+      apodo: limpio(apodo),
+      telefono: { prefijo: telPrefijo, numero: soloCifras(telNumero) },
+    };
+    try {
+      await updateUserProfile(profile.userId, datos);
+      onNombre?.(datos);
+    } catch (err) {
+      console.warn('No se pudieron guardar el nombre y el teléfono:', err);
     }
-    setStep(1);
+    // Solo la primera vez: si luego vuelve atrás hasta aquí, sigue al paso 1.
+    setStep(reanudarEn != null && !reanudado.current ? reanudarEn : 1);
+    reanudado.current = true;
   };
 
   /* Validación por paso. Hasta ahora solo cuatro pasos exigían respuesta y el
@@ -492,7 +535,7 @@ export default function AthleteOnboardingWizard({ profile, onComplete, onNombre 
   const stepValid = (): boolean => {
     switch (step) {
       // 0 Bienvenida: cómo quiere que le llamen
-      case 0: return nombre.trim().length >= 2;
+      case 0: return nombre.trim().length >= 2 && apellidos.trim().length >= 2 && telefonoValido(telNumero);
       // 1 Sobre ti
       case 1: return !!sex && !!birthDate && Number(weightKg) >= 30 && Number(heightCm) >= 100;
       // 2 Medidas — con salida para quien no tenga cinta métrica
@@ -811,15 +854,32 @@ export default function AthleteOnboardingWizard({ profile, onComplete, onNombre 
         <div className="min-h-full w-full max-w-lg mx-auto px-6 py-8 flex flex-col justify-center">
         {step === 0 && (
           <StepShell title={nombre.trim() ? `¡Hola, ${firstName}! 👋` : '¡Hola! 👋'} subtitle="Antes de empezar necesitamos conocerte. Son unos minutos y se guarda solo: si lo dejas a medias, vuelves y sigues donde estabas.">
+            <div className="grid grid-cols-2 gap-3">
+              <Input label="Nombre" value={nombre} onChange={setNombre} placeholder="Tu nombre" autoComplete="given-name" required />
+              <Input label="Apellidos" value={apellidos} onChange={setApellidos} placeholder="Tus apellidos" autoComplete="family-name" required />
+            </div>
             <Input
               label="¿Cómo quieres que te llamemos?"
-              value={nombre}
-              onChange={setNombre}
-              placeholder="Tu nombre"
-              autoComplete="given-name"
-              hint="Es el nombre que verás en la app y el que verá tu coach. Puedes cambiarlo luego en Perfil."
-              required
+              value={apodo}
+              onChange={setApodo}
+              placeholder="Un mote, un diminutivo…"
+              autoComplete="nickname"
+              hint={`Opcional. Si lo dejas en blanco, te llamaremos ${limpio(nombre) || 'por tu nombre'}.`}
             />
+            <div>
+              <label htmlFor="onboarding-telefono" className="block font-mono text-caption font-semibold uppercase tracking-[.16em] text-ink-3 mb-2">
+                Teléfono<span className="text-accent-ink"> *</span>
+              </label>
+              <div className="flex gap-2">
+                <select value={telPrefijo} onChange={e => setTelPrefijo(e.target.value)} aria-label="Prefijo telefónico"
+                  className={`${inputCls} w-[112px]! shrink-0 px-3!`}>
+                  {PREFIJOS_FRECUENTES.map(p => <option key={p.code} value={p.code}>{p.label}</option>)}
+                </select>
+                <input id="onboarding-telefono" type="tel" inputMode="tel" autoComplete="tel-national" value={telNumero}
+                  onChange={e => setTelNumero(e.target.value)} placeholder="600 000 000" className={`${inputCls} min-w-0 flex-1`} />
+              </div>
+              <p className="text-body-s text-ink-3 mt-2">El de WhatsApp: por ahí te escribe tu coach.</p>
+            </div>
             {/* VIDEO_SLOT: aquí irá el vídeo corto de bienvenida de Dani. */}
             <div className="bg-surface border border-hairline rounded-surface p-5 space-y-3">
               {[
@@ -1741,7 +1801,7 @@ export default function AthleteOnboardingWizard({ profile, onComplete, onNombre 
           // atleta tomaba después de marcar solo las carnes.
           (step !== 14 || alimRecorrido) && (
             <Button variant="primary" size="l" onClick={() => (step === 0 ? void empezar() : setStep(s => s + 1))} disabled={!stepValid()} className="flex-1">
-              {step === 0 ? 'Empezar' : 'Siguiente'}
+              {step === 0 ? (reanudarEn != null && !reanudado.current ? 'Continuar' : 'Empezar') : 'Siguiente'}
             </Button>
           )
         ) : (
