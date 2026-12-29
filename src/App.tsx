@@ -227,6 +227,10 @@ const HipotesisBloqueHarness = import.meta.env.DEV
 const NutricionHarness = import.meta.env.DEV
   ? pantallaDiferida('NutricionDevHarness', () => import('./components/NutricionDevHarness'))
   : null;
+// Maquetas de la cabecera del cliente con la fase (ruta /dev/cabecera-cliente).
+const CabeceraClienteHarness = import.meta.env.DEV
+  ? pantallaDiferida('CabeceraClienteDevHarness', () => import('./components/CabeceraClienteDevHarness'))
+  : null;
 // El asistente de alta de verdad con un perfil de mentira (ruta /dev/alta).
 const AltaHarness = import.meta.env.DEV
   ? pantallaDiferida('AltaDevHarness', () => import('./components/AltaDevHarness'))
@@ -1089,6 +1093,13 @@ function AppContent() {
     return (
       <Suspense fallback={<div className="min-h-screen bg-bg" />}>
         <PlanSemanaHarness />
+      </Suspense>
+    );
+  }
+  if (CabeceraClienteHarness && location.pathname === '/dev/cabecera-cliente') {
+    return (
+      <Suspense fallback={null}>
+        <CabeceraClienteHarness />
       </Suspense>
     );
   }
