@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Revisiones · tres variantes</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;900&family=IBM+Plex+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light;--fondo:#F3F2F0;--papel:#fff;--tinta:#1B1916;--tinta-2:rgba(27,25,22,.72);--linea:rgba(27,25,22,.14);--oro:#C68F14;--oro-tinta:#875C05;--sobre-oro:#1B1916}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--fondo:#111110;--papel:#181816;--tinta:#F4F2EC;--tinta-2:rgba(244,242,236,.72);--linea:rgba(255,255,255,.12);--oro:#E0B44C;--oro-tinta:#E0B44C}}
+*{box-sizing:border-box}body{margin:0;background:var(--fondo);color:var(--tinta);font:15px/1.55 "Plus Jakarta Sans",system-ui,sans-serif}
+main{max-width:1280px;margin:0 auto;padding:32px 20px 80px}
+h1{font:900 30px/1.1 Archivo,sans-serif;text-transform:uppercase;margin:0 0 6px}
+.sub{color:var(--tinta-2);max-width:70ch;margin:0 0 20px}
+.barra{position:sticky;top:0;z-index:5;background:var(--fondo);padding:10px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-bottom:1px solid var(--linea)}
+.barra button{font:700 13px "Plus Jakarta Sans",sans-serif;padding:9px 14px;border-radius:10px;border:1px solid var(--linea);background:var(--papel);color:var(--tinta);cursor:pointer}
+.barra button[aria-pressed=true]{background:var(--oro);border-color:var(--oro);color:var(--sobre-oro)}
+.barra label{margin-left:auto;font:400 12px "IBM Plex Mono",monospace;color:var(--tinta-2);display:flex;gap:6px;align-items:center}
+.barra a{font:400 12px "IBM Plex Mono",monospace;color:var(--oro-tinta)}
+.nota{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:16px 0}
+.nota div{background:var(--papel);border:1px solid var(--linea);border-radius:14px;padding:14px 16px}
+.nota b{display:block;font:400 11px "IBM Plex Mono",monospace;text-transform:uppercase;letter-spacing:.08em;color:var(--tinta-2);margin-bottom:4px}
+.nota p{margin:0;font-size:14px}
+.marco{border:1px solid var(--linea);border-radius:14px;overflow:hidden;background:var(--papel);position:relative}
+.marco iframe{border:0;width:1440px;height:1100px;transform-origin:0 0;display:block}
+@media (max-width:700px){.nota{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<h1>Revisiones: tres variantes</h1>
+<p class="sub">La lista de la semana es la misma en las tres. Lo que cambia es cómo se ve la ficha de un cliente. Las maquetas son la pantalla real de la app con los bloques nuevos añadidos; los datos son de mentira. Se pueden tocar: prueba «Aprobar» y, en la C, los pasos.</p>
+<div class="barra" id="barra">
+<button data-v="lista" aria-pressed="true">Lista de la semana</button>
+<button data-v="a">A · Una columna</button>
+<button data-v="b">B · Tres zonas</button>
+<button data-v="c">C · Paso a paso</button>
+<label><input type="checkbox" id="nuevo"> Marcar lo nuevo</label>
+<a id="abrir" href="lista.html" target="_blank">Abrir a tamaño real</a>
+</div>
+<div class="nota" id="nota"></div>
+<div class="marco" id="marco"><iframe id="f" src="lista.html" title="Maqueta"></iframe></div>
+</main>
+<script>
+var N={
+lista:[['Qué es','Quién ha enviado y quién no, separados por su día. En cada fila: vídeos y audios sin ver en WhatsApp y cómo está tu respuesta.'],['Sustituye a','«Hoy revisas» más la bandeja unificada de hoy.'],['Sale de','Cuestionarios y día de revisión (ya están). Los vídeos y audios, del resumen de WhatsApp que guarda el asistente.']],
+a:[['Idea','Una sola columna en el orden en que revisas hoy: veredicto, titulares, lo que cuenta, lo que no cuadra, cambios, respuesta.'],['A favor','La más parecida a la ficha actual y la más barata. Funciona igual en el móvil.'],['En contra','Mucho recorrido: los cambios quedan lejos de los datos que los justifican.']],
+b:[['Idea','La lista a la izquierda, lo que hay en el centro y lo que decides fijo a la derecha.'],['A favor','Apruebas mirando el dato, sin subir y bajar. Saltas de cliente sin salir.'],['En contra','Solo cabe en pantalla ancha. En el móvil habría que caer a la A.']],
+c:[['Idea','Cuatro pasos por cliente: cómo ha ido, lo que cuenta, qué cambio, le contesto.'],['A favor','Nada se salta: no firmas la respuesta sin pasar por los cambios. Cada paso cabe casi sin desplazarse.'],['En contra','Más clics. Si un cliente no tiene nada que tocar, tres de los cuatro pasos sobran.']]
+};
+var f=document.getElementById('f'),m=document.getElementById('marco'),act='lista';
+function escala(){var e=m.clientWidth/1440;f.style.transform='scale('+e+')';m.style.height=(1100*e)+'px'}
+function nuevo(){f.contentWindow.postMessage({nuevo:document.getElementById('nuevo').checked},'*')}
+function ver(v){act=v;f.src=v+'.html';document.getElementById('abrir').href=v+'.html';document.querySelectorAll('#barra button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.v===v)});document.getElementById('nota').innerHTML=N[v].map(function(x){return '<div><b>'+x[0]+'</b><p>'+x[1]+'</p></div>'}).join('')}
+document.getElementById('barra').addEventListener('click',function(e){var b=e.target.closest('button');if(b)ver(b.dataset.v)});
+document.getElementById('nuevo').addEventListener('change',nuevo);f.addEventListener('load',nuevo);
+addEventListener('resize',escala);escala();ver('lista');
+</script>
+</body>
+</html>
