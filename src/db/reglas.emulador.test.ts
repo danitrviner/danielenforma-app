@@ -21,7 +21,7 @@ import {
   assertSucceeds,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { deleteDoc, doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore';
 
 const PROJECT_ID = 'enforma-reglas-test';
 const COACH = 'danitrviner@gmail.com';
@@ -366,6 +366,39 @@ describe('repartosGuardados · «Mis repartos» solo del coach (16-10)', () => {
   it('el coach con el correo SIN verificar no entra', async () => {
     const coach = env.authenticatedContext('uid-coach', { email: COACH, email_verified: false }).firestore();
     await assertFails(setDoc(doc(coach, 'repartosGuardados', 'r1'), REPARTO));
+  });
+});
+
+describe('preparacionesRevision · la preparación de la revisión es solo del coach (29-12)', () => {
+  // Lleva el veredicto («para decidir, no para decírselo») y el resumen de su
+  // WhatsApp: el atleta del que habla NO puede leerla, ni por id ni por consulta.
+  const ID = `${ATLETA}_2026-12-21`;
+  const PREP = { athleteId: ATLETA, ciclo: '2026-12-21', actualizadaEn: '2026-12-29T07:00:00.000Z', veredicto: ['Va como esperábamos.'] };
+
+  it('el coach la guarda, la lee, la consulta por ciclo y la actualiza', async () => {
+    const coach = env.authenticatedContext('uid-coach', { email: COACH, email_verified: true }).firestore();
+    await assertSucceeds(setDoc(doc(coach, 'preparacionesRevision', ID), PREP));
+    await assertSucceeds(getDoc(doc(coach, 'preparacionesRevision', ID)));
+    await assertSucceeds(getDocs(query(collection(coach, 'preparacionesRevision'), where('ciclo', '>=', '2026-12-15'))));
+    await assertSucceeds(updateDoc(doc(coach, 'preparacionesRevision', ID), { 'whatsapp.vistosEn': '2026-12-29T08:00:00.000Z' }));
+  });
+
+  it('el atleta del que habla no la lee, no la consulta y no la escribe', async () => {
+    const uid = 'uid-atleta-real';
+    await sembrar(async db => {
+      await setDoc(doc(db, 'user_profiles', uid), { userId: uid, email: ATLETA, role: 'client' });
+      await setDoc(doc(db, 'preparacionesRevision', ID), PREP);
+    });
+    const atleta = env.authenticatedContext(uid, { email: ATLETA, email_verified: true }).firestore();
+    await assertFails(getDoc(doc(atleta, 'preparacionesRevision', ID)));
+    await assertFails(getDocs(query(collection(atleta, 'preparacionesRevision'), where('athleteId', '==', ATLETA))));
+    await assertFails(setDoc(doc(atleta, 'preparacionesRevision', ID), PREP));
+    await assertFails(updateDoc(doc(atleta, 'preparacionesRevision', ID), { veredicto: [] }));
+  });
+
+  it('el coach con el correo SIN verificar no entra', async () => {
+    const coach = env.authenticatedContext('uid-coach', { email: COACH, email_verified: false }).firestore();
+    await assertFails(getDoc(doc(coach, 'preparacionesRevision', ID)));
   });
 });
 

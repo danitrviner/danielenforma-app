@@ -1,9 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { AiProposal, QuestionnaireResponse, UserProfile } from '../types';
+import type { AiProposal, PreparacionRevision, QuestionnaireResponse, UserProfile } from '../types';
 import { claveRespuestasDeBandeja, clavePlantillasDelCoach, desdeDeLaBandeja } from '../hooks/useRevisionesSinLeer';
 import { bodyweightForAthleteKey } from '../hooks/useAthleteWeight';
 import { addDays, hoyIsoLocal } from '../utils/trainingWeek';
+import { cicloQueSeRevisa } from '../utils/colaDeRevisiones';
+import { desdeDeLasPreparaciones } from '../utils/preparacionDeRevision';
+import { clavePreparaciones } from './revisiones/usePreparaciones';
 import { FIXTURE_REVISION_COACH, sembrarRevisionCoach } from './RevisionCoachDevHarness';
 import RevisionesSemana from './revisiones/RevisionesSemana';
 
@@ -15,8 +18,13 @@ import RevisionesSemana from './revisiones/RevisionesSemana';
    él se ve la ficha con números de verdad); los demás solo tienen lo justo
    para salir en la lista y abrirse sin pedir nada a Firestore.
 
-   Aprobar, firmar y descartar SÍ intentan escribir y fallan por permisos: lo
-   que se comprueba aquí es la pantalla. `?cliente=<email>` abre uno directo.
+   Aprobar, firmar, descartar, «Hecho» y «Ya los he visto» SÍ intentan escribir
+   y fallan por permisos: lo que se comprueba aquí es la pantalla.
+   `?cliente=<email>` abre uno directo.
+
+   La preparación (veredicto, lo que pide, no cuadra, WhatsApp, vídeo, solo lo
+   decides tú) también es de mentira: Gonzalo la tiene entera, Javier solo el
+   WhatsApp —de hace cinco días y sin contar vídeos—, y el resto ninguna.
    ═══════════════════════════════════════════════════════════════════════════ */
 
 const HOY = hoyIsoLocal();
@@ -99,6 +107,14 @@ const PROPUESTAS: AiProposal[] = [
     rationale: 'Cuenta una molestia en la rodilla derecha en la última serie.',
     payload: { nuevas: [{ title: 'Mándame un vídeo de la sentadilla, de lado', detalle: 'La última serie, con el peso de trabajo' }], cerrar: [], origen: 'asistente' } as never,
   }),
+  // Un cambio de dieta, para ver la adherencia de dos semanas junto a él.
+  prop('p_dieta', GONZALO.email, {
+    kind: 'diet',
+    summary: 'Bajar 100 kcal de hidratos en la dieta de déficit',
+    rationale: 'Baja 230 g a la semana y la fase pide entre 320 y 480 g.',
+    cambios: ['Objetivo · 2.096 → 1.996 kcal', 'Hidratos · 210 → 185 g'],
+    payload: { baseDietId: 'd_deficit', diet: {} } as never,
+  }),
   prop('p_resp', GONZALO.email, {
     kind: 'respuestaRevision',
     summary: 'Respuesta a su revisión',
@@ -112,6 +128,40 @@ const PROPUESTAS: AiProposal[] = [
     kind: 'mensajeAtleta', summary: 'Mensaje por el estrés alto de esta semana', rationale: 'Marca estrés 9/10.',
     payload: { texto: 'Javi, he visto que la semana ha sido dura fuera del gimnasio. Esta semana quita la última serie de cada ejercicio y me cuentas.', motivo: 'otro' } as never,
   }),
+];
+
+const CICLO = cicloQueSeRevisa(HOY, DIA_HOY);
+const PREPARACIONES: PreparacionRevision[] = [
+  {
+    id: `${GONZALO.email}_${CICLO}`, athleteId: GONZALO.email, ciclo: CICLO, actualizadaEn: `${HOY}T07:40:00.000Z`,
+    veredicto: [
+      'Va como esperábamos: cuatro de cuatro y las elevaciones laterales siguen subiendo.',
+      'El press banca no progresa por el descanso, no por la carga: la 2.ª serie se queda en el 78 % de la 1.ª.',
+      'La rodilla es lo único que puede torcer el bloque: hasta ver el vídeo, la sentadilla no sube.',
+    ],
+    loQuePide: ['Cambiar la sentadilla por algo que no le cargue la rodilla derecha', 'Saber si puede entrenar el sábado en vez del viernes'],
+    noCuadra: [
+      { dice: 'Dice que descansa dos minutos en el press', hay: 'entre series registra unos 95 s', nota: 'Lo contó por WhatsApp el martes.' },
+    ],
+    soloTu: [
+      { tipo: 'clinico', titulo: 'Molestia en la rodilla derecha', detalle: 'Última serie de sentadilla, el jueves. Sin lesión declarada en el alta.' },
+      { tipo: 'renovacion', titulo: 'Su plan vence el 12 de enero', detalle: 'No ha dicho nada de seguir.' },
+    ],
+    whatsapp: {
+      fecha: addDays(HOY, -1),
+      cuenta: ['Viaja del 2 al 6 de enero: solo tendrá el gimnasio del hotel.', 'Dice que la cena es donde más le cuesta cumplir.'],
+      compromisos: [{ texto: 'Mandar el vídeo de la sentadilla, de lado', estado: 'sin llegar' }, { texto: 'Pesarse tres días', estado: 'lleva 1 de 3' }],
+      videosSinVer: 2, audiosSinOir: 1,
+    },
+    clip: {
+      videoId: 'v1demo01', fecha: addDays(HOY, -3), duracionSeg: 700,
+      leDijiste: ['Que el press no sube por el descanso: dos minutos enteros entre series.', 'Que la sentadilla se queda como está hasta ver cómo baja.'],
+    },
+  },
+  {
+    id: `javier@example.com_${addDays(CICLO, -7)}`, athleteId: 'javier@example.com', ciclo: addDays(CICLO, -7), actualizadaEn: `${addDays(HOY, -5)}T18:00:00.000Z`,
+    whatsapp: { fecha: addDays(HOY, -5), cuenta: ['Semana de cierre en el trabajo: duerme cinco horas.'], compromisos: [] },
+  },
 ];
 
 /** Lo mínimo para que la ficha de un cliente «vacío» se abra sin salir a Firestore. */
@@ -130,6 +180,8 @@ function sembrarVacio(qc: QueryClient, a: UserProfile, suyas: QuestionnaireRespo
   qc.setQueryData(['stepsForAthlete', e], []);
   qc.setQueryData(['athleteNutritionConfig', e], null);
   qc.setQueryData(['assignmentsForAthlete', e], []);
+  qc.setQueryData(['notasRevision', e], []);
+  qc.setQueryData(['coachClientTasks', e], []);
 }
 
 export default function RevisionesDevHarness() {
@@ -150,6 +202,17 @@ export default function RevisionesDevHarness() {
     qc.setQueryData(['workoutLogs', GONZALO.email], logs);
     qc.setQueryData(['responsesForAthlete', GONZALO.email], RESPUESTAS_SEMANA.filter(r => r.athleteId === GONZALO.email));
     for (const a of ATLETAS.slice(1)) sembrarVacio(qc, a, RESPUESTAS_SEMANA.filter(r => r.athleteId === a.email));
+    qc.setQueryData(clavePreparaciones(desdeDeLasPreparaciones(HOY)), PREPARACIONES);
+    // Una nota de las de «solo tú» entre las de siempre, y una promesa vieja
+    // para que «no cuadra» tenga también su fila calculada.
+    qc.setQueryData(['coachClientTasks', GONZALO.email], [
+      ...(qc.getQueryData<object[]>(['coachClientTasks', GONZALO.email]) ?? []),
+      { id: 'solo_tu_1', athleteId: GONZALO.email, title: 'Revisar ya: «me pincha la rodilla al bajar»', done: false, createdBy: 'coach', createdAt: `${addDays(HOY, -1)}T20:00:00.000Z` },
+    ]);
+    qc.setQueryData(['notasRevision', GONZALO.email], [
+      ...(qc.getQueryData<object[]>(['notasRevision', GONZALO.email]) ?? []),
+      { id: 'nr_vieja', athleteId: GONZALO.email, tipo: 'promesa', texto: 'Quitarle el curl femoral tumbado', fecha: addDays(HOY, -10), origen: 'clips', estado: 'abierta', createdAt: addDays(HOY, -10) },
+    ]);
     return qc;
   }, []);
 

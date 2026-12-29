@@ -1463,7 +1463,10 @@ function AppContent() {
 
   // Cliente activo para el asistente IA: el :athleteId de /clients/* es el email
   // URL-encodeado (ver ClientsScreen), así el chat sabe a quién se refiere "este cliente".
-  const clientRouteMatch = location.pathname.match(/^\/clients\/([^/]+)/);
+  // También el cliente abierto en Revisiones (/reviews/<email>): «Preparar» lanza
+  // desde ahí la tarea de revisión y el chat tiene que nacer sobre ese cliente.
+  const clientRouteMatch = location.pathname.match(/^\/clients\/([^/]+)/)
+    ?? location.pathname.match(/^\/reviews\/([^/]+@[^/]+)/);
   const activeAthleteEmail = clientRouteMatch ? decodeURIComponent(clientRouteMatch[1]) : undefined;
 
   // P1-3 de la auditoría visual se arregló aquí con un suelo de 172 px: el

@@ -94,7 +94,8 @@ export const TAREAS: Tarea[] = [
       `3. **Los cambios**, solo los que cambien algo: ajuste de dieta (propose_diet_update sobre la dieta activa — objetivo en gramos de P/HC/G, no comidas), retoque de sesiones (propose_workout_days), reparto de series (propose_mesocycle solo si está mal, no por retocar), pasos/cardio/calendario (propose_setup_config), hitos o días señalados, y el reto de la semana (get_challenge_options → propose_weekly_challenge). Si no hay que tocar nada, dilo en una frase y no propongas por proponer.\n` +
       `4. **Feedback del check-in** (draft_checkin_feedback) si hay alguno sin contestar.\n` +
       `5. **Lo que falta y no puedes arreglar tú**: nota con add_coach_task (cuestionario sin contestar, fotos que no sube, peso que no registra, algo del alta que sigue en blanco).\n` +
-      `6. **Ficha viva** (propose_dossier_update): actualiza «dónde está», «qué esperamos» y el foco de la siguiente revisión.\n\n` +
+      `6. **Ficha viva** (propose_dossier_update): actualiza «dónde está», «qué esperamos» y el foco de la siguiente revisión.\n` +
+      `7. **Guarda la preparación** (guardar_preparacion_revision): el veredicto del punto 1 tal cual, lo que pide el atleta con sus palabras, lo que no cuadra entre lo que dice y lo que hay en la app, y lo que solo decide Dani (lo clínico, el dinero, la renovación), que se lista y no se propone. Es lo que Dani tiene en Revisiones junto a los números; el atleta no lo ve.\n\n` +
       `Para cada cambio, di qué había antes y qué propones ahora.`,
   },
   {

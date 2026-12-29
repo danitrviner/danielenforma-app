@@ -1,9 +1,9 @@
 import React, { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import type { Questionnaire, UserProfile, WeightCheckIn } from '../../types';
+import type { PreparacionRevision, Questionnaire, QuestionnaireResponse, ResumenWhatsapp, UltimoClip, UserProfile, WeightCheckIn } from '../../types';
 import {
   getWorkoutAssignments, getWorkoutLogs, getMesocycles, getExercises, seedExercisesIfEmpty,
-  getProgressPhotos, getResponsesForAthlete,
+  getProgressPhotos, getResponsesForAthlete, getNotasRevision,
 } from '../../dbService';
 import { useAthleteWeight } from '../../hooks/useAthleteWeight';
 import { leerSexo } from '../../utils/athleteProfileSignals';
@@ -17,16 +17,25 @@ import RevisionCabecera from '../revision/RevisionCabecera';
 import VistazoDeLaSemana from '../revision/VistazoDeLaSemana';
 import LoQueMeContaste from '../revision/LoQueMeContaste';
 import ClientRevisionPanel from '../revision/ClientRevisionPanel';
+import { notasRevisionKey } from '../revision/NotasDeRevision';
+import { contradiccionesDeRevision } from '../../utils/contradiccionesDeRevision';
 import TitularesDeRevision, { titularesParaElAtleta } from './TitularesDeRevision';
+import { LoQuePide, SinDatosDe, TarjetaClip, TarjetaNoCuadra, TarjetaVeredicto, TarjetaWhatsapp } from './PreparacionDeRevision';
 import { Button, Card, Icon, Skeleton } from '../ui';
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Lo que hay (29-12-2026) — la zona central de la ficha de Revisiones.
 
    Lo que se mira para decidir, en el orden del guion de la revisión: cabecera,
-   la semana de un vistazo, los titulares del motor (subidos desde la sección
-   18) y lo que contó en el cuestionario. Los números son los de Cliente ›
-   Revisión: los calcula el mismo hook (`useSemanaDeRevision`).
+   veredicto, la semana de un vistazo, los titulares del motor (subidos desde
+   la sección 18), lo que contó en el cuestionario (con lo que pide arriba),
+   su WhatsApp, tu último vídeo y lo que no cuadra. Los números son los de
+   Cliente › Revisión: los calcula el mismo hook (`useSemanaDeRevision`).
+
+   El veredicto, lo que pide, WhatsApp, el vídeo y «no cuadra» salen de la
+   preparación guardada (`preparacionesRevision`) y son SOLO tuyos: al
+   presentar no se montan. Dos de las filas de «no cuadra» se calculan aquí
+   (`contradiccionesDeRevision`), haya preparación o no.
 
    «El detalle» son las secciones de siempre de esa pantalla, tal cual
    (`ClientRevisionPanel` con `soloDetalle`); se montan solo al abrirlo, que
@@ -56,6 +65,21 @@ interface Props {
   /** Modo presentación: esta pantalla se graba para el atleta. Fuera la lista
    *  (son otros clientes), lo que decides, lo que es solo tuyo y los botones. */
   presentando: boolean;
+  /** Lo preparado para este cliente. Todo puede faltar: «sin preparar». */
+  preparacion: PreparacionDeLaFicha;
+  /** La respuesta de esta revisión (la que se contesta), si la ha enviado. */
+  respuesta: QuestionnaireResponse | null;
+}
+
+export interface PreparacionDeLaFicha {
+  /** La del ciclo que se revisa: veredicto, lo que pide, no cuadra. */
+  delCiclo: PreparacionRevision | null;
+  /** El último resumen de WhatsApp que se conoce, sea del ciclo que sea. */
+  whatsapp: ResumenWhatsapp | null;
+  clip: UltimoClip | null;
+  onWhatsappVisto: () => void;
+  /** Lanza la preparación de este cliente. Sin ella no hay botón. */
+  onPreparar?: () => void;
 }
 
 /** Los datos del cliente que en su ficha carga el Hub. */
@@ -75,11 +99,14 @@ function useDatosDelCliente(athlete: UserProfile, conFotos: boolean) {
     queryKey: ['responsesForAthlete', email],
     queryFn: () => getResponsesForAthlete(email),
   });
+  // Tus notas («prometí cambiar»): misma clave que el detalle. Si no se pueden
+  // leer, la ficha sale igual, sin esa parte.
+  const { data: notas = [] } = useQuery({ queryKey: notasRevisionKey(email), queryFn: () => getNotasRevision(email) });
   // Las fotos solo las enseña el detalle.
   const { data: photos = [] } = useQuery({ queryKey: ['progressPhotos', email], queryFn: () => getProgressPhotos(email), enabled: conFotos });
   const { logs: bodyweightLogs } = useAthleteWeight(email);
   return {
-    assignments, logs, mesocycles, exercises, responses, photos, bodyweightLogs,
+    assignments, logs, mesocycles, exercises, responses, photos, bodyweightLogs, notas,
     cargando: cargandoLogs || cargandoMesos || cargandoEjercicios || cargandoRespuestas,
   };
 }
@@ -149,9 +176,10 @@ export default function FichaDeRevision(props: Props) {
 
 function FichaCargada({
   athlete, checkins, questionnaires, detalleAbierto, onAlternarDetalle, onIrAlCliente, decisiones, lista, presentando, datos,
+  preparacion, respuesta,
 }: Props & { datos: ReturnType<typeof useDatosDelCliente> }) {
   const hoy = hoyIsoLocal();
-  const { assignments, logs, mesocycles, exercises, responses, photos, bodyweightLogs } = datos;
+  const { assignments, logs, mesocycles, exercises, responses, photos, bodyweightLogs, notas } = datos;
 
   const suyos = useMemo(
     () => checkins.filter(c => c.userId === athlete.userId || c.email.toLowerCase() === athlete.email.toLowerCase()),
@@ -174,6 +202,15 @@ function FichaCargada({
     [revision, comida, peso, athlete.displayName],
   );
 
+  const noCuadraCalculado = useMemo(
+    () => contradiccionesDeRevision({ hoy, respuesta, questionnaires, sesiones: vistazo.sesiones, notas }),
+    [hoy, respuesta, questionnaires, vistazo.sesiones, notas],
+  );
+  const faltan = [
+    ...(preparacion.whatsapp ? [] : ['su WhatsApp']),
+    ...(preparacion.clip ? [] : ['tu último vídeo']),
+  ];
+
   return (
     <Disposicion
       lista={lista}
@@ -190,6 +227,8 @@ function FichaCargada({
             faseNutricional={faseActiva?.name ?? null}
             pesoObjetivo={athlete.targetWeight}
           />
+
+          {!presentando && <TarjetaVeredicto prep={preparacion.delCiclo} hoy={hoy} onPreparar={preparacion.onPreparar} />}
 
           <Card title={presentando ? 'Tu semana de un vistazo' : 'La semana de un vistazo'} className="flex flex-col gap-3">
             <VistazoDeLaSemana vistazo={vistazo} />
@@ -213,12 +252,25 @@ function FichaCargada({
 
           {hayAlgoQueContar(contado) ? (
             <Card title={presentando ? 'Lo que me contaste' : 'Su cuestionario'} className="flex flex-col gap-3">
+              {!presentando && <LoQuePide frases={preparacion.delCiclo?.loQuePide ?? []} />}
               <LoQueMeContaste contado={contado} />
             </Card>
           ) : !presentando && (
             <Card title="Su cuestionario" className="flex flex-col gap-3">
+              <LoQuePide frases={preparacion.delCiclo?.loQuePide ?? []} />
               <p className="font-sans text-body-s text-ink-3">No ha contado nada en el cuestionario de esta semana.</p>
             </Card>
+          )}
+
+          {!presentando && (
+            <>
+              {preparacion.whatsapp && (
+                <TarjetaWhatsapp athlete={athlete} resumen={preparacion.whatsapp} hoy={hoy} onVistos={preparacion.onWhatsappVisto} />
+              )}
+              {preparacion.clip && <TarjetaClip clip={preparacion.clip} notas={notas} hoy={hoy} />}
+              <TarjetaNoCuadra guardadas={preparacion.delCiclo?.noCuadra ?? []} calculadas={noCuadraCalculado} />
+              <SinDatosDe faltan={faltan} />
+            </>
           )}
         </>
       }

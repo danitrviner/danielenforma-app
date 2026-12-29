@@ -4,16 +4,16 @@ import type { TonoAviso } from '../../utils/colaDeRevisiones';
 import type { BadgeTone } from '../ui';
 import { fechaCorta } from '../../utils/trainingWeek';
 import { Avatar, Badge, Icon } from '../ui';
+import { textoSinVer } from './PreparacionDeRevision';
 
 /* ═══════════════════════════════════════════════════════════════════════════
    La lista de la semana (29-12-2026)
 
    Una fila por cliente, separadas por su día de revisión. Cada fila dice si ha
-   enviado, qué avisa su cuestionario, cuántos cambios hay esperando tu sí y en
-   qué punto está tu respuesta. `compacta` es la columna izquierda de la ficha
-   en tres zonas: mismo contenido, en 232 px.
-
-   Lo que NO sale todavía (fase 3): vídeos y audios sin ver en WhatsApp.
+   enviado, qué avisa su cuestionario, cuántos cambios hay esperando tu sí, en
+   qué punto está tu respuesta y —si se sabe— cuántos vídeos y audios tiene
+   sin ver en su chat. `compacta` es la columna izquierda de la ficha en tres
+   zonas: mismo contenido, en 232 px.
    ═══════════════════════════════════════════════════════════════════════════ */
 
 const ESTADO: Record<EstadoRespuesta, { tono: BadgeTone; texto: string; corto: string }> = {
@@ -30,10 +30,17 @@ function cuando(f: FilaSemana): string {
   return `Envió el ${fechaCorta(f.principal.submittedAt.slice(0, 10), { dia: true })}`;
 }
 
-function Chips({ f, compacta }: { f: FilaSemana; compacta: boolean }) {
+function Chips({ f, compacta, sinVer, preparada }: {
+  f: FilaSemana; compacta: boolean; sinVer?: { videos: number; audios: number }; preparada: boolean;
+}) {
   const estado = ESTADO[f.estado];
   return (
     <>
+      {sinVer && (
+        <Badge tone="info" icon="videocam">
+          {compacta ? sinVer.videos + sinVer.audios : `${textoSinVer(sinVer)} sin ver`}
+        </Badge>
+      )}
       {/* «Sin enviar» ya lo dice el estado: fuera de los avisos para no repetirlo. */}
       {f.avisos.filter(a => a.clave !== 'sin_enviar').map(a => (
         <Badge key={a.clave} tone={TONO_AVISO[a.tono]}>{a.texto}</Badge>
@@ -43,6 +50,7 @@ function Chips({ f, compacta }: { f: FilaSemana; compacta: boolean }) {
           {compacta ? f.propuestas : `${f.propuestas} ${f.propuestas === 1 ? 'cambio' : 'cambios'}`}
         </Badge>
       )}
+      {preparada && !compacta && f.estado !== 'respondida' && <Badge tone="neutral" icon="fact_check">Preparada</Badge>}
       <Badge tone={estado.tono}>{compacta ? estado.corto : estado.texto}</Badge>
     </>
   );
@@ -54,9 +62,13 @@ interface Props {
   seleccion?: string | null;
   onAbrir: (email: string) => void;
   compacta?: boolean;
+  /** Vídeos y audios sin ver en su chat, por email. Sin entrada = sin dato o nada pendiente. */
+  sinVer?: Record<string, { videos: number; audios: number }>;
+  /** Emails con la revisión de este ciclo ya preparada. */
+  preparadas?: ReadonlySet<string>;
 }
 
-export default function ListaDeLaSemana({ dias, seleccion = null, onAbrir, compacta = false }: Props) {
+export default function ListaDeLaSemana({ dias, seleccion = null, onAbrir, compacta = false, sinVer = {}, preparadas }: Props) {
   return (
     <div className="space-y-4">
       {dias.map(d => {
@@ -96,7 +108,7 @@ export default function ListaDeLaSemana({ dias, seleccion = null, onAbrir, compa
                           <span className={`block truncate font-sans text-body-s font-bold ${f.enviada ? 'text-ink' : 'text-ink-2'}`}>{f.atleta.displayName}</span>
                           <span className="mt-0.5 block truncate font-mono text-caption text-ink-3">{cuando(f)}</span>
                         </span>
-                        <span className={`mt-1.5 flex flex-wrap gap-1.5 ${compacta ? '' : 'sm:mt-0 sm:justify-end'}`}><Chips f={f} compacta={compacta} /></span>
+                        <span className={`mt-1.5 flex flex-wrap gap-1.5 ${compacta ? '' : 'sm:mt-0 sm:justify-end'}`}><Chips f={f} compacta={compacta} sinVer={sinVer[f.atleta.email]} preparada={!!preparadas?.has(f.atleta.email)} /></span>
                       </span>
                       {!compacta && <Icon name="chevron_right" size="m" className="shrink-0 self-center text-ink-4" />}
                     </button>

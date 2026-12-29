@@ -1,8 +1,10 @@
 # Revisiones: hacer la revisión semanal entera desde la app (29-12-2026)
 
-**Fase 1 construida (29-12-2026)** en la rama `claude/inspiring-williamson-b110a6`, sin fusionar ni desplegar. Las fases 2 a 6 siguen siendo propuesta.
+**Fases 1 a 6 construidas (29-12-2026)** en la rama `claude/inspiring-williamson-b110a6`, sin fusionar ni desplegar. Quedan tres cosas que son de Dani: desplegar la regla de `preparacionesRevision`, aplicar el cambio en las dos skills (`docs/revisiones-rediseno/skills-pendientes.md`) y decidir si la preparación se lanza sola por la mañana.
 
-**Elegido por Dani (29-12-2026): B · Tres zonas.** En el móvil cae a la A (la B no cabe). Pendiente: su decisión sobre guardar el resumen de WhatsApp en Firestore (riesgo 1), que solo bloquea la fase 3.
+**Elegido por Dani (29-12-2026): B · Tres zonas.** En el móvil cae a la A (la B no cabe).
+
+**WhatsApp (riesgo 1).** A la pregunta de si el resumen podía guardarse en Firestore, Dani contestó «pues sigue con las demás fases». Se ha tomado como un sí a la opción conservadora: **solo lo operativo** (lo que cambia una decisión, los compromisos y cuántos vídeos y audios hay sin ver). «Quién es» y lo personal no se suben, y no se ha subido ningún dato real: lo construido es dónde se guarda y cómo se enseña. Si no era eso, basta con no aplicar el cambio de la skill `whatsapp-clientes`: la tarjeta no sale sin dato.
 
 ## 0. Lo construido en la fase 1
 
@@ -17,6 +19,30 @@
 
 - Maquetas: `docs/revisiones-rediseno/index.html` (abre `lista`, `a`, `b` y `c`).
 - Son el DOM y el CSS reales (`app.css`) capturados de `/dev/revision-coach` y `/dev/respuesta`, con los bloques nuevos añadidos. La cabecera y la barra lateral están copiadas de `App.tsx`. Datos de mentira.
+
+## 0 bis. Lo construido en las fases 2 a 6
+
+**Fase 2 · la preparación guardada.** Colección `preparacionesRevision`, un documento por atleta y ciclo (`{email}_{lunes}`), **solo del coach** (regla escrita y probada en el emulador, **sin desplegar**). La escribe la tool `guardar_preparacion_revision` (puente y asistente), que funde por secciones: mandar solo `whatsapp` no borra el veredicto. Topes de tamaño por sección en `src/utils/preparacionDeRevision.ts`. En la ficha:
+- *Veredicto* (frases numeradas, «preparado hoy / hace N días»), arriba de la semana.
+- *Lo que pide*, arriba de su cuestionario.
+- *No cuadra*: lo que se guardó al preparar más dos filas que calcula la app sola (`contradiccionesDeRevision`): dice que cumplió los entrenos y faltan, o al revés; y una promesa tuya que sigue abierta siete días después.
+- *Solo lo decides tú* (zona derecha): lo clínico, el dinero y la renovación de la preparación, más tus notas de cliente que empiezan por «Revisar ya:» o «Renovación:». Botón «Hecho»; no hay nada que aprobar.
+- Sin preparación, la ficha lo dice («Sin preparar») y enseña lo de la fase 1.
+
+**Fase 3 · WhatsApp.** La preparación lleva `whatsapp`: fecha, lo que cuenta, a qué se comprometió y vídeos y audios sin ver. La tarjeta enseña el último resumen que se conozca aunque sea de otro ciclo, con su fecha, y avisa si tiene más de tres días. «Abrir su chat» (wa.me, si hay teléfono) y «Ya los he visto». La lista de la semana avisa de los vídeos y audios sin ver. Sin dato no se pinta un cero: «sin dato». Los audios no se abren desde la app.
+
+**Fase 4 · tu último vídeo.** `clip` en la preparación: enlace al clip, «le dijiste» y, de tus notas, lo que prometiste cambiar y sigue abierto.
+
+**Fase 5 · motor y regla de calorías.**
+- *Error al apuntar* (`src/utils/erroresDeApunte.ts`): un peso diez veces menor o mayor que el habitual de ese ejercicio, que no se repite. Sale como titular solo tuyo, y ese ejercicio deja de contar como «lo que más cae», «lo que más sube» o récord hasta que se corrija.
+- *Calorías* (`revisarCambioDeCalorias`, cifras en `src/utils/reglaDeKcal.ts`): al ajustar una dieta que ya lleva, `propose_diet_update` rechaza el cambio si la adherencia de dos semanas no llega al 70 %, si no va en pasos de 50 o si pasa de 400. Matices: ±12 kcal no es un cambio (el objetivo va en gramos); con menos de 7 días registrados avisa en vez de fiarse; sin ningún registro rechaza, salvo que lleve menos de 14 días de plan (avisa); en una dieta nueva (sin `base_diet_id`) avisa pero no rechaza. La adherencia es la misma cifra que ve el asistente (`computeAdherenceRate`, 14 días).
+- En pantalla, cada cambio de dieta enseña esa adherencia al lado.
+
+**Fase 6 · preparar desde la app.** Botón «Preparar» en la ficha sin preparar: lanza la tarea de revisión del asistente sobre ese cliente (de pago). El guion de la revisión tiene un paso 7 que guarda la preparación. **No construido a propósito:** que se lance sola por la mañana. Es una tarea programada y la decides tú.
+
+**Lo que no se ve al presentar:** nada de lo anterior. Veredicto, lo que pide, WhatsApp, vídeo, no cuadra y solo lo decides tú no se montan en modo Presentar, y ninguna tarjeta nombra al asistente.
+
+**Sin probar:** escrituras reales contra Firestore («Hecho», «Ya los he visto», guardar la preparación). El banco de pruebas pinta datos de mentira. Mientras la regla no esté desplegada, en producción la app no puede leer la colección y la ficha dirá «Sin preparar» aunque el puente ya haya guardado algo.
 
 ## 1. Diagnóstico
 
@@ -114,13 +140,15 @@ Quién la escribe:
 
 La fase 1 ya quita tres de los cuatro saltos de pantalla y no necesita nada nuevo en Firestore.
 
+**Estado (29-12-2026):** las seis fases están construidas en la rama; el detalle, en la sección 0 bis. De la 6 falta, a propósito, la ejecución automática por la mañana.
+
 ## 5. Riesgos
 
 1. **Privacidad de la bóveda.** La skill dice que las fichas no salen de la bóveda. Subir un resumen a Firestore rompe esa regla tal como está escrita. Propongo subir solo lo operativo (compromisos, contexto que cambia una decisión, vídeos y audios pendientes) y nunca «Quién es» ni lo personal delicado. Firestore ya es donde viven los datos de los clientes, así que no entra un tercero nuevo. Lo decides tú.
 2. **Datos viejos.** El resumen de WhatsApp y el veredicto son una foto. Por eso llevan fecha y los números se recalculan en vivo. Si entra un entreno después de preparar, la frase y la cifra pueden no coincidir.
 3. **Depende del Mac.** Sin sesión de Claude Code no hay preparación: la ficha enseña lo de la fase 1 y dice «sin preparar».
 4. **Aprobar con un toque.** Es fácil aprobar algo que avisa al atleta. Cada cambio dice si avisa, la respuesta se firma aparte y no hay «aprobar todo».
-5. **Regla de calorías.** No he encontrado en el validador de `propose_diet_update` los límites (adherencia ≥ 70 %, pasos de 50, máximo 400). Hoy viven en la skill. Hasta la fase 5, la tarjeta puede enseñar la adherencia junto al cambio.
+5. **Regla de calorías.** Resuelto en la fase 5: está en el validador de `propose_diet_update` y la tarjeta enseña la adherencia. Ojo: solo rechaza al ajustar una dieta existente; en una dieta nueva avisa.
 6. **WhatsApp Web.** Un cambio en su página rompe la lectura; Chrome es uno solo. Los avisos de vídeos y audios pueden fallar sin que se note: mejor «sin dato» que un cero falso.
 7. **Lo clínico y el dinero.** Solo se listan. El asistente no propone nada ahí, y la tarjeta no tiene botón de aprobar.
 8. **Variante B en el móvil.** No cabe; cae a la A.
@@ -129,5 +157,8 @@ La fase 1 ya quita tres de los cuatro saltos de pantalla y no necesita nada nuev
 ## Qué necesito de Dani
 
 - ~~Qué variante: A, B o C.~~ Elegida la B el 29-12-2026.
-- OK para construir la fase 1.
-- Si el resumen de WhatsApp puede guardarse en Firestore con el recorte del riesgo 1.
+- ~~OK para construir la fase 1.~~ Hecho.
+- ~~Si el resumen de WhatsApp puede guardarse en Firestore.~~ Tomado como «solo lo operativo» (ver arriba). Confírmalo o dime que no.
+- **Desplegar la regla** de `preparacionesRevision` (`firebase deploy --only firestore:rules`). Las reglas llegan al instante a todas las apps instaladas; esta solo añade una colección que nadie más lee.
+- **Aplicar el cambio de las dos skills** cuando la rama esté fusionada y la regla desplegada: `docs/revisiones-rediseno/skills-pendientes.md`.
+- Si quieres que la preparación se lance sola por la mañana (tarea programada).

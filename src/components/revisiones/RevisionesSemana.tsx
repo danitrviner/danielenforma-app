@@ -10,6 +10,10 @@ import { fechaCorta, getWeekStart, hoyIsoLocal } from '../../utils/trainingWeek'
 import type { HubTab } from '../ClientHub';
 import { Button, EmptyState, Icon, PageHeader, Skeleton, useAnchoMinimo } from '../ui';
 import { useModoPresentacion } from '../../hooks/useModoPresentacion';
+import { OPEN_AI_PANEL_EVENT, type OpenAiPanelDetail } from '../../ai/events';
+import { tareaPorId } from '../../ai/tareas';
+import { preparacionDelCiclo, sinVerEnElChat, ultimoClip, ultimoWhatsapp } from '../../utils/preparacionDeRevision';
+import { usePreparaciones } from './usePreparaciones';
 import ListaDeLaSemana from './ListaDeLaSemana';
 import FichaDeRevision from './FichaDeRevision';
 import LoQueDecides from './LoQueDecides';
@@ -25,9 +29,11 @@ import LoQueDecides from './LoQueDecides';
      · Con cliente abierto y pantalla ancha: lista | lo que hay | lo que decides.
      · En pantalla estrecha: una sola columna, en ese mismo orden (variante A).
 
-   Fase 1: solo con lo que ya existía. No lee ni escribe nada nuevo en
-   Firestore; el veredicto, «no cuadra», WhatsApp y Clips llegan con la
-   preparación guardada (ver docs/revisiones-rediseno.md).
+   Lo que se prepara de cada revisión (veredicto, lo que pide, no cuadra, lo
+   que solo decides tú, WhatsApp y tu último vídeo) se lee de
+   `preparacionesRevision` en UNA consulta para toda la semana. Si no hay
+   nada guardado, la ficha lo dice («sin preparar») y enseña lo de siempre
+   (ver docs/revisiones-rediseno.md).
 
    La ficha se GRABA para el atleta (Dani, 29-12): con «Presentar» (tecla P)
    se queda en lo que se le enseña —cabecera, su semana, lo que se le dice y
@@ -73,6 +79,8 @@ export default function RevisionesSemana({ coachId, checkins, seleccion, onSelec
     queryFn: (): Promise<AiProposal[]> => getAiProposalsPorEstado(['proposed']),
   });
 
+  const { preparaciones, whatsappVisto, asuntoHecho } = usePreparaciones(hoy);
+
   const dias = useMemo(
     () => semanaDeRevisiones({ hoy, atletas, responses, questionnaires, propuestas }),
     [hoy, atletas, responses, questionnaires, propuestas],
@@ -87,6 +95,34 @@ export default function RevisionesSemana({ coachId, checkins, seleccion, onSelec
     () => (fila ? propuestas.filter(p => p.status === 'proposed' && p.athleteId.toLowerCase() === fila.atleta.email.toLowerCase()) : []),
     [propuestas, fila],
   );
+
+  // Lo que la lista dice de cada fila sin abrirla: vídeos y audios sin ver, y
+  // si su revisión ya está preparada.
+  const extras = useMemo(() => {
+    const sinVer: Record<string, { videos: number; audios: number }> = {};
+    const preparadas = new Set<string>();
+    for (const f of filas) {
+      const pendiente = sinVerEnElChat(ultimoWhatsapp(preparaciones, f.atleta.email)?.resumen);
+      if (pendiente) sinVer[f.atleta.email] = pendiente;
+      if ((preparacionDelCiclo(preparaciones, f.atleta.email, f.ciclo)?.veredicto?.length ?? 0) > 0) preparadas.add(f.atleta.email);
+    }
+    return { sinVer, preparadas };
+  }, [filas, preparaciones]);
+
+  // Lo preparado para el cliente abierto.
+  const prepDelCiclo = fila ? preparacionDelCiclo(preparaciones, fila.atleta.email, fila.ciclo) : null;
+  const whatsapp = fila ? ultimoWhatsapp(preparaciones, fila.atleta.email) : null;
+  const clip = fila ? ultimoClip(preparaciones, fila.atleta.email) : null;
+  /* «Preparar»: el mismo guion que el botón «Preparar la revisión» del
+     asistente, lanzado sobre este cliente. Lo que salga son propuestas (pasan
+     por tu sí) y la preparación guardada. */
+  const preparar = () => {
+    const tarea = tareaPorId('revision');
+    if (!tarea || !fila) return;
+    window.dispatchEvent(new CustomEvent<OpenAiPanelDetail>(OPEN_AI_PANEL_EVENT, {
+      detail: { prompt: tarea.prompt(fila.atleta.displayName, fila.atleta.email), enviar: true },
+    }));
+  };
 
   /* La respuesta firmada se pinta al momento en las dos cachés que la enseñan:
      la bandeja (esta lista) y el historial del cliente (su ficha). */
@@ -137,7 +173,7 @@ export default function RevisionesSemana({ coachId, checkins, seleccion, onSelec
             />
           </div>
         ) : (
-          <ListaDeLaSemana dias={dias} onAbrir={onSeleccionar} />
+          <ListaDeLaSemana dias={dias} onAbrir={onSeleccionar} sinVer={extras.sinVer} preparadas={extras.preparadas} />
         )}
       </div>
     );
@@ -178,6 +214,8 @@ export default function RevisionesSemana({ coachId, checkins, seleccion, onSelec
       onSiguiente={() => { if (siguiente) onSeleccionar(siguiente.email); }}
       onRespuestaGuardada={alGuardarRespuesta}
       accion={tresZonas ? botonPresentar : undefined}
+      asuntosSoloTu={prepDelCiclo?.soloTu}
+      onAsuntoSoloTu={(titulo, hecho) => { if (prepDelCiclo) void asuntoHecho(prepDelCiclo.id, titulo, hecho); }}
     />
   );
   // ── Tres zonas ────────────────────────────────────────────────────────────
@@ -189,7 +227,7 @@ export default function RevisionesSemana({ coachId, checkins, seleccion, onSelec
         </button>
         <p className="font-mono text-caption text-ink-3">{cuenta}</p>
       </div>
-      <ListaDeLaSemana dias={dias} seleccion={fila.atleta.email} onAbrir={onSeleccionar} compacta />
+      <ListaDeLaSemana dias={dias} seleccion={fila.atleta.email} onAbrir={onSeleccionar} sinVer={extras.sinVer} preparadas={extras.preparadas} compacta />
     </>
   ) : undefined;
   const ficha = (
@@ -205,6 +243,14 @@ export default function RevisionesSemana({ coachId, checkins, seleccion, onSelec
       decisiones={decisiones}
       lista={lista}
       presentando={presentando}
+      respuesta={fila.principal}
+      preparacion={{
+        delCiclo: prepDelCiclo,
+        whatsapp: whatsapp?.resumen ?? null,
+        clip,
+        onWhatsappVisto: () => { if (whatsapp) void whatsappVisto(whatsapp.preparacionId); },
+        onPreparar: preparar,
+      }}
     />
   );
   if (presentando) {
