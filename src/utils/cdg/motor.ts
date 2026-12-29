@@ -54,9 +54,9 @@ export function expandirCatalogo (c: CdgCatalogoCompacto): CdgEjercicio[] {
 
 // ─── Tablas ─────────────────────────────────────────────────────────────────
 
-// RAREZA DEL ORIGINAL: el catálogo usa "Mediano" y esta tabla "Medio", así que
-// los músculos medianos cuentan 0 en el IF. `corregirMediano: true` lo arregla
-// (pero entonces deja de coincidir con el Excel).
+// RAREZA DEL ORIGINAL CORREGIDA: el catálogo usa "Mediano" y esta tabla "Medio",
+// así que en el Excel los músculos medianos cuentan 0 en el IF. La app los cuenta
+// 0,5 por defecto; `corregirMediano: false` reproduce el Excel (solo para tests).
 export const FACTOR_TAMANO: Record<string, number> = {
   'Muy pequeño': 0.16, 'Pequeño': 0.33, 'Medio': 0.5, 'Grande': 1, 'Muy grande': 2, 'Enorme': 4
 }
@@ -163,6 +163,7 @@ export interface CdgFila {
   pausa?: string | number;
 }
 
+/** `corregirMediano` (por defecto true): «Mediano» cuenta 0,5 en el IF. Con false, como el Excel (0). */
 export interface OpcionesMotor { corregirMediano?: boolean }
 
 export function crearMotor (catalogo: CdgEjercicio[], opciones: OpcionesMotor = {}) {
@@ -175,7 +176,7 @@ export function crearMotor (catalogo: CdgEjercicio[], opciones: OpcionesMotor = 
   const ceros = (n: number) => new Array<number>(n).fill(0)
 
   const factorTamano = (size: string) =>
-    opciones.corregirMediano && size === 'Mediano' ? 0.5 : (FACTOR_TAMANO[size] ?? 0)
+    opciones.corregirMediano !== false && size === 'Mediano' ? 0.5 : (FACTOR_TAMANO[size] ?? 0)
   const ajuste = (rpe: number | undefined) => AJUSTE_INTENSIDAD[parseInt(String(rpe))] ?? 1
 
   function factorRepsIF ({ min, max }: CdgReps) {

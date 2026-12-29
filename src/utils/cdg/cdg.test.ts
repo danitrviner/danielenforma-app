@@ -8,7 +8,8 @@ import {
 import type { WorkoutExercise } from '../../types'
 
 // Valores esperados = los que da la hoja de Google Sheets original.
-const motor = crearMotor(expandirCatalogo(catalogoPrueba as CdgCatalogoCompacto))
+// Valores de la hoja original: el motor en modo Excel (músculo «Mediano» = 0 en el IF).
+const motor = crearMotor(expandirCatalogo(catalogoPrueba as CdgCatalogoCompacto), { corregirMediano: false })
 const N = {
   bulg: 'Sentadilla búlgara con mancuernas (dominante rodilla) - Cuádriceps, aductores, glúteo',
   goblet: 'Sentadilla goblet (dominante cadera, mayor dorsiflexión) - Glúteo, aductores, cuádriceps',
@@ -44,11 +45,11 @@ describe('Programación (IF/IEM/estrés articular)', () => {
     cerca(motor.filtroIEM(r.IEM, '[Compuesto] Glúteo mayor'), 4.845)
   })
 
-  it('el músculo "Mediano" cuenta 0 en el IF (como la hoja) salvo que se corrija', () => {
+  it('el músculo "Mediano" cuenta 0,5 en el IF por defecto (en la hoja, 0)', () => {
     const fila = { nombre: N.pike, series: 4, reps: '10-12', esfuerzo: '4x2' }
     cerca(motor.calcularFila(fila).IF, 9.01756)
-    const corregido = crearMotor(expandirCatalogo(catalogoPrueba as CdgCatalogoCompacto), { corregirMediano: true })
-    cerca(corregido.calcularFila(fila).IF, 11.08256)
+    const app = crearMotor(expandirCatalogo(catalogoPrueba as CdgCatalogoCompacto))
+    cerca(app.calcularFila(fila).IF, 11.08256)
   })
 
   it('ejercicio fuera del catálogo → 0', () => {

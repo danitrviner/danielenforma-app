@@ -25,6 +25,10 @@ El motor busca por nombre EXACTO del catálogo CDG. Cada `Exercise` de la app
 necesita `cdgNombre` (campo nuevo). Sin él, el ejercicio cuenta 0.
 
 ## Rarezas del original replicadas a propósito
-Buscar «RAREZA DEL ORIGINAL» en el código: músculos "Mediano" = 0 en el IF,
-RIR 5 no existe, series sin kg se saltan en Semana X, filtro [Compuesto] = media
+Buscar «RAREZA DEL ORIGINAL» en el código: RIR 5 no existe, series sin kg se saltan en Semana X, filtro [Compuesto] = media
 (las columnas fijas de Programación son suma), "unilateral" se detecta por el nombre.
+
+## Rareza corregida
+En el Excel los músculos "Mediano" cuentan 0 en el IF (la tabla dice "Medio").
+La app los cuenta 0,5 por defecto. `crearMotor(cat, { corregirMediano: false })`
+reproduce el Excel; solo lo usan los tests que comparan con la hoja.
