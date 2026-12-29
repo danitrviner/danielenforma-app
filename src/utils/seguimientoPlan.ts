@@ -3,12 +3,13 @@ import { addDays } from './trainingWeek.js';
 import { computePhaseStartDate } from './fasesNutricion.js';
 import { objetivoDeFase } from './objetivoDeFase.js';
 import { planDeFase } from './historialObjetivos.js';
-import { pesoRepresentativo } from './verificacionObjetivo.js';
+import { pesoRepresentativo, type ObjetivoCorporalTipo } from './verificacionObjetivo.js';
 import { resolvePhaseTargetKcal } from './nutritionPeriodization.js';
 import { objetivoDePasos, kcalPorSemana } from './semanasNutricion.js';
 import { kcalDelDia as kcalRegistradasDelDia, calcularGastoReal, DIAS_MINIMOS_SEMANA, type GastoReal } from './gastoReal.js';
 import { ritmoReal } from './ritmoDePeso.js';
 import { proponerAjuste } from './ajusteDePeriodizacion.js';
+import { pesoDeArranque, type OrigenDelArranque } from './pesoDeArranque.js';
 
 /* ═══════════════════════════════════════════════════════════════════════════
    Seguimiento del plan, semana a semana (28-10-2026)
@@ -67,6 +68,8 @@ export function semanasDelPlan(p: {
   pasos: readonly Pick<StepLog, 'date' | 'steps'>[];
   pasosBase: number;
   hoy: string;
+  /** Peso del alta: de ahí sale el plan si no hay ningún pesaje cerca del inicio. */
+  pesoAlta?: number | null;
 }): SemanaDelPlan[] {
   const { program, diets, hoy } = p;
   if (!program.startDate || program.phases.length === 0) return [];
@@ -83,15 +86,12 @@ export function semanasDelPlan(p: {
 
   const out: SemanaDelPlan[] = [];
   let semana = 0;
-  let refSiguiente: number | null = null;
+  const arranques = arranquesDelPlan(program, p.pesos, p.pesoAlta);
   // kcal de cada semana con lo programado (escalones, ajustes): es lo que come de verdad.
   const kcalSemana = kcalPorSemana(program, diets);
 
   program.phases.forEach((fase, faseIdx) => {
-    const inicioFase = computePhaseStartDate(program, faseIdx);
-    const objetivo = objetivoDeFase(program, faseIdx)?.tipo ?? null;
-    const pesosInicio = p.pesos.filter(w => w.date >= inicioFase && w.date <= addDays(inicioFase, 6)).map(w => w.weight);
-    const ref = pesosInicio.length ? pesoRepresentativo(pesosInicio) : refSiguiente;
+    const { inicio: inicioFase, objetivo, ref } = arranques[faseIdx];
     const diet = diets.find(d => d.id === fase.dietId);
     const kcalFase = resolvePhaseTargetKcal(fase, diet).kcal;
 
@@ -135,12 +135,58 @@ export function semanasDelPlan(p: {
         real, estado, futura, enCurso,
       });
     }
-    // La fase siguiente, si aún no tiene pesos propios, sale de donde acaba esta.
-    if (ref != null && objetivo) {
-      refSiguiente = planDeFase({ ref, objetivo, pesoObjetivo: fase.targetWeight, semanas: fase.weeks, desde: inicioFase, fecha: addDays(inicioFase, fase.weeks * 7 - 1) }).plan;
-    }
   });
   return out;
+}
+
+export interface ArranqueDeFase {
+  inicio: string;
+  /** Último día de la fase. */
+  fin: string;
+  objetivo: ObjetivoCorporalTipo | null;
+  /** Peso del que sale el plan de la fase. `null` = no hay ni un pesaje ni peso de alta. */
+  ref: number | null;
+  /** Peso al que llega el plan el último día. */
+  pesoFin: number | null;
+  origen: OrigenDelArranque | 'fase-anterior' | null;
+}
+
+/**
+ * De qué peso sale y a cuál llega el plan de cada fase. Origen ÚNICO de la
+ * proyección: el seguimiento semana a semana, el panel de peso del calendario
+ * y la línea del road map leen de aquí, para que los tres pinten lo mismo.
+ *
+ * Una fase sale de los pesajes de su primera semana; si no los hay, de donde
+ * acaba la anterior; y la primera, de lo que diga `pesoDeArranque`. Un plan
+ * creado se traza siempre que haya UN peso del atleta, sea cual sea.
+ */
+export function arranquesDelPlan(
+  program: NutritionProgram,
+  pesos: readonly Pick<BodyweightLog, 'date' | 'weight'>[],
+  pesoAlta?: number | null,
+): ArranqueDeFase[] {
+  if (!program.startDate) return [];
+  let anterior: number | null = null;
+  return program.phases.map((fase, idx) => {
+    const inicio = computePhaseStartDate(program, idx);
+    const fin = addDays(inicio, fase.weeks * 7 - 1);
+    const objetivo = objetivoDeFase(program, idx)?.tipo ?? null;
+    const propios = pesos.filter(w => w.date >= inicio && w.date <= addDays(inicio, 6) && w.weight > 0).map(w => w.weight);
+    let ref: number | null = null;
+    let origen: ArranqueDeFase['origen'] = null;
+    if (propios.length) { ref = pesoRepresentativo(propios); origen = 'primera-semana'; }
+    else if (anterior != null) { ref = anterior; origen = 'fase-anterior'; }
+    else {
+      const a = pesoDeArranque({ pesos, desde: inicio, pesoAlta });
+      if (a) { ref = a.peso; origen = a.origen; }
+    }
+    const pesoFin = ref == null ? null
+      : objetivo ? planDeFase({ ref, objetivo, pesoObjetivo: fase.targetWeight, semanas: fase.weeks, desde: inicio, fecha: fin }).plan
+      : fase.targetWeight ?? ref;
+    // Sin objetivo deducible no hay ritmo que seguir: la siguiente no hereda nada (como hasta ahora).
+    anterior = objetivo ? pesoFin : anterior;
+    return { inicio, fin, objetivo, ref, pesoFin, origen };
+  });
 }
 
 export interface OpcionDeAjuste {
@@ -281,4 +327,24 @@ export function evaluarPlan(
     kcalPlan: ultima.kcalPlan,
     mantenimientoObservado: mantenimiento,
   };
+}
+
+/**
+ * La línea del plan para una gráfica de peso: el punto de salida y el final de
+ * cada fase. `[]` si no hay ningún peso del que salir.
+ */
+export function trazadoDelPlan(
+  program: NutritionProgram,
+  pesos: readonly Pick<BodyweightLog, 'date' | 'weight'>[],
+  pesoAlta?: number | null,
+): { date: string; weight: number; esHito: boolean }[] {
+  const out: { date: string; weight: number; esHito: boolean }[] = [];
+  for (const a of arranquesDelPlan(program, pesos, pesoAlta)) {
+    if (a.ref == null || a.pesoFin == null) continue;
+    // La salida de cada fase solo se pinta si no continúa la anterior: así el
+    // escalón de un pesaje nuevo se ve, y una fase encadenada no duplica punto.
+    if (!out.length || a.origen !== 'fase-anterior') out.push({ date: a.inicio, weight: r2(a.ref), esHito: false });
+    out.push({ date: addDays(a.fin, 1), weight: a.pesoFin, esHito: true });
+  }
+  return out;
 }
