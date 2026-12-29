@@ -20,6 +20,7 @@ import { getCalendarioRevisiones } from './calendario.js';
 import { getTareasAtleta, proposeTareasAtleta } from './tareas.js';
 import { getResumenTecnico, proposeResumenTecnico } from './resumenTecnico.js';
 import { addNotaRevision, cerrarNotaRevision, getNotasDeRevision } from './notas.js';
+import { getPreparacionDeRevision, guardarPreparacionRevision } from './preparacion.js';
 import { getCobros, proposeAlta, proposeArchivar, proposeBaja, proposeRegistrarCobro, proposeRenovacion } from './crm.js';
 import { getBatchcooking, getFotosProgreso, getHistorialPeso, getSesionesMesociclo } from './seguimiento.js';
 import { proposeEjercicio } from './ejercicioNuevo.js';
@@ -463,6 +464,14 @@ export async function executeTool(
         if (!email || typeof input.nota_id !== 'string' || !input.nota_id) return { content: 'Faltan athlete_email o nota_id', isError: true };
         const content = await cerrarNotaRevision(email, input.nota_id, input.descartar === true);
         return { content, isError: (JSON.parse(content) as { ok?: boolean }).ok === false };
+      }
+      case 'get_preparacion_revision':
+        if (!email) return { content: 'Falta athlete_email', isError: true };
+        return { content: await getPreparacionDeRevision(email), isError: false };
+      case 'guardar_preparacion_revision': {
+        if (!email) return { content: 'Falta athlete_email', isError: true };
+        const content = await guardarPreparacionRevision(email, input);
+        return { content, isError: (JSON.parse(content) as { guardada?: boolean }).guardada === false };
       }
       case 'get_calendario_revisiones':
         return { content: await getCalendarioRevisiones(input), isError: false };

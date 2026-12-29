@@ -3042,6 +3042,63 @@ export interface NotaRevision {
   createdAt: string;      // ISO
 }
 
+/* Preparación de la revisión (29-12-2026): lo que antes solo existía en el
+   chat de la sesión que prepara la revisión —el veredicto, lo que pide, lo que
+   no cuadra, lo que solo decide Dani, el resumen de WhatsApp y el último
+   clip—. Un documento por cliente y ciclo (`{email}_{ciclo}`), SOLO coach: el
+   atleta no lo lee nunca. Guarda texto y fechas; los números se siguen
+   calculando en vivo. */
+export type TipoSoloTu = 'clinico' | 'dinero' | 'renovacion' | 'otro';
+export interface AsuntoSoloTu {
+  tipo: TipoSoloTu;
+  titulo: string;
+  detalle?: string;
+  /** ISO: cuándo lo dio Dani por hecho desde la ficha. */
+  hechoEn?: string;
+}
+export interface NoCuadra {
+  /** Lo que dice el atleta (o lo que dijo Dani). */
+  dice: string;
+  /** Lo que hay en la app. */
+  hay: string;
+  nota?: string;
+}
+/** Solo lo operativo del chat: nada de quién es ni de lo personal delicado
+ *  (eso se queda en la ficha de la bóveda). */
+export interface ResumenWhatsapp {
+  /** YYYY-MM-DD: el día en que se leyó el chat. Es una foto, por eso lleva fecha. */
+  fecha: string;
+  /** Lo que cuenta que cambia una decisión. Cinco líneas como mucho. */
+  cuenta: string[];
+  /** A qué se comprometió y, si se sabe, cómo va. */
+  compromisos: { texto: string; estado?: string }[];
+  /** Sin el campo = sin dato (no es lo mismo que cero). */
+  videosSinVer?: number;
+  audiosSinOir?: number;
+  /** ISO: «ya los he visto», marcado por Dani. */
+  vistosEn?: string;
+}
+export interface UltimoClip {
+  videoId: string;
+  fecha: string;           // YYYY-MM-DD
+  duracionSeg?: number;
+  /** Lo que Dani le dijo, en tres líneas como mucho. La transcripción no se copia. */
+  leDijiste: string[];
+}
+export interface PreparacionRevision {
+  id: string;              // `${email}_${ciclo}`
+  athleteId: string;       // email
+  /** Apertura del ciclo que se revisa (la misma fecha que usa la lista). */
+  ciclo: string;           // YYYY-MM-DD
+  actualizadaEn: string;   // ISO
+  veredicto?: string[];
+  loQuePide?: string[];
+  noCuadra?: NoCuadra[];
+  soloTu?: AsuntoSoloTu[];
+  whatsapp?: ResumenWhatsapp;
+  clip?: UltimoClip;
+}
+
 // Coach's own private to-do list ("enviar mensaje a X", "cambiar rutina a Y").
 // Never visible to athletes — separate from TaskItem, which is a task the
 // coach assigns TO an athlete.

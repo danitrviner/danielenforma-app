@@ -868,6 +868,13 @@ service cloud.firestore {
       allow read, write: if isCoach();
     }
 
+    // ── preparacionesRevision (29-12-2026: veredicto, no cuadra, WhatsApp…) ──
+    // Lo que se prepara de cada revisión, un documento por cliente y ciclo.
+    // Es criterio del coach y el resumen de su chat: el atleta no lo ve nunca.
+    match /preparacionesRevision/{docId} {
+      allow read, write: if isCoach();
+    }
+
     // ── coachClientTasks (Setup panel checklist — private to the coach) ──────
     match /coachClientTasks/{docId} {
       allow read, write: if isCoach();

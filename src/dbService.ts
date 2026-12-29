@@ -84,6 +84,9 @@ export {
   getCoachDayNote, getCoachDayNotesForAthlete, saveCoachDayNote, deleteCoachDayNote,
 } from './db/coachDayNotes';
 export { getNotasRevision, createNotaRevision, updateNotaRevision } from './db/notasRevision';
+export {
+  getPreparacionesDesde, getPreparacionRevision, savePreparacionRevision, marcarWhatsappVisto, guardarSoloTu, idDePreparacion,
+} from './db/preparacionesRevision';
 
 // ─── PLAN DE LA SEMANA (cocina en tandas) ─────────────────────────────────────
 export { getPlanSemanal, savePlanSemanal, planSemanalId } from './db/planSemanal';
