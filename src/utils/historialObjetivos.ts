@@ -2,6 +2,7 @@ import type { BodyweightLog, BodyMeasurement, NutritionProgram, NutritionPhaseTy
 import { addDays } from './trainingWeek.js';
 import { computePhaseStartDate } from './fasesNutricion.js';
 import { objetivoDeFase, phaseTypeDeObjetivo } from './objetivoDeFase.js';
+import { pesoDeArranque } from './pesoDeArranque.js';
 import { ObjetivoCorporalTipo, OBJETIVO_LABEL, verificarObjetivo, RANGO_PCT_SEMANA, FRANJA_MANTENIMIENTO_KG } from './verificacionObjetivo.js';
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -103,7 +104,8 @@ export function historialDeObjetivos(params: {
     // Plan fijo: sale del peso con el que empezó la fase y llega al objetivo
     // que puso el coach; sin objetivo, sigue el centro del ritmo pautado. El
     // margen se abre con las semanas, como el propio rango de ritmo.
-    const ref = v.pesoReferencia;
+    // Sin pesajes desde que empezó la fase, el plan sale del pesaje más cercano: se traza igual.
+    const ref = v.pesoReferencia ?? pesoDeArranque({ pesos, desde })?.peso ?? null;
     const semanasFase = fase.weeks;
     const planEn = (fecha: string) => (ref == null || !objetivo ? null
       : planDeFase({ ref, objetivo, pesoObjetivo: fase.targetWeight, semanas: semanasFase, desde, fecha }));

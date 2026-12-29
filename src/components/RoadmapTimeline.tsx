@@ -9,6 +9,7 @@ import ProposePlanSheet from './roadmap/ProposePlanSheet';
 import { pulsable } from '../utils/a11y';
 import { hoyIsoLocal } from '../utils/trainingWeek';
 import { isoLocal } from '../utils/trainingWeek';
+import { trazadoDelPlan } from '../utils/seguimientoPlan';
 
 type PlannerLane = 'entrenamiento' | 'nutricion' | 'revisiones' | 'objetivos';
 
@@ -591,21 +592,9 @@ export default function RoadmapTimeline({ mesocycles: mesocyclesProp, nutritionP
   // ── Weight chart data ────────────────────────────────────────────────────────
   const sortedLogs = [...(bodyweightLogs ?? [])].sort((a, b) => a.date.localeCompare(b.date));
 
-  const projectedWaypoints: { date: string; weight: number; isMilestone: boolean }[] = [];
-  if (nutritionProgram) {
-    const startW = sortedLogs.length > 0 ? sortedLogs[0].weight : (initialWeight ?? null);
-    if (startW !== null) {
-      projectedWaypoints.push({ date: nutritionProgram.startDate, weight: startW, isMilestone: false });
-      let wcursor = nutritionProgram.startDate;
-      for (const phase of nutritionProgram.phases) {
-        const phEnd = isoDate(addDays(parseDate(wcursor), phase.weeks * 7));
-        if (phase.targetWeight !== undefined) {
-          projectedWaypoints.push({ date: phEnd, weight: phase.targetWeight, isMilestone: true });
-        }
-        wcursor = phEnd;
-      }
-    }
-  }
+  // Mismo trazado que el seguimiento del plan (utils/seguimientoPlan.ts).
+  const projectedWaypoints = (nutritionProgram ? trazadoDelPlan(nutritionProgram, sortedLogs, initialWeight) : [])
+    .map(p => ({ date: p.date, weight: p.weight, isMilestone: p.esHito }));
 
   const allWeights = [...projectedWaypoints.map(p => p.weight), ...sortedLogs.map(l => l.weight)];
   const showWeightChart = allWeights.length > 0;
