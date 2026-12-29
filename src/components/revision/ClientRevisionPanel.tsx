@@ -6,18 +6,10 @@ import {
   WeightCheckIn, Questionnaire, QuestionnaireResponse, WorkoutAssignment,
 } from '../../types';
 import { Sexo } from '../../utils/athleteProfileSignals';
-import { getVolumeLandmarks } from '../../db/coachSettings';
-import {
-  getDietCompletionLogsForAthlete, getDietsForAthlete, getCardioSessionsForAthlete,
-  getNutritionProgram, getWorkouts, getStepsForAthlete, getAthleteNutritionConfig, getAssignmentsForAthlete,
-} from '../../dbService';
-import {
-  buildRevisionCoach, PeriodoRevision, mesoActivo, pesoVsSemanaPasada, fechaDeLaUltimaRevision,
-} from '../../utils/revisionCoach';
-import { computeActivePhase } from '../../utils/fasesNutricion';
-import { construirComidaDeLaSemana } from '../../utils/comidaDeLaSemana';
+import { getCardioSessionsForAthlete } from '../../dbService';
+import { PeriodoRevision, mesoActivo, fechaDeLaUltimaRevision } from '../../utils/revisionCoach';
 import { construirCardioDeLaVentana } from '../../utils/cardioDeLaVentana';
-import { addDays, hoyIsoLocal } from '../../utils/trainingWeek';
+import { hoyIsoLocal } from '../../utils/trainingWeek';
 import { useModoPresentacion } from '../../hooks/useModoPresentacion';
 import { HubTab } from '../ClientHub';
 import RevisionCabecera from './RevisionCabecera';
@@ -61,7 +53,7 @@ import { mesocycleWeekNumber, vueltasDelCiclo } from '../../utils/progression';
 import { proximaOcurrencia } from '../../utils/scheduleEngine';
 import { fijarAlViernes } from '../../utils/questionnaireSchedule';
 import {
-  vistazoDeLaSemana, loQueMeContaste, hayAlgoQueContar, ejerciciosDeLaSemana, semanaQueViene,
+  hayAlgoQueContar, ejerciciosDeLaSemana, semanaQueViene,
   loQuePideDecision, hayMedidaNueva, fraseDelRitmo,
 } from '../../utils/revisionDeLaSemana';
 import VistazoDeLaSemana from './VistazoDeLaSemana';
@@ -71,6 +63,7 @@ import SemanaQueViene from './SemanaQueViene';
 import LoQuePideDecision from './LoQuePideDecision';
 import NotasDeRevision from './NotasDeRevision';
 import { usePendientesDeHipotesis } from './usePendientesDeHipotesis';
+import { useSemanaDeRevision } from './useSemanaDeRevision';
 import BodyMeasurementsPanel from '../BodyMeasurementsPanel';
 import ComparadorFotos from './ComparadorFotos';
 
@@ -134,6 +127,9 @@ interface Props {
   /** Asignaciones de entreno — las necesita la serie de adherencia semanal. */
   assignments: WorkoutAssignment[];
   onGoToTab: (tab: HubTab) => void;
+  /** Dentro de la ficha de Revisiones (menú del coach): la cabecera, el
+   *  vistazo y el cuestionario ya están arriba, así que aquí no se repiten. */
+  soloDetalle?: boolean;
 }
 
 /**
@@ -205,7 +201,7 @@ function Secciones({ children, presentando, inicio = 0 }: {
 
 export default function ClientRevisionPanel({
   athlete, logs, exercises, mesocycles,
-  photos, bodyweightLogs, sexo, checkins, questionnaires, responses, assignments, onGoToTab,
+  photos, bodyweightLogs, sexo, checkins, questionnaires, responses, assignments, onGoToTab, soloDetalle = false,
 }: Props) {
   const hoy = hoyIsoLocal();
 
@@ -237,27 +233,15 @@ export default function ClientRevisionPanel({
     return bloquesConCierre.find(m => finDeBloque(m) < hoy) ?? bloquesConCierre[0] ?? null;
   }, [bloquesConCierre, mesoCierreId, recienCerrado, hoy]);
 
-  // Clave compartida con MesocycleManager y el panel del asistente: un documento, y
-  // casi siempre ya en caché.
-  const { data: landmarks } = useQuery({
-    queryKey: ['coachVolumeLandmarks'],
-    queryFn: getVolumeLandmarks,
+  // Los cálculos de la semana (motor, peso, comida, vistazo, lo que contó)
+  // viven en `useSemanaDeRevision`: los comparte la ficha de Revisiones.
+  const {
+    workouts, revision, ventana, informe, peso,
+    programaNutricion, faseActiva, registrosDeComida, dietas, comida,
+    asignacionesCuestionario, vistazo, contado,
+  } = useSemanaDeRevision({
+    athlete, logs, exercises, mesocycles, bodyweightLogs, checkins, questionnaires, responses, assignments, periodo, hoy,
   });
-
-  // Rutinas: clave compartida con el Hub (ya en caché). Dan el nombre de cada
-  // sesión, lo programado para la semana que viene y el semáforo del bloque.
-  const { data: workouts = [] } = useQuery({ queryKey: ['workouts'], queryFn: getWorkouts });
-  const nombreDeSesion = useMemo(() => {
-    const porId = new Map(workouts.map(w => [w.id, w.name]));
-    return (id: string) => porId.get(id);
-  }, [workouts]);
-
-  const revision = useMemo(
-    () => buildRevisionCoach({
-      logs, exercises, mesocycles, periodo, landmarks, hoy, responses, questionnaires, checkins, nombreDeSesion,
-    }),
-    [logs, exercises, mesocycles, periodo, landmarks, hoy, responses, questionnaires, checkins, nombreDeSesion],
-  );
   const ultimaRevision = useMemo(() => fechaDeLaUltimaRevision(checkins), [checkins]);
 
   // ── Cada ejercicio, semana a semana (23-11-2026) ───────────────────────────
@@ -275,7 +259,6 @@ export default function ClientRevisionPanel({
     }
   }, [periodo, mesocycles, workouts, logs, exercises, hoy]);
 
-  const { ventana, informe } = revision;
   // Variantes que eligió el atleta en la sesión, en el periodo que se revisa.
   const ejerciciosCambiados = useMemo(() => cambiosHechos(logs, ventana.desde, ventana.hasta), [logs, ventana.desde, ventana.hasta]);
   // Semanas del bloque «Estímulo por semana»: las del bloque si se está mirando
@@ -285,24 +268,6 @@ export default function ClientRevisionPanel({
     const hasta = ventana.hasta < hoy ? ventana.hasta : hoy;
     return semanasDeLaRevision({ hasta, inicioBloque: mesoMirado?.startDate ?? null });
   }, [periodo, mesocycles, ventana.hasta, hoy]);
-  const peso = useMemo(
-    () => pesoVsSemanaPasada(bodyweightLogs, ventana.desde, ventana.hasta),
-    [bodyweightLogs, ventana.desde, ventana.hasta],
-  );
-
-  // Fase de nutrición vigente — mismo motor que BloqueNutricionHabitos, aparte
-  // porque la cabecera se pinta antes de llegar a ese bloque y necesita saber
-  // ya si el atleta está en volumen o en definición para dar contexto al vídeo.
-  const { data: programaNutricion } = useQuery({
-    queryKey: ['nutritionProgram', athlete.email],
-    queryFn: () => getNutritionProgram(athlete.email),
-  });
-  const faseActiva = useMemo(
-    () => (programaNutricion && programaNutricion.phases.length > 0
-      ? computeActivePhase(programaNutricion, ventana.hasta)
-      : null),
-    [programaNutricion, ventana.hasta],
-  );
 
   // El cierre del bloque que acabó hace poco, como borrador para firmar
   // (tanda 8). Es el mensaje único del cierre (`cierreCompleto`): el mismo
@@ -324,35 +289,6 @@ export default function ClientRevisionPanel({
     return { id: idDeCierre(recienCerrado.id), texto: mensaje, fecha: hoy, mesoNombre: nombreDeMeso(recienCerrado) };
   }, [recienCerrado, mesocycles, logs, assignments, exercises, athlete.displayName, hoy, bodyweightLogs, medidasDelAtleta, responses, questionnaires, programaNutricion]);
 
-  // ── Lo que ha comido ───────────────────────────────────────────────────────
-  // Acotado a la ventana desde la propia consulta (`desde`), no leído entero y
-  // filtrado aquí: los registros de dieta son un documento por día, así que un
-  // atleta de un año son 365 lecturas para enseñar siete. La clave lleva el
-  // `desde` para no pisar la caché de las pantallas que sí piden el historial
-  // completo (Análisis nutricional, la periodización).
-  // Desde lo que llegue antes: la ventana elegida o la semana anterior a la
-  // de la revisión (la comparación fija de «Tu semana de un vistazo»).
-  const desdeComida = useMemo(() => {
-    const antes = addDays(ventana.hasta, -13);
-    return antes < ventana.desde ? antes : ventana.desde;
-  }, [ventana.desde, ventana.hasta]);
-  const { data: registrosDeComida = [] } = useQuery({
-    queryKey: ['dietCompletionLogsForAthlete', athlete.email, desdeComida],
-    queryFn: () => getDietCompletionLogsForAthlete(athlete.email, desdeComida),
-  });
-  // Solo hacen falta para los días anteriores a 09-2026, que no congelaron sus
-  // comidas en el propio registro. Clave compartida con el resto del Hub.
-  const { data: dietas = [] } = useQuery({
-    queryKey: ['dietsForAthlete', athlete.email],
-    queryFn: () => getDietsForAthlete(athlete.email),
-  });
-  const comida = useMemo(
-    () => construirComidaDeLaSemana({
-      logs: registrosDeComida, diets: dietas, desde: ventana.desde, hasta: ventana.hasta,
-    }),
-    [registrosDeComida, dietas, ventana.desde, ventana.hasta],
-  );
-
   // ── El cardio ──────────────────────────────────────────────────────────────
   // Sin acotar a la ventana, y a propósito: el cociente de carga son dos medias
   // móviles de 7 y 42 días, así que recortando la entrada el CTL arrancaría de
@@ -370,22 +306,7 @@ export default function ClientRevisionPanel({
   );
 
   // ── La semana de la revisión (18-11-2026) ──────────────────────────────────
-  // Todo lo de aquí abajo sale de consultas que el Hub o los bloques de esta
-  // pantalla ya hacen con la misma clave: pasos y su objetivo (Adherencia),
-  // cuestionarios asignados (Revisiones), hipótesis y cambios (Lo que he
-  // cambiado). Ninguna lectura nueva cuando la caché está caliente.
-  const { data: pasos = [] } = useQuery({
-    queryKey: ['stepsForAthlete', athlete.email],
-    queryFn: () => getStepsForAthlete(athlete.email),
-  });
-  const { data: configNutricion } = useQuery({
-    queryKey: ['athleteNutritionConfig', athlete.email],
-    queryFn: () => getAthleteNutritionConfig(athlete.email).catch(() => null),
-  });
-  const { data: asignacionesCuestionario = [] } = useQuery({
-    queryKey: ['assignmentsForAthlete', athlete.email],
-    queryFn: () => getAssignmentsForAthlete(athlete.email),
-  });
+  // Hipótesis y cambios («Lo que he cambiado»): mismas claves que sus bloques.
   const { data: hipotesisDeCambios = [] } = useQuery({
     queryKey: ['hipotesis', athlete.email],
     queryFn: () => getHipotesis(athlete.email),
@@ -397,22 +318,6 @@ export default function ClientRevisionPanel({
     staleTime: 60_000,
   });
 
-  const mesoDeLaSemana = useMemo(() => mesoDelObjetivo(mesocycles, ventana.hasta), [mesocycles, ventana.hasta]);
-  const vistazo = useMemo(
-    () => vistazoDeLaSemana({
-      hasta: ventana.hasta, logs, assignments, meso: mesoDeLaSemana,
-      registros: registrosDeComida, dietas, pasos, objetivoPasos: configNutricion?.stepGoal ?? null,
-      pesos: bodyweightLogs, programa: programaNutricion,
-    }),
-    [ventana.hasta, logs, assignments, mesoDeLaSemana, registrosDeComida, dietas, pasos, configNutricion, bodyweightLogs, programaNutricion],
-  );
-  const contado = useMemo(
-    () => loQueMeContaste({
-      hasta: ventana.hasta, responses, questionnaires, asignaciones: asignacionesCuestionario,
-      checkins, logs, nombreDeSesion,
-    }),
-    [ventana.hasta, responses, questionnaires, asignacionesCuestionario, checkins, logs, nombreDeSesion],
-  );
   const ejerciciosSemana = useMemo(
     () => ejerciciosDeLaSemana({ logs, exercises, mesocycles, semana: vistazo.semana, pesoCorporalKg: athlete.actualWeight ?? null }),
     [logs, exercises, mesocycles, vistazo.semana, athlete.actualWeight],
@@ -602,14 +507,16 @@ export default function ClientRevisionPanel({
           />
           <NotasDeRevision email={athlete.email} nombre={nombreDeTrato(athlete) || 'tu atleta'} />
           <MensajesCoachPanel athlete={athlete} cierre={cierrePorFirmar} />
-          <RevisionCabecera
-            athlete={athlete}
-            ventana={ventana}
-            informe={informe}
-            peso={peso}
-            faseNutricional={faseActiva?.name ?? null}
-            pesoObjetivo={athlete.targetWeight}
-          />
+          {!soloDetalle && (
+            <RevisionCabecera
+              athlete={athlete}
+              ventana={ventana}
+              informe={informe}
+              peso={peso}
+              faseNutricional={faseActiva?.name ?? null}
+              pesoObjetivo={athlete.targetWeight}
+            />
+          )}
         </>
       )}
 
@@ -624,11 +531,13 @@ export default function ClientRevisionPanel({
       )}
 
       <Secciones presentando={presentando}>
-        <Seccion titulo="Tu semana de un vistazo">
-          <VistazoDeLaSemana vistazo={vistazo} />
-        </Seccion>
+        {!soloDetalle && (
+          <Seccion titulo="Tu semana de un vistazo">
+            <VistazoDeLaSemana vistazo={vistazo} />
+          </Seccion>
+        )}
 
-        {hayAlgoQueContar(contado) && (
+        {!soloDetalle && hayAlgoQueContar(contado) && (
           <Seccion
             titulo="Lo que me contaste"
             accion={
@@ -692,7 +601,7 @@ export default function ClientRevisionPanel({
         <p className="font-mono text-caption text-ink-3 uppercase tracking-[.1em]">
           El detalle · {ventana.etiqueta.toLowerCase()} {ventana.etiquetaComparacion}
         </p>
-      <Secciones presentando={presentando} inicio={3 + (hayAlgoQueContar(contado) ? 1 : 0) + (queViene ? 1 : 0)}>
+      <Secciones presentando={presentando} inicio={(soloDetalle ? 2 : 3 + (hayAlgoQueContar(contado) ? 1 : 0)) + (queViene ? 1 : 0)}>
         {/* A la vista, no plegada: es lo que se mira al elegir un bloque. */}
         {ejercicioASemana && (
           <Seccion titulo="Cada ejercicio, semana a semana">
@@ -849,9 +758,13 @@ export default function ClientRevisionPanel({
           />
         </Seccion>
 
-        <Seccion titulo="Lo que ha hecho el asistente" plegada abierta={todoAbierto}>
-          <LineaDeTiempoAsistente athlete={athlete} presentando={presentando} />
-        </Seccion>
+        {/* Fuera del vídeo (Dani, 29-12-2026): la pantalla se graba para el
+            atleta y ahí no se nombra al asistente ni lo que ha hecho. */}
+        {!presentando && (
+          <Seccion titulo="Lo que ha hecho el asistente" plegada abierta={todoAbierto}>
+            <LineaDeTiempoAsistente athlete={athlete} presentando={presentando} />
+          </Seccion>
+        )}
 
         {/* Los titulares y el borrador del mensaje son del coach (voz de
             coach, jerga): fuera del vídeo. */}

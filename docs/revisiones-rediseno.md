@@ -1,8 +1,19 @@
 # Revisiones: hacer la revisión semanal entera desde la app (29-12-2026)
 
-Fase de estudio. **Nada construido en la app.**
+**Fase 1 construida (29-12-2026)** en la rama `claude/inspiring-williamson-b110a6`, sin fusionar ni desplegar. Las fases 2 a 6 siguen siendo propuesta.
 
-**Elegido por Dani (29-12-2026): B · Tres zonas.** En el móvil cae a la A (la B no cabe). Pendiente: su OK para construir la fase 1 y su decisión sobre guardar el resumen de WhatsApp en Firestore (riesgo 1).
+**Elegido por Dani (29-12-2026): B · Tres zonas.** En el móvil cae a la A (la B no cabe). Pendiente: su decisión sobre guardar el resumen de WhatsApp en Firestore (riesgo 1), que solo bloquea la fase 3.
+
+## 0. Lo construido en la fase 1
+
+- **Rutas.** `/reviews` es la lista de la semana; `/reviews/:email` la ficha de un cliente; `/reviews/bandeja` la bandeja de respuestas sueltas de antes (check-ins y respuestas rápidas), con enlace desde la lista. Banco de pruebas: `/dev/revisiones` (`?cliente=<email>` abre uno).
+- **Lista** (`ListaDeLaSemana`, lógica en `src/utils/semanaDeRevisiones.ts`): clientes activos por día de revisión, hoy primero. Estado de cada uno: por contestar, borrador listo, respondida, sin enviar. Avisos del cuestionario y n.º de cambios pendientes.
+- **Ficha en tres zonas** a partir de 1440 px de ventana (`RevisionesSemana` + `FichaDeRevision` + `LoQueDecides`); por debajo, una columna en el mismo orden.
+  - *Lo que hay*: cabecera, la semana de un vistazo, titulares con «se le dice» / «solo tú», su cuestionario. Los números los calcula el mismo hook que Cliente › Revisión (`useSemanaDeRevision`).
+  - *Lo que decides*: cada cambio pendiente con si le llega mensaje al aprobar y el texto literal que recibiría; aprobar, editar, comentar o rechazar uno a uno (no hay «aprobar todo»). Tu respuesta: el borrador preparado para firmar, o la caja de tres bloques. «Siguiente: {cliente}».
+  - *El detalle*: las secciones de Cliente › Revisión tal cual, debajo y a todo el ancho.
+- **Se graba para el atleta** (Dani, 29-12): «Presentar» (tecla P; Esc sale) deja solo lo que se le enseña —cabecera, su semana, los titulares con su texto para él y lo que contó— y quita la lista (son otros clientes), lo que decides, lo que es solo tuyo y los botones. Es el mismo modo que el de Cliente › Revisión y entran y salen juntos. De paso, al presentar ya no sale la sección «Lo que ha hecho el asistente», y lo nuevo no nombra al asistente en pantalla ni fuera de ese modo («cambios propuestos», «borrador preparado»).
+- **No lee ni escribe nada nuevo en Firestore.** Sin probar: aprobar, firmar y descartar contra datos reales (el banco de pruebas no tiene sesión de coach).
 
 - Maquetas: `docs/revisiones-rediseno/index.html` (abre `lista`, `a`, `b` y `c`).
 - Son el DOM y el CSS reales (`app.css`) capturados de `/dev/revision-coach` y `/dev/respuesta`, con los bloques nuevos añadidos. La cabecera y la barra lateral están copiadas de `App.tsx`. Datos de mentira.

@@ -633,6 +633,103 @@ const ESCRITURAS_DE_MENTIRA: EscriturasDelCierre = {
   alAbrirEditor: email => console.info('[harness] abrir el editor de', email),
 };
 
+/** Todo lo que Cliente › Revisión lee, sembrado en una caché. Lo usa también
+ *  el banco de pruebas de Revisiones (`/dev/revisiones`). */
+export function sembrarRevisionCoach(
+  qc: QueryClient,
+  { anatomia = false, objetivoParam = null, caso = null, bloques = [MESO_ANTERIOR, MESO_ACTUAL] }: {
+    anatomia?: boolean; objetivoParam?: string | null; caso?: CasoDeHipotesis; bloques?: Mesocycle[];
+  } = {},
+): void {
+  qc.setQueryData(['coachVolumeLandmarks'], VOLUME_LANDMARKS_DEFAULT);
+  // Cuerpo. Todo sembrado a mano: ninguna consulta sale hacia Firestore.
+  qc.setQueryData(bodyweightForAthleteKey(EMAIL), PESOS);
+  qc.setQueryData(pesoPrimeroKey(EMAIL), PESOS[0]);
+  qc.setQueryData(pesoUltimoKey(EMAIL), PESOS[PESOS.length - 1]);
+  qc.setQueryData(['progressPhotos', EMAIL], FOTOS);
+  qc.setQueryData(['bodyMeasurementsForAthlete', EMAIL], MEDICIONES);
+  // El dashboard de peso vive de estas seis; `anatomia` las deja vacías para
+  // ver también el estado sin periodización.
+  // Objetivo › Plan (?pantalla=objetivos): el editor de fases sobre este programa.
+  qc.setQueryData(['nutritionProgram', EMAIL], anatomia || objetivoParam === 'ninguno' ? null
+    // Déficit largo: la última fase dura 24 semanas y cubre también el bloque siguiente.
+    : caso === 'deficit' ? { ...PROGRAMA, phases: PROGRAMA.phases.map((f, i) =>
+        i === PROGRAMA.phases.length - 1 ? { ...f, weeks: 24, objetivo: 'deficit' as const } : f) }
+    : objetivoParam ? { ...PROGRAMA, phases: PROGRAMA.phases.map((f, i) =>
+        i === PROGRAMA.phases.length - 1 ? { ...f, objetivo: objetivoParam as NonNullable<typeof f.objetivo> } : f) }
+    : PROGRAMA);
+  qc.setQueryData(['dietsForAthlete', EMAIL], DIETAS);
+  qc.setQueryData(['onboarding', EMAIL], ALTA);
+  // El bloque «Qué ha comido» pide los registros ACOTADOS a la ventana, así
+  // que la clave lleva el `desde`. Se siembran TODOS los `desde` de los
+  // últimos noventa días con los mismos datos (el motor ya recorta por
+  // fecha) en vez de las cuatro ventanas concretas del selector: en cuanto se
+  // añadió «desde la última revisión», cuyo corte depende de los check-ins,
+  // la lista fija se quedó corta y el bloque salía vacío con una consulta
+  // real a Firestore por debajo. Noventa claves de caché no cuestan nada;
+  // que el banco de pruebas mienta, sí.
+  qc.setQueryData(['dietCompletionLogsForAthlete', EMAIL], REGISTROS_DE_COMIDA);
+  for (let d = 0; d <= 90; d++) {
+    qc.setQueryData(['dietCompletionLogsForAthlete', EMAIL, haceDias(d)], REGISTROS_DE_COMIDA);
+  }
+  // Gasto real: lee 16 semanas hasta ayer. Aquí sí hace falta historia larga
+  // (6 de cada 7 días registrados) para que salga un gasto REAL y su evolución.
+  qc.setQueryData(['dietCompletionLogsForAthlete', EMAIL, haceDias(1 + 11 * 7 + 28)],
+    Array.from({ length: 112 }, (_, i) => i + 1).filter(h => h % 7 !== 3).map((h, idx) => diaDeComida(h, idx)));
+  qc.setQueryData(['athleteNutritionConfig', EMAIL], { athleteId: EMAIL, enabledModes: ['OMNIVORO'], stepGoal: 9000 });
+  qc.setQueryData(['athleteDietConfig', EMAIL], { athleteId: EMAIL, activeDietIds: ['d_deficit'] });
+  qc.setQueryData(['stepsForAthlete', EMAIL], PASOS);
+  // Retos y nivel. El roadmap va a null a propósito: así el bloque cae a la
+  // escalera por defecto, que es lo que tiene la mayoría de los atletas.
+  qc.setQueryData(['weeklyChallengesForAthlete', EMAIL], RETOS);
+  qc.setQueryData(['cardioSessions', EMAIL], CARDIO);
+  qc.setQueryData(['workouts'], RUTINAS);
+  qc.setQueryData(['assignmentsForAthlete', EMAIL], ASIGNACIONES_Q);
+  qc.setQueryData(['cambiosAtleta', EMAIL], CAMBIOS);
+  qc.setQueryData(['hipotesis', EMAIL], HIPOTESIS);
+  // Implantación.
+  qc.setQueryData(['roadmap', EMAIL], null);
+  qc.setQueryData(cdgCatalogoKey, JSON.stringify(catalogoCdgPrueba));
+  // Ficha viva y bloques del atleta, para `?pantalla=ficha` y `?pantalla=seguimiento`.
+  qc.setQueryData(['dossier', EMAIL], DOSSIER_VACIO);
+  qc.setQueryData(['athleteStatusNote', EMAIL], '');
+  qc.setQueryData(['mesocycles', EMAIL], bloques);
+  // Dos recordatorios: uno vencido sobre un paso del montaje y una tarea
+  // suelta para mañana, para ver los dos estados del aviso.
+  // Notas de revisión: las tres columnas y algo por aprobar.
+  qc.setQueryData(['notasRevision', EMAIL], [
+    { id: 'nr1', athleteId: EMAIL, tipo: 'promesa', texto: 'Cambiarle la sentadilla por prensa si sigue la molestia', fecha: haceDias(3), origen: 'clips', clip: { videoId: 'v1', t: 542 }, estado: 'abierta', createdAt: haceDias(3) },
+    { id: 'nr2', athleteId: EMAIL, tipo: 'promesa', texto: 'Subirle hidratos el día de pierna', fecha: haceDias(10), origen: 'clips', clip: { videoId: 'v0', t: 390 }, estado: 'hecha', cerradaEn: `${haceDias(9)}T10:00:00.000Z`, createdAt: haceDias(10) },
+    { id: 'nr3', athleteId: EMAIL, tipo: 'proximo', texto: 'Mirar si la 2.ª serie de press ya no se cae', fecha: haceDias(3), origen: 'clips', clip: { videoId: 'v1', t: 570 }, estado: 'abierta', createdAt: haceDias(3) },
+    { id: 'nr4', athleteId: EMAIL, tipo: 'proximo', texto: 'Preguntarle por el sueño: dijo que duerme 6 h', fecha: haceDias(1), origen: 'asistente', estado: 'abierta', createdAt: haceDias(1) },
+  ]);
+  qc.setQueryData(['tasksForAthlete', EMAIL], [
+    { id: 'tp1', athleteId: EMAIL, type: 'manual', title: 'Pésate tres días esta semana', veces: 3, vecesHechas: 1, status: 'pending', createdBy: 'coach', createdAt: haceDias(3), origen: 'clips', fechaRevision: haceDias(3), clip: { videoId: 'v1', t: 252 } },
+    { id: 'tp2', athleteId: EMAIL, type: 'manual', title: 'Sube las fotos con luz de día', status: 'pending', createdBy: 'coach', createdAt: haceDias(2), origen: 'asistente', fechaRevision: haceDias(2) },
+    { id: 'tp3', athleteId: EMAIL, type: 'manual', title: 'Apunta los pasos cada día', status: 'done', doneAt: `${haceDias(5)}T09:00:00.000Z`, doneBy: 'atleta', createdBy: 'coach', createdAt: haceDias(10), origen: 'clips', fechaRevision: haceDias(10), clip: { videoId: 'v0', t: 125 } },
+    { id: 'tp4', athleteId: EMAIL, type: 'revision', title: 'Revisión — bloque #1', dueDate: haceDias(0), status: 'pending', createdBy: 'coach', createdAt: haceDias(3) },
+  ]);
+  qc.setQueryData(['aiProposalsForAthlete', EMAIL], [
+    { id: 'pp1', athleteId: EMAIL, kind: 'tareasAtleta', status: 'proposed', chatId: 'c', summary: 'Pedirle «Mándame vídeo de la sentadilla, de lado»', rationale: '', payload: { nuevas: [{ title: 'Mándame vídeo de la sentadilla, de lado' }], cerrar: [], origen: 'asistente' }, createdAt: haceDias(0) },
+  ]);
+  qc.setQueryData(['coachClientTasks', EMAIL], [
+    {
+      id: `${EMAIL}_paso_2`, athleteId: EMAIL, itemId: 'paso_2',
+      title: 'Sesiones', phase: 'entrenamiento', done: false,
+      dueDate: haceDias(3), createdBy: 'seed', createdAt: haceDias(10),
+    },
+    {
+      id: 'extra_1', athleteId: EMAIL, title: 'Llamarle para repasar la dieta',
+      done: false, dueDate: haceDias(-1), createdBy: 'coach', createdAt: haceDias(2),
+    },
+  ]);
+}
+
+/** Los mismos datos de mentira, para montar la ficha de Revisiones con ellos. */
+export const FIXTURE_REVISION_COACH = {
+  perfil: PERFIL, logs: LOGS, ejercicios: EJERCICIOS, cuestionario: Q_SEMANAL, respuestas: RESPUESTAS, checkins: CHECKINS,
+};
+
 export default function RevisionCoachDevHarness() {
   // `?anatomia=1` enciende TODOS los grupos a la vez, en las cinco zonas de
   // volumen. No es una vista de datos: es para poder juzgar el DIBUJO —con el
@@ -678,90 +775,9 @@ export default function RevisionCoachDevHarness() {
         },
       },
     });
-    qc.setQueryData(['coachVolumeLandmarks'], VOLUME_LANDMARKS_DEFAULT);
-    // Cuerpo. Todo sembrado a mano: ninguna consulta sale hacia Firestore.
-    qc.setQueryData(bodyweightForAthleteKey(EMAIL), PESOS);
-    qc.setQueryData(pesoPrimeroKey(EMAIL), PESOS[0]);
-    qc.setQueryData(pesoUltimoKey(EMAIL), PESOS[PESOS.length - 1]);
-    qc.setQueryData(['progressPhotos', EMAIL], FOTOS);
-    qc.setQueryData(['bodyMeasurementsForAthlete', EMAIL], MEDICIONES);
-    // El dashboard de peso vive de estas seis; `anatomia` las deja vacías para
-    // ver también el estado sin periodización.
-    // Objetivo › Plan (?pantalla=objetivos): el editor de fases sobre este programa.
-    qc.setQueryData(['nutritionProgram', EMAIL], anatomia || objetivoParam === 'ninguno' ? null
-      // Déficit largo: la última fase dura 24 semanas y cubre también el bloque siguiente.
-      : caso === 'deficit' ? { ...PROGRAMA, phases: PROGRAMA.phases.map((f, i) =>
-          i === PROGRAMA.phases.length - 1 ? { ...f, weeks: 24, objetivo: 'deficit' as const } : f) }
-      : objetivoParam ? { ...PROGRAMA, phases: PROGRAMA.phases.map((f, i) =>
-          i === PROGRAMA.phases.length - 1 ? { ...f, objetivo: objetivoParam as NonNullable<typeof f.objetivo> } : f) }
-      : PROGRAMA);
-    qc.setQueryData(['dietsForAthlete', EMAIL], DIETAS);
-    qc.setQueryData(['onboarding', EMAIL], ALTA);
-    // El bloque «Qué ha comido» pide los registros ACOTADOS a la ventana, así
-    // que la clave lleva el `desde`. Se siembran TODOS los `desde` de los
-    // últimos noventa días con los mismos datos (el motor ya recorta por
-    // fecha) en vez de las cuatro ventanas concretas del selector: en cuanto se
-    // añadió «desde la última revisión», cuyo corte depende de los check-ins,
-    // la lista fija se quedó corta y el bloque salía vacío con una consulta
-    // real a Firestore por debajo. Noventa claves de caché no cuestan nada;
-    // que el banco de pruebas mienta, sí.
-    qc.setQueryData(['dietCompletionLogsForAthlete', EMAIL], REGISTROS_DE_COMIDA);
-    for (let d = 0; d <= 90; d++) {
-      qc.setQueryData(['dietCompletionLogsForAthlete', EMAIL, haceDias(d)], REGISTROS_DE_COMIDA);
-    }
-    // Gasto real: lee 16 semanas hasta ayer. Aquí sí hace falta historia larga
-    // (6 de cada 7 días registrados) para que salga un gasto REAL y su evolución.
-    qc.setQueryData(['dietCompletionLogsForAthlete', EMAIL, haceDias(1 + 11 * 7 + 28)],
-      Array.from({ length: 112 }, (_, i) => i + 1).filter(h => h % 7 !== 3).map((h, idx) => diaDeComida(h, idx)));
-    qc.setQueryData(['athleteNutritionConfig', EMAIL], { athleteId: EMAIL, enabledModes: ['OMNIVORO'], stepGoal: 9000 });
-    qc.setQueryData(['athleteDietConfig', EMAIL], { athleteId: EMAIL, activeDietIds: ['d_deficit'] });
-    qc.setQueryData(['stepsForAthlete', EMAIL], PASOS);
-    // Retos y nivel. El roadmap va a null a propósito: así el bloque cae a la
-    // escalera por defecto, que es lo que tiene la mayoría de los atletas.
-    qc.setQueryData(['weeklyChallengesForAthlete', EMAIL], RETOS);
-    qc.setQueryData(['cardioSessions', EMAIL], CARDIO);
-    qc.setQueryData(['workouts'], RUTINAS);
-    qc.setQueryData(['assignmentsForAthlete', EMAIL], ASIGNACIONES_Q);
-    qc.setQueryData(['cambiosAtleta', EMAIL], CAMBIOS);
-    qc.setQueryData(['hipotesis', EMAIL], HIPOTESIS);
-    // Implantación.
-    qc.setQueryData(['roadmap', EMAIL], null);
-    qc.setQueryData(cdgCatalogoKey, JSON.stringify(catalogoCdgPrueba));
-    // Ficha viva y bloques del atleta, para `?pantalla=ficha` y `?pantalla=seguimiento`.
-    qc.setQueryData(['dossier', EMAIL], DOSSIER_VACIO);
-    qc.setQueryData(['athleteStatusNote', EMAIL], '');
-    qc.setQueryData(['mesocycles', EMAIL], bloques);
-    // Dos recordatorios: uno vencido sobre un paso del montaje y una tarea
-    // suelta para mañana, para ver los dos estados del aviso.
-    // Notas de revisión: las tres columnas y algo por aprobar.
-    qc.setQueryData(['notasRevision', EMAIL], [
-      { id: 'nr1', athleteId: EMAIL, tipo: 'promesa', texto: 'Cambiarle la sentadilla por prensa si sigue la molestia', fecha: haceDias(3), origen: 'clips', clip: { videoId: 'v1', t: 542 }, estado: 'abierta', createdAt: haceDias(3) },
-      { id: 'nr2', athleteId: EMAIL, tipo: 'promesa', texto: 'Subirle hidratos el día de pierna', fecha: haceDias(10), origen: 'clips', clip: { videoId: 'v0', t: 390 }, estado: 'hecha', cerradaEn: `${haceDias(9)}T10:00:00.000Z`, createdAt: haceDias(10) },
-      { id: 'nr3', athleteId: EMAIL, tipo: 'proximo', texto: 'Mirar si la 2.ª serie de press ya no se cae', fecha: haceDias(3), origen: 'clips', clip: { videoId: 'v1', t: 570 }, estado: 'abierta', createdAt: haceDias(3) },
-      { id: 'nr4', athleteId: EMAIL, tipo: 'proximo', texto: 'Preguntarle por el sueño: dijo que duerme 6 h', fecha: haceDias(1), origen: 'asistente', estado: 'abierta', createdAt: haceDias(1) },
-    ]);
-    qc.setQueryData(['tasksForAthlete', EMAIL], [
-      { id: 'tp1', athleteId: EMAIL, type: 'manual', title: 'Pésate tres días esta semana', veces: 3, vecesHechas: 1, status: 'pending', createdBy: 'coach', createdAt: haceDias(3), origen: 'clips', fechaRevision: haceDias(3), clip: { videoId: 'v1', t: 252 } },
-      { id: 'tp2', athleteId: EMAIL, type: 'manual', title: 'Sube las fotos con luz de día', status: 'pending', createdBy: 'coach', createdAt: haceDias(2), origen: 'asistente', fechaRevision: haceDias(2) },
-      { id: 'tp3', athleteId: EMAIL, type: 'manual', title: 'Apunta los pasos cada día', status: 'done', doneAt: `${haceDias(5)}T09:00:00.000Z`, doneBy: 'atleta', createdBy: 'coach', createdAt: haceDias(10), origen: 'clips', fechaRevision: haceDias(10), clip: { videoId: 'v0', t: 125 } },
-      { id: 'tp4', athleteId: EMAIL, type: 'revision', title: 'Revisión — bloque #1', dueDate: haceDias(0), status: 'pending', createdBy: 'coach', createdAt: haceDias(3) },
-    ]);
-    qc.setQueryData(['aiProposalsForAthlete', EMAIL], [
-      { id: 'pp1', athleteId: EMAIL, kind: 'tareasAtleta', status: 'proposed', chatId: 'c', summary: 'Pedirle «Mándame vídeo de la sentadilla, de lado»', rationale: '', payload: { nuevas: [{ title: 'Mándame vídeo de la sentadilla, de lado' }], cerrar: [], origen: 'asistente' }, createdAt: haceDias(0) },
-    ]);
-    qc.setQueryData(['coachClientTasks', EMAIL], [
-      {
-        id: `${EMAIL}_paso_2`, athleteId: EMAIL, itemId: 'paso_2',
-        title: 'Sesiones', phase: 'entrenamiento', done: false,
-        dueDate: haceDias(3), createdBy: 'seed', createdAt: haceDias(10),
-      },
-      {
-        id: 'extra_1', athleteId: EMAIL, title: 'Llamarle para repasar la dieta',
-        done: false, dueDate: haceDias(-1), createdBy: 'coach', createdAt: haceDias(2),
-      },
-    ]);
+    sembrarRevisionCoach(qc, { anatomia, objetivoParam, caso, bloques });
     return qc;
-  }, [anatomia, objetivoParam, caso, mesoActual, bloques]);
+  }, [anatomia, objetivoParam, caso, bloques]);
 
   return (
     <QueryClientProvider client={client}>

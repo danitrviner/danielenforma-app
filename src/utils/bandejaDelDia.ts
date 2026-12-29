@@ -400,7 +400,9 @@ export function construirBandejaDelDia(entrada: EntradaBandeja): SenalDelDia[] {
       id: `revision_${email}_checkins_huerfano`,
       athleteEmail: email, athleteName: email, urgencia: 'hoy', categoria: 'revision',
       texto: `${pendientes} ${pendientes === 1 ? 'revisión pendiente' : 'revisiones pendientes'} · no está en tu lista de atletas`,
-      destino: '/reviews',
+      // La bandeja de check-ins, no la lista de la semana: quien no está en
+      // tu lista de atletas no sale en ella (29-12-2026).
+      destino: '/reviews/bandeja',
     });
   }
 

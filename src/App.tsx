@@ -59,6 +59,7 @@ const PlanEnEsperaScreen     = pantallaDiferida('PlanEnEsperaScreen', () => impo
 // Preguntas frecuentes y paseo por la app del atleta con plan (/preguntas, /paseo).
 const GuiaDelAtleta          = pantallaDiferida('GuiaDelAtleta', () => import('./features/paseo/GuiaDelAtleta'));
 const ReviewsScreen        = pantallaDiferida('ReviewsScreen', () => import('./components/ReviewsScreen'));
+const RevisionesScreen     = pantallaDiferida('RevisionesScreen', () => import('./components/RevisionesScreen'));
 const TrainingCoachScreen  = pantallaDiferida('TrainingCoachScreen', () => import('./components/TrainingCoachScreen'));
 const NutritionCoachScreen = pantallaDiferida('NutritionCoachScreen', () => import('./components/NutritionCoachScreen'));
 const AcademyCoachScreen   = pantallaDiferida('AcademyCoachScreen', () => import('./components/AcademyCoachScreen'));
@@ -126,6 +127,11 @@ const RevisionHarness = import.meta.env.DEV
 // distintas que en castellano se llaman igual.
 const RevisionCoachHarness = import.meta.env.DEV
   ? pantallaDiferida('RevisionCoachDevHarness', () => import('./components/RevisionCoachDevHarness'))
+  : null;
+
+// Banco de pruebas de Revisiones: la semana y la ficha en tres zonas (ruta /dev/revisiones).
+const RevisionesHarness = import.meta.env.DEV
+  ? pantallaDiferida('RevisionesDevHarness', () => import('./components/RevisionesDevHarness'))
   : null;
 
 // Banco de pruebas de la bandeja del día del coach con el panel de retención
@@ -976,6 +982,14 @@ function AppContent() {
     );
   }
 
+  if (RevisionesHarness && location.pathname === '/dev/revisiones') {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-bg" />}>
+        <RevisionesHarness />
+      </Suspense>
+    );
+  }
+
   if (BandejaHarness && location.pathname === '/dev/bandeja') {
     return (
       <Suspense fallback={<div className="min-h-screen bg-bg" />}>
@@ -1639,7 +1653,12 @@ function AppContent() {
                 <Route path="/clients/:athleteId/analisis/:subTab" element={<AnalisisSubTabRedirect />} />
                 {/* El CRM monta sus propias rutas anidadas (ver CrmShell) */}
                 <Route path="/crm/*" element={<CrmShell coachEmail={profile.email} />} />
-                <Route path="/reviews" element={<ReviewsScreen checkins={checkins} onRefreshCheckIns={handleRefreshData} coachId={profile.userId} coachEmail={profile.email} />} />
+                {/* Revisiones (29-12-2026): la semana por día y, con un cliente
+                    abierto, su ficha en tres zonas. La bandeja de respuestas
+                    sueltas de antes queda en /reviews/bandeja. */}
+                <Route path="/reviews" element={<RevisionesScreen checkins={checkins} coachId={profile.userId} />} />
+                <Route path="/reviews/bandeja" element={<ReviewsScreen checkins={checkins} onRefreshCheckIns={handleRefreshData} coachId={profile.userId} coachEmail={profile.email} />} />
+                <Route path="/reviews/:athleteId" element={<RevisionesScreen checkins={checkins} coachId={profile.userId} />} />
                 <Route path="/week" element={<CoachWeekScreen coachId={profile.userId} />} />
                 <Route path="/propuestas" element={<CoachProposalsScreen />} />
 

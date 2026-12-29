@@ -41,6 +41,8 @@ import { Button, Icon } from '../ui';
 const DEFAULT_STEP_GOAL = 8000;
 
 interface Props {
+  /* Sin `@types/react` TS no excluye `key` por su cuenta (como en Badge). */
+  key?: React.Key;
   respuesta: QuestionnaireResponse;
   questionnaire?: Questionnaire;
   athlete: UserProfile;
@@ -212,7 +214,7 @@ export default function RespuestaCoachBox({ respuesta, questionnaire, athlete, o
       <div className="flex items-center gap-2">
         <p className="font-sans text-label font-bold text-ink flex-1">Contesta su revisión</p>
         {!tocado && texto && (
-          <span className="font-mono text-caption uppercase tracking-wider text-ink-3">Borrador del asistente · edítalo y firma</span>
+          <span className="font-mono text-caption uppercase tracking-wider text-ink-3">Borrador preparado · edítalo y firma</span>
         )}
       </div>
       {campo('comoHaIdo', 'Qué has visto esta semana, con su nombre.')}
