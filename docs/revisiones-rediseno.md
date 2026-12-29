@@ -1,6 +1,8 @@
 # Revisiones: hacer la revisión semanal entera desde la app (29-12-2026)
 
-Fase de estudio. **Nada construido en la app.** Falta que Dani elija variante.
+Fase de estudio. **Nada construido en la app.**
+
+**Elegido por Dani (29-12-2026): B · Tres zonas.** En el móvil cae a la A (la B no cabe). Pendiente: su OK para construir la fase 1 y su decisión sobre guardar el resumen de WhatsApp en Firestore (riesgo 1).
 
 - Maquetas: `docs/revisiones-rediseno/index.html` (abre `lista`, `a`, `b` y `c`).
 - Son el DOM y el CSS reales (`app.css`) capturados de `/dev/revision-coach` y `/dev/respuesta`, con los bloques nuevos añadidos. La cabecera y la barra lateral están copiadas de `App.tsx`. Datos de mentira.
@@ -115,5 +117,6 @@ La fase 1 ya quita tres de los cuatro saltos de pantalla y no necesita nada nuev
 
 ## Qué necesito de Dani
 
-- Qué variante: A, B o C.
+- ~~Qué variante: A, B o C.~~ Elegida la B el 29-12-2026.
+- OK para construir la fase 1.
 - Si el resumen de WhatsApp puede guardarse en Firestore con el recorte del riesgo 1.
