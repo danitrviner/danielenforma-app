@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { cursosDelAtleta, reglaEfectiva, minutosDeCurso, miniaturaDeVideo } from './academyPrimerosPasos';
-import type { AcademyCourse } from '../types';
+import { cursosDelAtleta, reglaEfectiva, minutosDeCurso, miniaturaDeVideo, videosDeArranque } from './academyPrimerosPasos';
+import type { AcademyCourse, AcademyLesson } from '../types';
 
 const curso = (id: string, extra: Partial<AcademyCourse> = {}): AcademyCourse => ({
   id, title: id, description: '', category: 'entrenamiento', order: 0, published: true,
@@ -44,5 +44,19 @@ describe('minutosDeCurso y miniaturaDeVideo', () => {
     expect(miniaturaDeVideo({ videoProvider: 'vimeo', videoId: '123456789' })).toBeUndefined();
     expect(miniaturaDeVideo({ videoProvider: 'youtube', videoId: 'a b"><' })).toBeUndefined();
     expect(miniaturaDeVideo(undefined)).toBeUndefined();
+  });
+});
+
+describe('videosDeArranque (sala de espera)', () => {
+  const leccion = (id: string, courseId: string, order: number): AcademyLesson =>
+    ({ id, courseId, order, title: id, videoProvider: 'youtube', videoId: 'LjMoYBjIYnU' });
+  const lecciones = [leccion('b', 'pp', 1), leccion('n', 'nutri', 0), leccion('x', 'borrador', 0), leccion('a', 'pp', 0)];
+  it('solo los de Primeros pasos publicados, en orden y con lo ya visto', () => {
+    const v = videosDeArranque([nutri, pp, borrador], lecciones, { completed: { a: '2027-01-02' } });
+    expect(v.map(x => [x.leccion.id, x.hecho])).toEqual([['a', true], ['b', false]]);
+  });
+  it('sin curso inicial o sin progreso no falla', () => {
+    expect(videosDeArranque([nutri], lecciones, null)).toEqual([]);
+    expect(videosDeArranque([pp], lecciones, undefined).every(x => !x.hecho)).toBe(true);
   });
 });

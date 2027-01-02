@@ -1,4 +1,4 @@
-import type { AcademyAccess, AcademyCourse, AcademyLesson, UnlockRule } from '../types.js';
+import type { AcademyAccess, AcademyCourse, AcademyLesson, AcademyProgress, UnlockRule } from '../types.js';
 import { cursosVisibles } from './academyAdmin.js';
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -22,6 +22,22 @@ export function cursosDelAtleta(
   return publicados
     .filter(c => esPrimerosPasos(c) || abiertos.has(c.id))
     .sort((a, b) => a.order - b.order);
+}
+
+export interface VideoDeArranque { curso: AcademyCourse; leccion: AcademyLesson; hecho: boolean }
+
+/** Los vídeos de Primeros pasos en orden, para la sala de espera: los mismos que
+ *  abren Training Lab. Un vídeo nuevo en ese curso sale aquí sin tocar código. */
+export function videosDeArranque(
+  courses: readonly AcademyCourse[],
+  lessons: readonly AcademyLesson[],
+  progress: Pick<AcademyProgress, 'completed'> | null | undefined,
+): VideoDeArranque[] {
+  return cursosDelAtleta(null, courses).flatMap(curso =>
+    lessons
+      .filter(l => l.courseId === curso.id)
+      .sort((a, b) => a.order - b.order)
+      .map(leccion => ({ curso, leccion, hecho: !!progress?.completed[leccion.id] })));
 }
 
 /** La regla de desbloqueo que cuenta: en Primeros pasos, ninguna (ni la del curso ni la de sus lecciones). */

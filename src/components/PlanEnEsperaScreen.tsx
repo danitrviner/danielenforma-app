@@ -6,6 +6,8 @@ import MiFichaCard from './MiFichaCard';
 import { PaginaDePreguntas } from './PreguntasFrecuentes';
 import { usePaseoDelAtleta } from '../features/paseo/usePaseoDelAtleta';
 import { apuntarVisto, vecesVisto } from '../utils/avisosVistos';
+import { useVideosDeArranque } from '../hooks/useVideosDeArranque';
+import LessonPlayer from './academy/LessonPlayer';
 import { signOut, auth } from '../firebase';
 import { Icon, AtlasLogo, Wordmark } from './ui';
 
@@ -59,6 +61,14 @@ export default function PlanEnEsperaScreen({ profile, checkins, onLogOut, onProf
     // Una vez, al entrar.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  /* Los vídeos de Primeros pasos de Training Lab (02-01, Dani): se ven aquí
+     mismo, sin abrirle la pestaña ni el resto de la app. */
+  const { videos, marcarVisto } = useVideosDeArranque(profile.email);
+  const [videoId, setVideoId] = useState<string | null>(null);
+  const [falloAlMarcar, setFalloAlMarcar] = useState(false);
+  const video = videos.find(v => v.leccion.id === videoId);
+  // Al pasar al siguiente se queda el scroll abajo, en el botón: se vuelve al vídeo.
+  useEffect(() => { setFalloAlMarcar(false); if (videoId) window.scrollTo(0, 0); }, [videoId]);
   const { paseo, abrir: abrirPaseo, estado: estadoDelPaseo } = usePaseoDelAtleta(profile, onProfileChanged);
 
   const cerrarSesion = async () => {
@@ -76,6 +86,38 @@ export default function PlanEnEsperaScreen({ profile, checkins, onLogOut, onProf
 
   if (vista === 'preguntas') {
     return <PaginaDePreguntas onVolver={() => setVista('espera')} onPaseo={abrirPaseo} estadoDelPaseo={estadoDelPaseo} />;
+  }
+
+  if (video) {
+    const delCurso = videos.filter(v => v.curso.id === video.curso.id);
+    return (
+      <div className="min-h-screen bg-bg">
+        <div className="mx-auto max-w-lg px-4 pb-10 pt-[calc(0.75rem+var(--safe-top))]">
+          <LessonPlayer
+            key={video.leccion.id}
+            lesson={video.leccion}
+            course={video.curso}
+            courseLessons={delCurso.map(v => v.leccion)}
+            done={video.hecho}
+            completedLessonIds={new Set(delCurso.filter(v => v.hecho).map(v => v.leccion.id))}
+            nextLesson={delCurso[delCurso.indexOf(video) + 1]?.leccion}
+            onBack={() => setVideoId(null)}
+            onComplete={() => {
+              setFalloAlMarcar(false);
+              marcarVisto(video).catch(err => {
+                console.error('No se pudo marcar el vídeo como visto:', err);
+                setFalloAlMarcar(true);
+              });
+            }}
+            onOpenLesson={setVideoId}
+            textoVolver="Volver"
+          />
+          {falloAlMarcar && (
+            <p role="alert" className="mt-3 text-center font-sans text-body-s text-danger">No se ha podido guardar. Prueba otra vez en un momento.</p>
+          )}
+        </div>
+      </div>
+    );
   }
 
   if (vista !== 'espera') {
@@ -127,6 +169,8 @@ export default function PlanEnEsperaScreen({ profile, checkins, onLogOut, onProf
           onNavigate={tab => setVista(tab === 'checkin' ? 'checkin' : 'perfil')}
           onAbrirPreguntas={() => setVista('preguntas')}
           onAbrirPaseo={abrirPaseo}
+          videos={videos}
+          onAbrirVideo={setVideoId}
         />
       </div>
     </div>
