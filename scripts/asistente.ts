@@ -23,6 +23,7 @@
      npx tsx scripts/asistente.ts guion <mes_nuevo|revision|renovar_mes> <email>
      npx tsx scripts/asistente.ts guion clip <email> [idDelVídeo]
      npx tsx scripts/asistente.ts tool <nombre> '<json>' [--escribir]
+     npx tsx scripts/asistente.ts candidatos <email> <grupo> [--n 10] [--vetados "a,b"]
      npx tsx scripts/asistente.ts pendientes [email]
      npx tsx scripts/asistente.ts aprobar <idPropuesta> [--nota "…"] [--sin-aviso] [--escribir]
      npx tsx scripts/asistente.ts rechazar <idPropuesta> "<motivo>" [--escribir]
@@ -55,7 +56,10 @@ import { avisoAlAprobar, type AvisoDeAprobacion } from '../src/autopiloto/avisoA
 import { crearAvisoUnaVez } from '../api/_lib/db-admin.js';
 import { avisarPorPush, type Mensajeria } from '../api/_lib/push.js';
 import { hoyIsoLocal, isoLocal } from '../src/utils/trainingWeek.js';
-import type { AiProposal } from '../src/types.js';
+import { ordenarCandidatos, esquemaPorDefecto, BLOQUES_PARA_ROTAR } from '../src/utils/seleccionEjercicios.js';
+import { estadoConsentimiento, motivoParaElCoach, aliasDeAtleta } from '../src/ai/consentimientoIA.js';
+import { MUSCLE_LABELS } from '../src/types.js';
+import type { AiProposal, MuscleGroup, OnboardingData } from '../src/types.js';
 
 const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -63,7 +67,7 @@ const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** Separa lo posicional de las banderas (`--escribir`, `--n 5`, `--nota "…"`). */
 export function leerArgumentos(argv: string[]): { posicionales: string[]; banderas: Record<string, string | true> } {
-  const CON_VALOR = new Set(['n', 'nota']);
+  const CON_VALOR = new Set(['n', 'nota', 'vetados']);
   const posicionales: string[] = [];
   const banderas: Record<string, string | true> = {};
   for (let i = 0; i < argv.length; i++) {
@@ -366,6 +370,33 @@ async function clips(args: string[], cuantos: number, completo: boolean, conTiem
   for (const v of videos.slice(0, cuantos)) await enseñarVideo(db, v, completo ? Number.MAX_SAFE_INTEGER : 5000);
 }
 
+// ── candidatos: el motor de selección del editor de mesociclos ──────────────
+
+/** Los grupos que el motor conoce. Salen del tipo: no se quedan atrás si se añade uno. */
+export const GRUPOS_MUSCULARES = Object.keys(MUSCLE_LABELS) as MuscleGroup[];
+export const esGrupoMuscular = (g: string): g is MuscleGroup => (GRUPOS_MUSCULARES as string[]).includes(g);
+
+/** Lo que hay que evitar: lo de `--vetados` más lo que el atleta dijo en el alta que odia. */
+export function vetadosDe(bandera: string | true | undefined, alta: Pick<OnboardingData, 'hatedExercises'> | null): string[] {
+  return [...(typeof bandera === 'string' ? bandera.split(',') : []), ...(alta?.hatedExercises ?? [])]
+    .map(v => v.trim()).filter(Boolean);
+}
+
+type Candidato = ReturnType<typeof ordenarCandidatos>[number];
+
+/** Un candidato en una línea: cuántas veces lo programa Dani, con qué esquema
+ *  y por qué sí o por qué no para este atleta. */
+export function lineaDeCandidato(c: Candidato): string {
+  const d = esquemaPorDefecto(c.ejercicio);
+  const esquema = c.perfil
+    ? `${c.perfil.series ?? '?'}×${c.perfil.reps ?? d.reps} · RIR ${c.perfil.rir ?? d.rir} · ${c.perfil.descansoSeg ?? d.restSeconds}s`
+    : `${d.reps} · RIR ${d.rir} · ${d.restSeconds}s (por defecto)`;
+  const rotacion = c.bloquesSeguidos >= BLOQUES_PARA_ROTAR ? `ROTAR (${c.bloquesSeguidos} bloques seguidos)`
+    : c.bloquesSeguidos ? `${c.bloquesSeguidos} bloque(s) seguidos` : 'no lo ha hecho';
+  const marcas = [c.vetado ? 'VETADO' : '', c.compatible ? '' : 'SIN SU MATERIAL', rotacion].filter(Boolean).join(' · ');
+  return `- ${c.ejercicio.name} · Dani ×${c.perfil?.veces ?? 0} · ${esquema} · ${marcas}`;
+}
+
 async function principal(): Promise<void> {
   const { posicionales, banderas } = leerArgumentos(process.argv.slice(2));
   const [orden, ...resto] = posicionales;
@@ -422,6 +453,28 @@ async function principal(): Promise<void> {
     if (!perfil) throw new Error(`No existe ningún cliente con email ${resto[1]}.`);
     if (delClip || !tarea) { decir(guionDelClip(perfil.displayName ?? resto[1], perfil.email, resto[2])); return; }
     decir(tarea.prompt(perfil.displayName ?? resto[1], perfil.email));
+    return;
+  }
+  if (orden === 'candidatos') {
+    // El MISMO motor que «generar rutinas» del editor de mesociclos: ordena el
+    // catálogo de un grupo por lo que el atleta puede hacer (material), lo que
+    // tiene vetado, lo que toca rotar y cuántas veces lo programa Dani.
+    const [email, grupo] = resto;
+    if (!email || !grupo) throw new Error('Uso: candidatos <email> <grupo> [--n 10] [--vetados "press militar,búlgara"]');
+    // El grupo se comprueba ANTES de leer nada: una errata no cuesta un catálogo.
+    if (!esGrupoMuscular(grupo)) throw new Error(`«${grupo}» no es un grupo muscular. Claves válidas: ${GRUPOS_MUSCULARES.join(', ')}.`);
+    // No pasa por el despachador, así que la puerta del consentimiento se pone
+    // aquí: usa su material, lo que odia y su historial. Sin su sí, no se lee.
+    const alta = await real.getOnboarding(email);
+    const estado = estadoConsentimiento(alta);
+    if (estado !== 'aceptado') { decir(motivoParaElCoach(estado, aliasDeAtleta(undefined, email))); return; }
+    const [catalogo, rutinas, logs] = await Promise.all([real.getExercises(), real.getWorkouts(), real.getWorkoutLogs(email)]);
+    const vetados = vetadosDe(banderas.vetados, alta);
+    const material = alta?.equipment ?? [];
+    const lista = ordenarCandidatos({ grupo, trozos: [], catalogo, rutinasDelCoach: rutinas, materialDelAtleta: material, logsDelAtleta: logs, vetados });
+    if (lista.length === 0) throw new Error(`El catálogo no tiene ejercicios de «${grupo}».`);
+    decir(`# Candidatos de ${grupo} para ${email} (motor del editor) · material del alta: ${material.length ? material.join(', ') : 'sin rellenar, no se filtra'} · vetados: ${vetados.join(', ') || 'ninguno'}`);
+    for (const c of lista.slice(0, Number(banderas.n) || 10)) decir(lineaDeCandidato(c));
     return;
   }
   if (orden === 'pendientes') { await pendientes(db, resto[0]); return; }

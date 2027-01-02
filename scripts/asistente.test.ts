@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { fuenteEnSeco, leerArgumentos, leerEntrada, leerEnv, mandarAviso, type Apunte } from './asistente';
+import { esGrupoMuscular, fuenteEnSeco, GRUPOS_MUSCULARES, leerArgumentos, leerEntrada, leerEnv, lineaDeCandidato, mandarAviso, vetadosDe, type Apunte } from './asistente';
+import type { Exercise } from '../src/types';
 import type { FuenteDeDatos } from '../src/ai/tools/datos';
 
 /* El puente del asistente para Claude Code. Lo que NO puede fallar es el modo
@@ -52,6 +53,10 @@ describe('argumentos y entrada', () => {
     expect(leerArgumentos(['tool', 'get_diet', '{"a":1}', '--escribir'])).toEqual({ posicionales: ['tool', 'get_diet', '{"a":1}'], banderas: { escribir: true } });
     expect(leerArgumentos(['clips', 'a@x.com', '--n', '3', '--completo'])).toEqual({ posicionales: ['clips', 'a@x.com'], banderas: { n: '3', completo: true } });
     expect(leerArgumentos(['aprobar', 'p1', '--nota', 'subo dorsal'])).toEqual({ posicionales: ['aprobar', 'p1'], banderas: { nota: 'subo dorsal' } });
+  });
+  it('--vetados lleva valor: no se come el siguiente posicional ni se queda en «true»', () => {
+    expect(leerArgumentos(['candidatos', 'a@x.com', 'pecho', '--vetados', 'press militar,búlgara', '--n', '5']))
+      .toEqual({ posicionales: ['candidatos', 'a@x.com', 'pecho'], banderas: { vetados: 'press militar,búlgara', n: '5' } });
   });
   it('sin --escribir no hay bandera de escribir: el valor por defecto es en seco', () => {
     expect(leerArgumentos(['tool', 'propose_diet_update', '{}']).banderas.escribir).toBeUndefined();
@@ -148,5 +153,43 @@ describe('clip con minutos y su guion', () => {
     const g = guionDelClip('Ana', 'ana@x.com', 'v1');
     for (const pieza of ['clips video v1 --tiempos', 'propose_tareas_atleta', 'add_nota_revision', 'propose_resumen_tecnico', 'cerrar_nota_revision', 'get_notas_revision']) expect(g).toContain(pieza);
     expect(guionDelClip('Ana', 'ana@x.com')).toContain('clips ana@x.com');
+  });
+});
+
+describe('candidatos', () => {
+  const ejercicio = (p: Partial<Exercise> = {}): Exercise => ({
+    id: 'e1', name: 'Press banca', muscleGroup: 'pecho', secondaryMuscleGroups: ['triceps'], equipment: ['barra'], ...p,
+  } as Exercise);
+  const perfil = { nombre: 'Press banca', grupo: 'pecho' as const, veces: 7, series: 3, reps: '6-8', rir: 2, descansoSeg: 150, material: ['barra'] };
+
+  it('el grupo se valida contra los del tipo, no contra una lista copiada', () => {
+    expect(esGrupoMuscular('pecho')).toBe(true);
+    expect(esGrupoMuscular('Pecho')).toBe(false);
+    expect(esGrupoMuscular('pectoral')).toBe(false);
+    expect(GRUPOS_MUSCULARES).toContain('rotadores');
+  });
+
+  it('los vetados suman la bandera y lo que odia según el alta, limpios', () => {
+    expect(vetadosDe('press militar, búlgara ,', { hatedExercises: ['burpees', ' '] })).toEqual(['press militar', 'búlgara', 'burpees']);
+    expect(vetadosDe(undefined, null)).toEqual([]);
+    // `--vetados` sin valor llega como true: no se convierte en un vetado «true».
+    expect(vetadosDe(true, { hatedExercises: [] })).toEqual([]);
+  });
+
+  it('con el criterio de Dani: sus veces y su esquema', () => {
+    expect(lineaDeCandidato({ ejercicio: ejercicio(), perfil, compatible: true, vetado: false, bloquesSeguidos: 0 }))
+      .toBe('- Press banca · Dani ×7 · 3×6-8 · RIR 2 · 150s · no lo ha hecho');
+  });
+
+  it('sin criterio de Dani dice que el esquema es el de por defecto', () => {
+    const linea = lineaDeCandidato({ ejercicio: ejercicio(), perfil: null, compatible: true, vetado: false, bloquesSeguidos: 1 });
+    expect(linea).toContain('Dani ×0');
+    expect(linea).toContain('(por defecto)');
+    expect(linea).toContain('1 bloque(s) seguidos');
+  });
+
+  it('marca lo vetado, lo que no puede hacer con su material y lo que toca rotar', () => {
+    const linea = lineaDeCandidato({ ejercicio: ejercicio(), perfil, compatible: false, vetado: true, bloquesSeguidos: 3 });
+    expect(linea).toContain('VETADO · SIN SU MATERIAL · ROTAR (3 bloques seguidos)');
   });
 });
