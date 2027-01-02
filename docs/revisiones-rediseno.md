@@ -1,10 +1,12 @@
 # Revisiones: hacer la revisión semanal entera desde la app (29-12-2026)
 
-**Fases 1 a 6 construidas (29-12-2026)** en la rama `claude/inspiring-williamson-b110a6`, sin fusionar ni desplegar. Quedan tres cosas que son de Dani: desplegar la regla de `preparacionesRevision`, aplicar el cambio en las dos skills (`docs/revisiones-rediseno/skills-pendientes.md`) y decidir si la preparación se lanza sola por la mañana.
+**Fases 1 a 6 construidas y fusionadas (PR #141, 29-12-2026).** La regla de `preparacionesRevision` está desplegada desde ese día. Las dos skills (`coach-enforma` y `whatsapp-clientes`) guardan la preparación desde el 30-12-2026 (texto aplicado: `docs/revisiones-rediseno/skills-pendientes.md`). El checkout del puente (`~/en-forma-autopiloto-rapida`) se puso al día con main el 02-01-2027.
 
 **Elegido por Dani (29-12-2026): B · Tres zonas.** En el móvil cae a la A (la B no cabe).
 
-**WhatsApp (riesgo 1).** A la pregunta de si el resumen podía guardarse en Firestore, Dani contestó «pues sigue con las demás fases». Se ha tomado como un sí a la opción conservadora: **solo lo operativo** (lo que cambia una decisión, los compromisos y cuántos vídeos y audios hay sin ver). «Quién es» y lo personal no se suben, y no se ha subido ningún dato real: lo construido es dónde se guarda y cómo se enseña. Si no era eso, basta con no aplicar el cambio de la skill `whatsapp-clientes`: la tarjeta no sale sin dato.
+**WhatsApp (riesgo 1).** Decidido por Dani el 30-12-2026, al aplicar la skill: a la app sube **solo lo operativo** (lo que cambia una decisión de la semana, los compromisos y cuántos vídeos y audios hay sin ver). «Quién es» y lo personal se quedan en la bóveda.
+
+**Queda:** que la preparación se lance sola por la mañana (no construido, es una tarea programada) y probar con datos reales las escrituras desde la pantalla («Hecho», «Ya los he visto», aprobar y firmar). Guardar una preparación está probado en seco contra la base real.
 
 ## 0. Lo construido en la fase 1
 
@@ -158,7 +160,7 @@ La fase 1 ya quita tres de los cuatro saltos de pantalla y no necesita nada nuev
 
 - ~~Qué variante: A, B o C.~~ Elegida la B el 29-12-2026.
 - ~~OK para construir la fase 1.~~ Hecho.
-- ~~Si el resumen de WhatsApp puede guardarse en Firestore.~~ Tomado como «solo lo operativo» (ver arriba). Confírmalo o dime que no.
-- **Desplegar la regla** de `preparacionesRevision` (`firebase deploy --only firestore:rules`). Las reglas llegan al instante a todas las apps instaladas; esta solo añade una colección que nadie más lee.
-- **Aplicar el cambio de las dos skills** cuando la rama esté fusionada y la regla desplegada: `docs/revisiones-rediseno/skills-pendientes.md`.
+- ~~Si el resumen de WhatsApp puede guardarse en Firestore.~~ Sí, solo lo operativo (30-12-2026).
+- ~~Desplegar la regla de `preparacionesRevision`.~~ Desplegada el 29-12-2026.
+- ~~Aplicar el cambio de las dos skills.~~ Aplicado el 30-12-2026.
 - Si quieres que la preparación se lance sola por la mañana (tarea programada).

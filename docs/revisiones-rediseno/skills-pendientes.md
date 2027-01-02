@@ -1,6 +1,6 @@
-# Cambios pendientes en las skills (no aplicados)
+# Cambios en las skills (aplicados el 30-12-2026)
 
-No se han tocado `~/.claude/skills/coach-enforma` ni `~/.claude/skills/whatsapp-clientes`: otras sesiones las usan y la tool nueva no existe hasta que esta rama esté fusionada. Aplicar cuando la rama esté en `main` y la regla de `preparacionesRevision` desplegada.
+Aplicados en `~/.claude/skills/coach-enforma` y `~/.claude/skills/whatsapp-clientes` con el OK de Dani, después de fusionar el PR #141 y desplegar la regla. Este archivo queda como registro de lo que se pidió; la versión que manda es la de cada skill, que además dice cómo contar los vídeos y audios sin ver y qué hacer si el checkout del puente se queda atrás.
 
 ## coach-enforma · Protocolo 1 (Revisión de un cliente)
 
