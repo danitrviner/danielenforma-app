@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { MensajeCoach, UserProfile } from '../types';
+import type { AcademyCourse, AcademyLesson, MensajeCoach, UserProfile } from '../types';
 import { pesoUltimoKey } from '../hooks/useAthleteWeight';
 import { addDays, hoyIsoLocal } from '../utils/trainingWeek';
 import PlanInPreparationCard from './PlanInPreparationCard';
@@ -21,10 +21,23 @@ const MENSAJES: MensajeCoach[] = [{
   texto: 'He leído tu alta, David. Lo del hombro lo tengo en cuenta y empezamos con 4 días, como me has dicho. El jueves tienes el plan.',
 }];
 
+/* El curso real de Primeros pasos, para los vídeos de la sala de espera. */
+const CURSO_PP: AcademyCourse = { id: 'pp', order: 0, title: 'Primeros pasos: cómo usar la app', category: 'entrenamiento', description: '', published: true, inicial: true, unlockRule: { type: 'immediate' }, lessonCount: 4 };
+const LECCIONES_PP: AcademyLesson[] = ([
+  ['Presentación', 'LjMoYBjIYnU', 215, 'Qué es la app, cómo está organizada y qué vas a encontrar en cada pestaña.'],
+  ['Entrenamiento', 'Qllly6ytJng', 1051, 'Cómo registrar tus entrenos: kilos, repeticiones, RIR, descansos y todas las técnicas.'],
+  ['Alimentación', 'YMqaLjCo1MA', 893, 'Tu diario, tu objetivo del día, cómo añadir alimentos y cómo usar las recetas.'],
+  ['Ajustes', 'PRTbYZ5lTqE', 361, 'Tu perfil, tus preferencias y cómo dejar la app a tu gusto.'],
+] as const).map(([title, videoId, durationSec, description], order) => ({ id: `pp${order}`, courseId: 'pp', order, title, videoProvider: 'youtube', videoId, durationSec, description }));
+
 /** Para la galería de variantes. */
 export const FIXTURE_PRIMERA_SEMANA = {
   esperando: ESPERANDO, conPlan: CON_PLAN,
-  sembrar(c: QueryClient) {
+  /** `vistos`: cuántos vídeos de Primeros pasos lleva ya vistos. */
+  sembrar(c: QueryClient, vistos = 0) {
+    c.setQueryData(['academyCourses'], [CURSO_PP]);
+    c.setQueryData(['academyLessons'], LECCIONES_PP);
+    c.setQueryData(['academyProgress', EMAIL], { athleteId: EMAIL, courseProgress: {}, completed: Object.fromEntries(LECCIONES_PP.slice(0, vistos).map(l => [l.id, HOY])) });
     c.setQueryData(['progressPhotos', EMAIL], []);
     c.setQueryData(pesoUltimoKey(EMAIL), null);
     c.setQueryData(claveMensajesAtleta(EMAIL, addDays(HOY, -29)), MENSAJES);

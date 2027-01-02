@@ -45,6 +45,10 @@ interface Props {
   onBack: () => void;
   onComplete: () => void;
   onOpenLesson: (id: string) => void;
+  /** Texto de las dos salidas cuando no se vuelve al curso (sala de espera: «Volver»). */
+  textoVolver?: string;
+  /** Sin `@types/react` en el repo, TS no excluye `key` por su cuenta (ver Badge). */
+  key?: React.Key;
 }
 
 function minLabel(durationSec?: number): string | null {
@@ -53,7 +57,7 @@ function minLabel(durationSec?: number): string | null {
 
 const SPEED_OPTIONS = [{ value: '1', label: '1×' }, { value: '1.5', label: '1,5×' }, { value: '2', label: '2×' }];
 
-export default function LessonPlayer({ lesson, course, courseLessons, done, completedLessonIds, nextLesson, onBack, onComplete, onOpenLesson }: Props) {
+export default function LessonPlayer({ lesson, course, courseLessons, done, completedLessonIds, nextLesson, onBack, onComplete, onOpenLesson, textoVolver }: Props) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [speed, setSpeed] = useState('1');
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
@@ -70,7 +74,7 @@ export default function LessonPlayer({ lesson, course, courseLessons, done, comp
 
   return (
     <div className="space-y-6">
-      <Button variant="ghost" size="s" onClick={onBack} icon="arrow_back">{course.title}</Button>
+      <Button variant="ghost" size="s" onClick={onBack} icon="arrow_back">{textoVolver ?? course.title}</Button>
 
       <div className="relative aspect-video w-full rounded-surface overflow-hidden bg-veil">
         <iframe
@@ -204,10 +208,10 @@ export default function LessonPlayer({ lesson, course, courseLessons, done, comp
         nextLesson ? (
           <Button onClick={() => onOpenLesson(nextLesson.id)} fullWidth size="l" iconTrailing="arrow_forward">Siguiente lección</Button>
         ) : (
-          <Button onClick={onBack} fullWidth size="l">Volver al curso</Button>
+          <Button onClick={onBack} fullWidth size="l">{textoVolver ?? 'Volver al curso'}</Button>
         )
       ) : (
-        <Button onClick={onComplete} fullWidth size="l">Marcar como completada (+20 XP)</Button>
+        <Button onClick={onComplete} fullWidth size="l">Marcar como completada</Button>
       )}
     </div>
   );

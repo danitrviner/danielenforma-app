@@ -8,6 +8,8 @@ import { addDays, hoyIsoLocal } from '../utils/trainingWeek';
 import { getMensajesAprobados } from '../db/mensajesCoach';
 import { claveMensajesAtleta } from './home/LoUltimoDeDani';
 import { COACH_NOMBRE } from '../utils/coach';
+import type { VideoDeArranque } from '../utils/academyPrimerosPasos';
+import VideosDeArranque from './academy/VideosDeArranque';
 
 const fechaCorta = (iso: string) =>
   new Date(`${iso}T12:00:00`).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -53,6 +55,9 @@ interface Props {
   onAbrirPreguntas?: () => void;
   /** Sala de espera (02-12): abre el paseo por la app. Sin ella, no sale. */
   onAbrirPaseo?: () => void;
+  /** Sala de espera (02-01): los vídeos de Primeros pasos de Training Lab. */
+  videos?: VideoDeArranque[];
+  onAbrirVideo?: (lessonId: string) => void;
 }
 
 /** Días hasta la fecha comprometida (negativo = ya pasó). */
@@ -66,7 +71,7 @@ export function diasHastaPlan(planPrometidoPara: string, hoy = hoyIsoLocal()): n
 // solo se monta cuando el atleta todavía no tiene NINGÚN entrenamiento
 // asignado (HomeScreen ya filtra por eso) — así el coste de las dos lecturas
 // nuevas (fotos, peso) solo lo paga quien de verdad está en ese hueco.
-export default function PlanInPreparationCard({ profile, onNavigate, onAbrirPreguntas, onAbrirPaseo }: Props) {
+export default function PlanInPreparationCard({ profile, onNavigate, onAbrirPreguntas, onAbrirPaseo, videos = [], onAbrirVideo }: Props) {
 
   const { data: photos = [], isPending: loadingPhotos } = useQuery({
     queryKey: ['progressPhotos', profile.email],
@@ -172,6 +177,8 @@ export default function PlanInPreparationCard({ profile, onNavigate, onAbrirPreg
           ))}
         </div>
       )}
+
+      {onAbrirVideo && <VideosDeArranque videos={videos} onAbrir={onAbrirVideo} />}
 
       <div className="border-t border-hairline pt-4 space-y-2">
         <p className="font-sans text-caption uppercase tracking-widest text-ink-2">
